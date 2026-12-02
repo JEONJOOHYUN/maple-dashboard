@@ -133,10 +133,11 @@ export function materialValue(key: string, prices: Prices): number {
 }
 
 /** The sale price of what a cell holds (0 = nothing checked). */
+/** The item a cell holds this week (a box's item, or the single item taken), or null. */
+export const takenId = (c: Cell): ItemId | null => (c.kind === "item" ? (c.on ? c.id : null) : c.kind === "box" ? c.got : null);
 export function cellPrice(c: Cell, prices: Prices): number {
-  if (c.kind === "item" && c.on) return priceOf(c.id, prices);
-  if (c.kind === "box" && c.got) return priceOf(c.got, prices);
-  return 0;
+  const id = takenId(c);
+  return id ? priceOf(id, prices) : 0;
 }
 
 /**
@@ -162,8 +163,20 @@ export function rewardOf(cells: Cell[], key: string, prices: Prices, withMateria
   return mine + (withMaterial ? materialValue(key, prices) : 0);
 }
 
+/** What one cell came to: the item taken, how many shared it, and this character's share of it. */
+export function cellLoot(c: Cell, prices: Prices, feePercent: number): { id: ItemId; n: number; share: number } | null {
+  const id = takenId(c);
+  return id && c.kind !== "none" ? { id, n: c.split.n, share: dropShare(priceOf(id, prices), c.split, feePercent) } : null;
+}
+
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
+
+/** The last day of this month (KST): a monthly boss can be cleared until then. */
+export function monthEnd(now: number): { month: number; day: number } {
+  const d = new Date(now + KST);
+  return { month: d.getUTCMonth() + 1, day: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() };
+}
 /** Start of this boss week (Thursday 00:00 KST) as epoch ms. */
 export function weekStart(now: number): number {
   const local = now + KST;

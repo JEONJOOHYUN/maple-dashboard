@@ -13,10 +13,12 @@ import { koreanUnits } from "@/lib/format";
 import {
   bossRows,
   cellsOf,
+  cellLoot,
   cellPrice,
   crystalPrice,
   dropShare,
   markKey,
+  monthEnd,
   monthlyThisWeek,
   materialValue,
   partyFor,
@@ -24,6 +26,7 @@ import {
   rewardOf,
   share,
   splitKeys,
+  takenId,
   untilReset,
   weekId,
   withParty,
@@ -38,6 +41,8 @@ import { crystalTable, rewardPrices } from "@/lib/site-values/revenue";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
 import { Face } from "@/components/revenue/face";
+import { ItemImg } from "@/components/revenue/item-img";
+import { Loot, type LootLine } from "@/components/revenue/loot";
 import { SheetHead } from "@/components/revenue/sheet-head";
 import { useSiteValues } from "@/components/site-values";
 import { DIFF_STYLE, chip, focus, hoverRing, lineTile, openRing, pickedRing, problemLine, sheetPanel } from "@/components/revenue/styles";
@@ -45,6 +50,12 @@ import type { Char } from "@/components/revenue/use-data";
 import type { RevenueSettings } from "@/components/revenue/use-settings";
 
 const won = (meso: number) => koreanUnits(meso);
+/** A difficulty in its in-game banner colours. */
+const DiffChip = ({ diff }: { diff: string }) => (
+  <span className={chip} style={DIFF_STYLE[diff]}>
+    {diff}
+  </span>
+);
 const mutedChip = cn(chip, "bg-muted text-muted-foreground");
 
 /** Every item that can be counted, with where it comes from, for the price list (data only: built once). */
@@ -65,12 +76,6 @@ function warmPictures() {
   warmed = true;
   const icons: Icon[] = [...CATEGORIES.map((c) => c.icon), ...Object.values(ITEMS).map((i) => i.icon), ...Object.values(BOXES).map((b) => b.icon)];
   for (const src of new Set(icons.map(iconSrc))) new Image().src = src;
-}
-
-function ItemImg({ icon, className }: { icon: Icon; className?: string }) {
-  // decoding async: some fifty of these come in with a sheet, and decoding them must not hold its first frame.
-  // eslint-disable-next-line @next/next/no-img-element -- tiny item pictures (ours or NEXON's icon host), shown as is
-  return <img src={iconSrc(icon)} alt="" loading="lazy" decoding="async" className={cn("object-contain", className)} />;
 }
 
 /** A row of number buttons, the chosen one filled: party size, auction fee. */
@@ -280,6 +285,44 @@ export function Board({
       }),
     [chars, states, prev, now, party, marks, prices, crystals, withMat, fee]
   );
+  // This week's drops, most valuable first (the loot card).
+  const loot: LootLine[] = useMemo(
+    () =>
+      views
+        .flatMap((v) =>
+          v.done
+            .filter((r) => !r.earlier)
+            .flatMap((r) =>
+              r.cells.flatMap((c) => {
+                const l = cellLoot(c, prices, fee);
+                return l ? [{ key: `${v.c.ocid}|${r.key}|${c.cat}`, ...l, boss: r.boss, diff: r.diff, char: v.c.name, party: r.party }] : [];
+              })
+            )
+        )
+        .sort((a, b) => b.share - a.share),
+    [views, prices, fee]
+  );
+  // Monthly bosses still to clear, one line per boss · difficulty (user 2026-12-02: a line per character was too long
+  // for something once a month); each character's own weekly bosses stay as they are.
+  const { monthly, weekly } = useMemo(() => {
+    const groups = new Map<string, { boss: string; diff: string; rows: { v: CharView; r: Row }[]; sum: number }>();
+    for (const v of views)
+      for (const r of v.left) {
+        if (!r.monthly) continue;
+        const g = groups.get(r.key) ?? { boss: r.boss, diff: r.diff, rows: [], sum: 0 };
+        g.rows.push({ v, r });
+        g.sum += r.share;
+        groups.set(r.key, g);
+      }
+    return {
+      monthly: [...groups.values()],
+      weekly: views.flatMap((v) => {
+        const rows = v.left.filter((r) => !r.monthly);
+        return rows.length ? [{ v, rows, sum: rows.reduce((a, r) => a + r.share, 0) }] : [];
+      }),
+    };
+  }, [views]);
+  const month = monthEnd(now);
   const sheetIdx = views.findIndex((v) => v.c.ocid === sheetId);
   const sheet = sheetIdx >= 0 ? views[sheetIdx] : null;
   const goSheet = (step: number) => setSheetId(views[(sheetIdx + step + views.length) % views.length].c.ocid);
@@ -344,6 +387,8 @@ export function Board({
         </div>
       </div>
 
+      <Loot lines={loot} />
+
       <section className="tile">
         <button type="button" onClick={() => setPricesOpen(!pricesOpen)} aria-expanded={pricesOpen} className={cn("flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left hover:bg-muted", focus)}>
           <span className="flex flex-wrap items-baseline gap-x-2.5">
@@ -399,17 +444,47 @@ export function Board({
               다 잡으면 <span className="font-num text-[15px] text-primary-text">+{won(leftSum)}</span> · 조각을 누르면 파티원 수
             </span>
           </div>
-          {views
-            .filter((v) => v.left.length)
-            .map((v, i) => (
+          {monthly.map((g) => (
+            <div key={g.boss + g.diff} className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 rounded-2xl bg-background px-3.5 py-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-3.5 lg:px-4">
+              <span className="flex flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <b className="text-sm">{g.boss}</b>
+                  <DiffChip diff={g.diff} />
+                  <span className={mutedChip}>
+                    월간 · {month.month}월 {month.day}일까지
+                  </span>
+                </span>
+                <span className="text-xs text-muted-foreground">{g.rows.length}명 남음</span>
+              </span>
+              <span className="col-span-2 flex flex-wrap gap-1.5 lg:col-span-1 lg:justify-end">
+                {g.rows.map(({ v, r }) => (
+                  <PartyPick
+                    key={v.c.ocid}
+                    r={r}
+                    onPick={(n) => setP(v.c.ocid, r, n)}
+                    className={cn("inline-flex h-7 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-semibold", hoverRing, openRing, focus)}
+                    label={`${v.c.name} ${r.boss} ${r.diff} ${r.party}인, 파티원 고치기`}
+                    trigger={
+                      <>
+                        {v.c.name}
+                        {r.party > 1 && <span className="font-num text-muted-foreground">{r.party}인</span>}
+                      </>
+                    }
+                  />
+                ))}
+              </span>
+              <b className="col-start-2 row-start-1 font-num text-base whitespace-nowrap text-primary-text lg:col-start-3">+{won(g.sum)}</b>
+            </div>
+          ))}
+          {weekly.map(({ v, rows, sum }, i) => (
               <div key={v.c.ocid} className={cn("grid gap-2 py-3 lg:grid-cols-[168px_minmax(0,1fr)] lg:gap-4", i > 0 && "border-t border-border")}>
                 <div className="flex flex-wrap items-baseline gap-x-2 px-0.5 lg:flex-col lg:gap-0.5 lg:pt-1">
                   <b className="text-[15px]">{v.c.name}</b>
-                  <span className="text-xs text-muted-foreground">{v.left.length}마리 남음</span>
-                  <span className="ml-auto font-num text-base text-primary-text lg:ml-0">+{won(v.leftSum)}</span>
+                  <span className="text-xs text-muted-foreground">{rows.length}마리 남음</span>
+                  <span className="ml-auto font-num text-base text-primary-text lg:ml-0">+{won(sum)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
-                  {v.left.map((r) => (
+                  {rows.map((r) => (
                     <PartyPick
                       key={r.key}
                       r={r}
@@ -567,9 +642,7 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
         {/* No party or drop cells here, so the name may take their room; chips wrap before the name is cut. */}
         <span className="col-span-4 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @2xl:col-span-8">
           <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
-          <span className={chip} style={DIFF_STYLE[r.diff]}>
-            {r.diff}
-          </span>
+          <DiffChip diff={r.diff} />
           <span className={mutedChip}>이번 달 잡음</span>
         </span>
         <span className="col-span-2 text-right text-xs text-muted-foreground @2xl:col-span-1 @2xl:col-start-9 @2xl:text-[13px]">지난 주 수익</span>
@@ -582,9 +655,7 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
       <span className="col-span-4 flex min-w-0 flex-col items-start gap-0.5 @2xl:col-span-1">
         <span className="flex max-w-full items-center gap-2">
           <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
-          <span className={chip} style={DIFF_STYLE[r.diff]}>
-            {r.diff}
-          </span>
+          <DiffChip diff={r.diff} />
           {r.monthly && <span className={mutedChip}>월간</span>}
         </span>
         {mat && (
@@ -657,7 +728,7 @@ function CellButton({ cell, boss, prices, party, fee, mark, onMarks }: { cell: C
       </span>
     );
   const k = splitKeys(mark);
-  const taken = cell.kind === "item" ? cell.on : !!cell.got;
+  const taken = takenId(cell) !== null;
   const tag = taken ? splitTag(cell.split, party) : null;
   const shared = party > 1;
   const box = cell.kind === "box" ? BOXES[cell.id] : null;

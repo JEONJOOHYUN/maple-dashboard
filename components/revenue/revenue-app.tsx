@@ -43,13 +43,16 @@ function Notice({ children, action }: { children: ReactNode; action?: ReactNode 
     </div>
   );
 }
-function Again({ onClick }: { onClick: () => void }) {
+function Again({ onClick, children = "다시" }: { onClick: () => void; children?: string }) {
   return (
     <button type="button" onClick={onClick} className={cn("h-8 shrink-0 rounded-lg px-2.5 font-bold hover:bg-destructive/10", focus)}>
-      다시
+      {children}
     </button>
   );
 }
+
+/** How long before the first open is asked once more on its own (a moment's hiccup is not shown). */
+const RETRY_AFTER_MS = 800;
 
 /**
  * 보스 수익: this week's crystals and checked rewards of the characters the user follows.
@@ -63,39 +66,58 @@ export function RevenueApp() {
   // The mark the header shows the sign-in with (lib/auth/member-hint.ts, on <html> before the first paint): a
   // browser without it is a visitor's and nobody is asked. null = not known yet (server render, hydration).
   const marked = useSyncExternalStore(noChange, isMarked, () => null);
-  const [found, setFound] = useState<MemberRevenue | "guest" | "failed" | null>(null);
+  // "failed" = our server answered that it could not read the account; "lost" = the call itself did not come back:
+  // the server was away for a moment, or a new version went out while this page was open (its calls belong to the old
+  // one), so only loading the page again helps (user 2026-12-02, a failure seen right after a restart).
+  const [found, setFound] = useState<MemberRevenue | "guest" | "failed" | "lost" | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!marked) return;
     let on = true;
-    openRevenue().then(
-      (r) => on && setFound(r),
-      () => on && setFound("failed")
-    );
+    let timer = 0;
+    const open = (again: boolean) =>
+      openRevenue().then(
+        (r) => {
+          if (!on) return;
+          if (r === "failed" && again) timer = window.setTimeout(() => open(false), RETRY_AFTER_MS);
+          else setFound(r);
+        },
+        () => {
+          if (!on) return;
+          if (again) timer = window.setTimeout(() => open(false), RETRY_AFTER_MS);
+          else setFound("lost");
+        }
+      );
+    open(true);
     return () => {
       on = false;
+      window.clearTimeout(timer);
     };
   }, [marked, tries]);
 
   if (now <= 0 || marked === null) return <PageHeader title={TITLE} pinAside />;
   if (!marked) return <Screen now={now} member={null} />;
   if (found === null) return <PageWaiting title={TITLE} />;
-  if (found === "failed")
+  if (found === "failed" || found === "lost")
     return (
       <div className="flex flex-col gap-2">
         <PageHeader title={TITLE} pinAside />
-        <Notice
-          action={
-            <Again
-              onClick={() => {
-                setFound(null);
-                setTries((n) => n + 1);
-              }}
-            />
-          }
-        >
-          내 계정을 못 불러옴 → 잠시 뒤 다시
-        </Notice>
+        {found === "lost" ? (
+          <Notice action={<Again onClick={() => window.location.reload()}>새로 고침</Again>}>서버와 연결이 끊겼거나 사이트가 새로 바뀜 → 새로 고침</Notice>
+        ) : (
+          <Notice
+            action={
+              <Again
+                onClick={() => {
+                  setFound(null);
+                  setTries((n) => n + 1);
+                }}
+              />
+            }
+          >
+            내 계정을 못 불러옴 → 잠시 뒤 다시
+          </Notice>
+        )}
       </div>
     );
   return <Screen now={now} member={found === "guest" ? null : found} />;

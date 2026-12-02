@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
-import { bossRows, cellsOf, dropShare, splitKeys, splitOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
+import { bossRows, cellLoot, cellsOf, monthEnd, dropShare, splitKeys, splitOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
 import { BOXES, CRYSTAL, DROPS, ITEMS, MATERIALS, maxParty } from "./data.ts";
 
 const kst = (iso: string) => Date.parse(`${iso}+09:00`);
@@ -177,4 +177,20 @@ test("early on Thursday last week's last day is not ready: the day before stands
   assert.equal(monthlyThisWeek("검은 마법사", { ...cleared, asOf: "2027-08-31" }, sep), null);
   // Another failure is not covered for.
   await assert.rejects(lastWeekOr("2026-11-25", async () => Promise.reject(new Error("badKey")), (e) => e === notReady), /badKey/);
+});
+
+test("loot of a cell: the item taken and this character's share; nothing when nothing was taken", () => {
+  const key = "카링|하드";
+  const ring = markKey("o1", key, "ring");
+  const cells = cellsOf("o1", key, { [ring]: "rr4", [splitKeys(ring).n]: 2, [markKey("o1", key, "stone")]: true }, 3);
+  assert.deepEqual(cellLoot(cells[0], {}, 3), { id: "rr4", n: 2, share: evenMemberShare(priceOf("rr4", {}), 2, 3) });
+  assert.deepEqual(cellLoot(cells[1], {}, 3), { id: "faithStone", n: 3, share: evenMemberShare(priceOf("faithStone", {}), 3, 3) });
+  assert.equal(cellLoot(cells[2], {}, 3), null);
+});
+
+test("month end in KST, leap years and the last hours of a month", () => {
+  assert.deepEqual(monthEnd(Date.parse("2026-12-02T03:00:00Z")), { month: 12, day: 31 });
+  assert.deepEqual(monthEnd(Date.parse("2028-02-10T03:00:00Z")), { month: 2, day: 29 });
+  // 2026-11-30 16:00 UTC = 12-01 01:00 KST.
+  assert.deepEqual(monthEnd(Date.parse("2026-11-30T16:00:00Z")), { month: 12, day: 31 });
 });
