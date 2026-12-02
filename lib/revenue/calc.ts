@@ -1,5 +1,5 @@
 // Boss revenue arithmetic, kept apart from the screen so it can be tested.
-import { evenMemberShare } from "../boss-split/boss-split-math.ts";
+import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
 import { BOXES, CATEGORIES, CRYSTAL, DIFFICULTY, DROPS, ITEMS, MATERIALS, PER_BOX, dropCategory, isBox, maxParty, type BoxId, type Category, type Drop, type ItemId } from "./data.ts";
 
 /** One row of the scheduler's `boss_contents`. */
@@ -76,27 +76,53 @@ export function withParty(store: PartyStore, ocid: string, boss: string, diff: s
 export type Prices = Partial<Record<ItemId, number>>;
 export const priceOf = (id: ItemId, prices: Prices): number => (prices[id] ?? ITEMS[id].price) * 10_000;
 
-/** What was checked this week: a box cell holds the item that came out, a single-item cell `true`. */
-export type Marks = Record<string, string | true>;
+/**
+ * What was checked this week: a box cell holds the item that came out, a single-item cell `true`. Beside a cell, who
+ * shared that drop when it was not the whole party evenly (`splitKeys`): numbers.
+ */
+export type Marks = Record<string, string | true | number>;
 export const markKey = (ocid: string, key: string, cat: Category) => `${ocid}|${key}|${cat}`;
+
+/**
+ * Who shared one drop (user 2026-12-02: one member sometimes takes it alone): how many, and this character's part in
+ * percent among them (null = even). Kept with the week's checks, beside the cell's own mark.
+ */
+export type DropSplit = { n: number; cut: number | null };
+export const splitKeys = (mark: string) => ({ n: `${mark}|n`, cut: `${mark}|%` });
+/** The split kept for a cell: not set = the whole party evenly; never more people than the party. */
+export function splitOf(marks: Marks, mark: string, party: number): DropSplit {
+  const k = splitKeys(mark);
+  const n = marks[k.n];
+  const cut = marks[k.cut];
+  return {
+    n: typeof n === "number" && n >= 1 ? Math.min(party, Math.round(n)) : party,
+    cut: typeof cut === "number" && cut >= 0 && cut <= 100 ? Math.round(cut) : null,
+  };
+}
+
+/** What this character ends with from drops sold for `gross`, shared as `split` says (the split calculator's way). */
+export const dropShare = (gross: number, split: DropSplit, feePercent: number): number =>
+  split.cut === null ? evenMemberShare(gross, split.n, feePercent) : memberShare(gross, split.n, feePercent, split.cut);
 
 export type Cell =
   | { cat: Category; kind: "none" }
-  | { cat: Category; kind: "item"; id: ItemId; on: boolean }
-  | { cat: Category; kind: "box"; id: BoxId; got: ItemId | null };
+  | { cat: Category; kind: "item"; id: ItemId; on: boolean; split: DropSplit }
+  | { cat: Category; kind: "box"; id: BoxId; got: ItemId | null; split: DropSplit };
 
-/** The six reward columns of one cleared boss. */
-export function cellsOf(ocid: string, key: string, marks: Marks): Cell[] {
+/** The six reward columns of one cleared boss, each drop with who shared it (`party` = the boss's party size). */
+export function cellsOf(ocid: string, key: string, marks: Marks, party = 1): Cell[] {
   const drops: Drop[] = DROPS[key] ?? [];
   return CATEGORIES.map(({ cat }) => {
     const d = drops.find((x) => dropCategory(x) === cat);
     if (!d) return { cat, kind: "none" };
-    const m = marks[markKey(ocid, key, cat)];
+    const mark = markKey(ocid, key, cat);
+    const m = marks[mark];
+    const split = splitOf(marks, mark, party);
     if (isBox(d)) {
       const got = typeof m === "string" && (BOXES[d].opts as string[]).includes(m) ? (m as ItemId) : null;
-      return { cat, kind: "box", id: d, got };
+      return { cat, kind: "box", id: d, got, split };
     }
-    return { cat, kind: "item", id: d, on: m === true };
+    return { cat, kind: "item", id: d, on: m === true, split };
   });
 }
 
@@ -106,18 +132,34 @@ export function materialValue(key: string, prices: Prices): number {
   return m ? Math.floor((priceOf(m.box, prices) * m.count) / PER_BOX) : 0;
 }
 
+/** The sale price of what a cell holds (0 = nothing checked). */
+export function cellPrice(c: Cell, prices: Prices): number {
+  if (c.kind === "item" && c.on) return priceOf(c.id, prices);
+  if (c.kind === "box" && c.got) return priceOf(c.got, prices);
+  return 0;
+}
+
 /**
  * Rewards of one cleared boss in meso, for one member: the checked drops shared the way the split calculator shares
- * them (`evenMemberShare` — sold on the auction house, the fee paid again on handing each part over), plus the personal
- * material in full (every member gets their own, nothing to sell or hand over) when that is counted.
+ * them (`dropShare` — sold on the auction house, the fee paid again on handing each part over; one alone keeps the
+ * sale after the fee). Drops shared the same way are added up first, as the calculator adds items, so an even party
+ * split is the calculator's number to the meso. Plus the personal material in full (every member gets their own,
+ * nothing to sell or hand over) when that is counted.
  */
-export function rewardOf(cells: Cell[], key: string, prices: Prices, withMaterial: boolean, party: number, feePercent: number): number {
-  let drops = 0;
+export function rewardOf(cells: Cell[], key: string, prices: Prices, withMaterial: boolean, feePercent: number): number {
+  const groups = new Map<string, { split: DropSplit; gross: number }>();
   for (const c of cells) {
-    if (c.kind === "item" && c.on) drops += priceOf(c.id, prices);
-    if (c.kind === "box" && c.got) drops += priceOf(c.got, prices);
+    if (c.kind === "none") continue;
+    const gross = cellPrice(c, prices);
+    if (!gross) continue;
+    const id = `${c.split.n}|${c.split.cut}`;
+    const g = groups.get(id);
+    if (g) g.gross += gross;
+    else groups.set(id, { split: c.split, gross });
   }
-  return evenMemberShare(drops, party, feePercent) + (withMaterial ? materialValue(key, prices) : 0);
+  let mine = 0;
+  for (const g of groups.values()) mine += dropShare(g.gross, g.split, feePercent);
+  return mine + (withMaterial ? materialValue(key, prices) : 0);
 }
 
 const DAY = 86_400_000;

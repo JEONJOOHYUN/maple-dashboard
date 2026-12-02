@@ -67,6 +67,28 @@ export function evenMemberShare(grossMeso: number, count: number, feePercent: nu
 }
 
 /**
+ * What one member gets when the drops are not split evenly: `percent` of them for this member, the rest evenly among
+ * the others, the calculator's way (fee on the sale, again on each part handed over). Whoever takes the largest part
+ * sells and hands the others theirs; on a tie someone else sells, so an even percent gives `evenMemberShare`.
+ * 100 = one member takes everything and sells it (no handing over); 0 = nothing.
+ */
+export function memberShare(grossMeso: number, count: number, feePercent: number, percent: number): number {
+  const n = Math.max(1, Math.round(count));
+  const feeRate = feePercent / 100;
+  const netMeso = grossMeso * (1 - feeRate);
+  if (n === 1 || percent >= 100) return Math.max(0, Math.round(netMeso));
+  if (!(percent > 0)) return 0;
+  const mine = percent / 100;
+  const other = (1 - mine) / (n - 1);
+  // A hair over the others' part, not float noise of an even split (33.33… vs 33.33…).
+  const sells = mine > other + 1e-9;
+  const ratios = Array.from({ length: n }, () => other);
+  ratios[sells ? 0 : n - 1] = mine;
+  const shares = computeBossSplit(netMeso, ratios, feeRate);
+  return Math.round(shares[sells ? 0 : n - 1].finalMeso);
+}
+
+/**
  * Whole meso for every card, the leader first: the net in whole meso, shared out by the largest remainder over the
  * exact amounts (the leader's final share, each member's amount taken out of the net). The cards add up to the
  * net exactly, none goes below zero, and each is within a meso of its exact amount. Rounding every member on its

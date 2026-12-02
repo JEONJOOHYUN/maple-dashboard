@@ -13,7 +13,9 @@ import { koreanUnits } from "@/lib/format";
 import {
   bossRows,
   cellsOf,
+  cellPrice,
   crystalPrice,
+  dropShare,
   markKey,
   monthlyThisWeek,
   materialValue,
@@ -21,10 +23,12 @@ import {
   priceOf,
   rewardOf,
   share,
+  splitKeys,
   untilReset,
   weekId,
   withParty,
   type Cell,
+  type DropSplit,
   type Marks,
   type Prices,
   type SchedulerState,
@@ -32,7 +36,6 @@ import {
 import { BOXES, CATEGORIES, DROPS, ITEMS, MATERIALS, iconSrc, isBox, item, maxParty, type Icon, type ItemId } from "@/lib/revenue/data";
 import { crystalTable, rewardPrices } from "@/lib/site-values/revenue";
 import { useStored } from "@/lib/use-stored";
-import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { Face } from "@/components/revenue/face";
 import { SheetHead } from "@/components/revenue/sheet-head";
@@ -70,27 +73,16 @@ function ItemImg({ icon, className }: { icon: Icon; className?: string }) {
   return <img src={iconSrc(icon)} alt="" loading="lazy" decoding="async" className={cn("object-contain", className)} />;
 }
 
-/** A popover whose content closes it after a pick: `children(close)`. */
-function Pick({ trigger, label, className, children, width }: { trigger: ReactNode; label: string; className: string; children: (close: () => void) => ReactNode; width?: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={className} aria-label={label}>
-        {trigger}
-      </PopoverTrigger>
-      <PopoverContent align="start" className={cn("gap-1.5 p-2", width ?? "w-max")}>
-        {children(() => setOpen(false))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** A row of number buttons, the chosen one filled: party size, auction fee. */
+/** The tray of a row of choices, and one choice in it (the chosen one filled). */
+const segBox = "flex w-max gap-[3px] rounded-[10px] bg-muted p-[3px]";
+const segItem = (on: boolean) => cn("rounded-[7px]", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground");
+
 function Segmented({ options, value, onPick, size, text = String, label }: { options: readonly number[]; value: number; onPick: (n: number) => void; size: string; text?: (n: number) => string; label?: (n: number) => string }) {
   return (
-    <div className="flex w-max gap-[3px] rounded-[10px] bg-muted p-[3px]">
+    <div className={segBox}>
       {options.map((n) => (
-        <button key={n} type="button" aria-label={label?.(n)} aria-pressed={n === value} onClick={() => onPick(n)} className={cn("rounded-[7px] font-num text-sm", size, focus, n === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+        <button key={n} type="button" aria-label={label?.(n)} aria-pressed={n === value} onClick={() => onPick(n)} className={cn("font-num text-sm", size, focus, segItem(n === value))}>
           {text(n)}
         </button>
       ))}
@@ -98,17 +90,104 @@ function Segmented({ options, value, onPick, size, text = String, label }: { opt
   );
 }
 
-/** The party size popover of one boss: 1 … its cap. */
-function PartyChoice({ r, onPick }: { r: Row; onPick: (n: number) => void }) {
+/** A boss's party size, 1 … its cap, in a popover from `trigger` that closes on a pick. */
+function PartyPick({ r, onPick, trigger, label, className }: { r: Row; onPick: (n: number) => void; trigger: ReactNode; label: string; className: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={className} aria-label={label}>
+        {trigger}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-max gap-1.5 p-2">
+        <span className="px-0.5 text-xs text-muted-foreground">파티원 · 최대 {r.cap}인</span>
+        <Segmented options={Array.from({ length: r.cap }, (_, i) => i + 1)} value={r.party} onPick={(n) => (onPick(n), setOpen(false))} size="size-8" label={(n) => `${n}명`} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A change to who shared one drop: undefined = left as it is, null = back to the whole party / even. */
+type SplitChange = { n?: number | null; cut?: number | null };
+const splitRow = "flex min-h-12 items-center justify-between gap-3";
+
+/**
+ * Who shared one drop (user 2026-12-02: one member sometimes takes it alone; 안 A = each row a label on the left and its
+ * control on the right): how many (the whole party unless changed), this character's part (even, or typed), and what
+ * it comes to, shared the split calculator's way.
+ */
+function SplitRows({ party, split, gross, fee, onSplit }: { party: number; split: DropSplit; gross: number; fee: number; onSplit: (c: SplitChange) => void }) {
+  const [text, setText] = useState(split.cut !== null ? String(split.cut) : "");
+  const even = split.cut === null;
   return (
     <>
-      <span className="px-0.5 text-xs text-muted-foreground">파티원 · 최대 {r.cap}인</span>
-      <Segmented options={Array.from({ length: r.cap }, (_, i) => i + 1)} value={r.party} onPick={onPick} size="size-8" label={(n) => `${n}명`} />
+      <div className="flex flex-col border-t border-border px-1.5 pt-1">
+        <div className={splitRow}>
+          <span className="text-[13px] text-muted-foreground">나누는 인원</span>
+          <Segmented options={Array.from({ length: party }, (_, i) => i + 1)} value={split.n} onPick={(n) => onSplit({ n: n === party ? null : n })} size={party > 4 ? "h-8 w-8" : "h-8 w-10"} label={(n) => `${n}명이 나눔`} />
+        </div>
+        {split.n > 1 && (
+          <div className={splitRow}>
+            <span className="text-[13px] text-muted-foreground">내 몫</span>
+            <div className={segBox} role="group" aria-label="내 몫">
+              <button type="button" aria-pressed={even} onClick={() => (setText(""), onSplit({ cut: null }))} className={cn("h-8 w-16 text-[13px] font-semibold", focus, segItem(even))}>
+                균등
+              </button>
+              <label className={cn("grid h-8 w-16 place-items-center focus-within:ring-3 focus-within:ring-ring/50", segItem(!even))}>
+                <NumberField
+                  value={text}
+                  onChange={(t) => {
+                    if (!t.trim()) return setText(""), onSplit({ cut: null });
+                    // Digits only (no sign, no point): above 100 is held at 100, so the field and the sum never differ.
+                    const n = Math.min(100, Math.round(parseNum(t)));
+                    setText(String(n));
+                    onSplit({ cut: n });
+                  }}
+                  label="내 몫, 퍼센트"
+                  placeholder="직접"
+                  suffix={even ? undefined : "%"}
+                  className="gap-px text-sm font-bold text-inherit"
+                  inputClassName="h-8 w-8 rounded-none border-0 bg-transparent px-0 text-[14px] text-inherit placeholder:text-[13px] placeholder:font-semibold placeholder:text-muted-foreground focus:ring-0"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-[10px] bg-muted px-3.5 py-3">
+        <span className="text-xs text-muted-foreground">받는 몫 · 수수료 뒤</span>
+        <b className="font-num text-base text-primary-text">+{won(dropShare(gross, split, fee))}</b>
+      </div>
     </>
   );
 }
 
-type Row = { boss: string; diff: string; key: string; monthly: boolean; done: boolean; /** A monthly boss cleared before this week: shown, not counted. */ earlier: boolean; price: number | null; party: number; cap: number; share: number; cells: Cell[]; reward: number; material: number };
+/** The corner tag of a drop not shared by the whole party evenly. */
+function splitTag(split: DropSplit, party: number): string | null {
+  if (party < 2) return null;
+  if (split.n === 1) return "1명";
+  if (split.cut !== null) return `${split.cut}%`;
+  return split.n < party ? `${split.n}명` : null;
+}
+
+
+type Row = {
+  boss: string;
+  diff: string;
+  key: string;
+  monthly: boolean;
+  done: boolean;
+  /** A monthly boss cleared before this week: shown, not counted. */
+  earlier: boolean;
+  price: number | null;
+  party: number;
+  cap: number;
+  share: number;
+  cells: Cell[];
+  /** The checked drops this character ends with (no material). */
+  drops: number;
+  reward: number;
+  material: number;
+};
 type CharView = { c: Char; state: SchedulerState | null | undefined; done: Row[]; left: Row[]; crystal: number; reward: number; leftSum: number; weeklyDone: number; limit: number };
 
 /** The boss revenue of the picked characters this week. */
@@ -145,11 +224,14 @@ export function Board({
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const week = weekId(now);
   const marks: Marks = useMemo(() => (got.week === week ? got.marks : {}), [got, week]);
-  const setMark = (k: string, v: string | true | undefined) =>
+  /** Checks (and who shared a drop) of this week: undefined takes an entry out. */
+  const setMarks = (set: MarkSet) =>
     setGot((prev) => {
       const base = prev.week === week ? { ...prev.marks } : {};
-      if (v === undefined) delete base[k];
-      else base[k] = v;
+      for (const [k, v] of Object.entries(set)) {
+        if (v === undefined) delete base[k];
+        else base[k] = v;
+      }
       return { week, marks: base };
     });
   // The site's default prices (the admin page changes them), with what this visitor typed laid over them.
@@ -176,10 +258,11 @@ export function Board({
           const earlier = !thisWeek;
           const price = crystalPrice(r.key, crystals);
           const p = partyFor(party, c.ocid, r.boss, r.diff);
-          const cells = cellsOf(c.ocid, r.key, marks);
+          const cells = cellsOf(c.ocid, r.key, marks, p);
           const material = withMat && !earlier ? materialValue(r.key, prices) : 0;
-          const counted = !earlier;
-          return [{ ...r, earlier, price, party: p, cap: maxParty(r.boss), share: price && counted ? share(price, p) : 0, cells, reward: r.done && counted ? rewardOf(cells, r.key, prices, withMat, p, fee) : 0, material }];
+          const counted = r.done && !earlier;
+          const drops = counted ? rewardOf(cells, r.key, prices, false, fee) : 0;
+          return [{ ...r, earlier, price, party: p, cap: maxParty(r.boss), share: price && !earlier ? share(price, p) : 0, cells, drops, reward: counted ? drops + material : 0, material }];
         });
         const done = rows.filter((r) => r.done).sort((a, b) => Number(a.earlier) - Number(b.earlier));
         const left = rows.filter((r) => !r.done).sort((a, b) => b.share - a.share);
@@ -327,8 +410,10 @@ export function Board({
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
                   {v.left.map((r) => (
-                    <Pick
+                    <PartyPick
                       key={r.key}
+                      r={r}
+                      onPick={(n) => setP(v.c.ocid, r, n)}
                       className={cn("flex w-full flex-col items-start gap-px rounded-xl bg-background px-3 pt-[9px] pb-2.5 text-left", hoverRing, openRing, focus)}
                       label={`${r.boss} ${r.diff} ${r.party}인, 파티원 고치기`}
                       trigger={
@@ -343,9 +428,7 @@ export function Board({
                           <span className="mt-[3px] font-num text-[15px]">{r.price ? won(r.share) : "가격 미정"}</span>
                         </>
                       }
-                    >
-                      {(close) => <PartyChoice r={r} onPick={(n) => (setP(v.c.ocid, r, n), close())} />}
-                    </Pick>
+                    />
                   ))}
                 </div>
               </div>
@@ -451,7 +534,9 @@ export function Board({
                     withMat={withMat}
                     prices={prices}
                     onParty={(n) => setP(sheet.c.ocid, r, n)}
-                    onMark={(cat, val) => setMark(markKey(sheet.c.ocid, r.key, cat), val)}
+                    fee={fee}
+                    markOf={(cat) => markKey(sheet.c.ocid, r.key, cat)}
+                    onMarks={setMarks}
                   />
                 ))}
                 {!sheet.done.length && <p className="px-3 py-2.5 text-[13px] text-muted-foreground">{sheet.state === null ? "스케줄러를 못 받음 → 새로 고침" : "아직 잡은 보스 없음"}</p>}
@@ -473,7 +558,9 @@ const statLabel = "text-[13px] font-semibold text-muted-foreground";
 const doneCols = "@2xl:min-h-[52px] @2xl:grid-cols-[minmax(0,1fr)_64px_repeat(6,40px)_112px] @2xl:gap-1.5 @2xl:px-3";
 const doneRow = (zebra: boolean) => cn("grid grid-cols-6 items-center gap-x-1 gap-y-2 rounded-[10px] px-2.5 py-3 @2xl:py-1.5", doneCols, zebra && "bg-background");
 
-function DoneRow({ r, zebra, withMat, prices, onParty, onMark }: { r: Row; zebra: boolean; withMat: boolean; prices: Prices; onParty: (n: number) => void; onMark: (cat: Cell["cat"], val: string | true | undefined) => void }) {
+type MarkSet = Record<string, string | true | number | undefined>;
+
+function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: { r: Row; zebra: boolean; withMat: boolean; prices: Prices; fee: number; onParty: (n: number) => void; markOf: (cat: Cell["cat"]) => string; onMarks: (set: MarkSet) => void }) {
   if (r.earlier)
     return (
       <div className={doneRow(zebra)}>
@@ -516,7 +603,9 @@ function DoneRow({ r, zebra, withMat, prices, onParty, onMark }: { r: Row; zebra
         </span>
       </span>
       <span className="col-span-2 self-start justify-self-end @2xl:col-span-1 @2xl:self-center @2xl:justify-self-start">
-        <Pick
+        <PartyPick
+          r={r}
+          onPick={onParty}
           className={cn("inline-flex h-[30px] items-center gap-1 rounded-[9px] bg-muted px-2.5 text-[13px] font-bold", hoverRing, openRing, focus)}
           label={`${r.boss} 파티원 ${r.party}명, 고치기`}
           trigger={
@@ -525,13 +614,11 @@ function DoneRow({ r, zebra, withMat, prices, onParty, onMark }: { r: Row; zebra
               <Pencil className="size-[13px] text-muted-foreground" aria-hidden="true" />
             </>
           }
-        >
-          {(close) => <PartyChoice r={r} onPick={(n) => (onParty(n), close())} />}
-        </Pick>
+        />
       </span>
       {r.cells.map((c) => (
         <span key={c.cat} className={cn("grid place-items-center", !hasCells && "@max-2xl:hidden")}>
-          <CellButton cell={c} boss={r.boss} prices={prices} onMark={(val) => onMark(c.cat, val)} />
+          <CellButton cell={c} boss={r.boss} prices={prices} party={r.party} fee={fee} mark={markOf(c.cat)} onMarks={onMarks} />
         </span>
       ))}
       <span className="hidden flex-col items-end font-num whitespace-nowrap @2xl:flex">
@@ -544,59 +631,89 @@ function DoneRow({ r, zebra, withMat, prices, onParty, onMark }: { r: Row; zebra
 
 const cellBase = cn("relative grid size-10 place-items-center rounded-xl bg-muted", hoverRing, focus);
 
-function CellButton({ cell, boss, prices, onMark }: { cell: Cell; boss: string; prices: Prices; onMark: (val: string | true | undefined) => void }) {
+/** An item as a line: its picture, name and price (a box's choices, a taken item's head). */
+function ItemLine({ id, prices }: { id: ItemId; prices: Prices }) {
+  return (
+    <>
+      <ItemImg icon={ITEMS[id].icon} className="size-7" />
+      <span className="truncate">{ITEMS[id].name}</span>
+      <span className="font-num text-xs text-muted-foreground">{won(priceOf(id, prices))}</span>
+    </>
+  );
+}
+const itemLine = "grid min-h-10 grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] px-2 text-left text-[13px] font-semibold";
+
+/**
+ * One reward cell (user 2026-12-02). A single item: pressing it means it was taken — checked at once, and with a party
+ * a popover asks who shared it; pressing it again takes the check back. A box: pressing it asks what came out (then
+ * who shared it); pressing it again once something came out takes that back. Outside or Esc only closes the popover.
+ */
+function CellButton({ cell, boss, prices, party, fee, mark, onMarks }: { cell: Cell; boss: string; prices: Prices; party: number; fee: number; mark: string; onMarks: (set: MarkSet) => void }) {
+  const [open, setOpen] = useState(false);
   if (cell.kind === "none")
     return (
       <span className="text-base text-border" aria-hidden="true">
         ·
       </span>
     );
-  if (cell.kind === "item") {
-    const it = ITEMS[cell.id];
-    return (
-      <button type="button" aria-pressed={cell.on} aria-label={`${it.name} 먹음`} {...extraTip(`${it.name} · ${won(priceOf(cell.id, prices))}`)} onClick={() => onMark(cell.on ? undefined : true)} className={cn(cellBase, cell.on && pickedRing)}>
-        <ItemImg icon={it.icon} className={cn("size-[30px] lg:size-8", !cell.on && "opacity-50 saturate-50")} />
-      </button>
-    );
-  }
-  const box = BOXES[cell.id];
-  const got = cell.got ? item(cell.got) : null;
+  const k = splitKeys(mark);
+  const taken = cell.kind === "item" ? cell.on : !!cell.got;
+  const tag = taken ? splitTag(cell.split, party) : null;
+  const shared = party > 1;
+  const box = cell.kind === "box" ? BOXES[cell.id] : null;
+  const got = cell.kind === "box" && cell.got ? item(cell.got) : null;
+  const name = box ? box.name : ITEMS[cell.id as ItemId].name;
+  const onSplit = (ch: SplitChange) =>
+    onMarks({ ...(ch.n !== undefined && { [k.n]: ch.n ?? undefined }), ...(ch.cut !== undefined && { [k.cut]: ch.cut ?? undefined }) });
+  const press = () => {
+    if (taken) {
+      onMarks({ [mark]: undefined, [k.n]: undefined, [k.cut]: undefined });
+      return setOpen(false);
+    }
+    if (box) return setOpen(true);
+    onMarks({ [mark]: true });
+    setOpen(shared);
+  };
   return (
-    <Pick
-      className={cn(cellBase, got && pickedRing, openRing)}
-      label={`${boss} ${box.name}, ${got ? `${got.name} 나옴` : "나온 것 고르기"}`}
-      width="w-[248px]"
-      trigger={
-        <>
-        <ItemImg icon={box.icon} className={cn("size-[30px] lg:size-8", !got && "opacity-50 saturate-50")} />
-        {got ? (
+    <Popover open={open} onOpenChange={(next, details) => (details.reason === "trigger-press" ? press() : setOpen(next))}>
+      <PopoverTrigger
+        className={cn(cellBase, taken && pickedRing, openRing)}
+        aria-label={`${boss} ${name}, ${taken ? `${got ? `${got.name} 나옴` : "먹음"}${tag ? ` · ${tag}` : ""} — 누르면 취소` : box ? "나온 것 고르기" : "먹음"}`}
+      >
+        <ItemImg icon={(box ?? ITEMS[cell.id as ItemId]).icon} className={cn("size-[30px] lg:size-8", !taken && "opacity-50 saturate-50")} />
+        {got && (
           <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-lg bg-card shadow-[0_0_0_1.5px_var(--primary)]">
             <ItemImg icon={got.icon} className="size-5" />
             {got.level && <span className="absolute -top-1.5 -right-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-primary px-[3px] pt-px font-num text-[9px] text-primary-foreground">{got.level}</span>}
           </span>
+        )}
+        {box && !got && <span aria-hidden="true" className="absolute right-[3px] bottom-px border-x-[3px] border-t-4 border-x-transparent border-t-muted-foreground" />}
+        {tag && <span className="absolute -top-1.5 -left-1.5 grid h-4 place-items-center rounded-full bg-primary px-1 pt-px font-num text-[9px] font-bold whitespace-nowrap text-primary-foreground">{tag}</span>}
+      </PopoverTrigger>
+      {/* Five or six to share among: narrower number buttons and a wider popover, so the row still fits (Codex review). */}
+      <PopoverContent align="start" className={cn("gap-1.5 p-1.5", shared && party > 4 ? "w-[328px]" : "w-[288px]")}>
+        {box ? (
+          <>
+            <span className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground">{box.name} · 나온 것</span>
+            {box.opts.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={cell.kind === "box" && cell.got === id}
+                onClick={() => (onMarks({ [mark]: id }), shared || setOpen(false))}
+                className={cn(itemLine, "hover:bg-muted", focus, cell.kind === "box" && cell.got === id && "bg-primary/14 shadow-[inset_0_0_0_1.5px_var(--primary)]")}
+              >
+                <ItemLine id={id} prices={prices} />
+              </button>
+            ))}
+          </>
         ) : (
-          <span aria-hidden="true" className="absolute right-[3px] bottom-px border-x-[3px] border-t-4 border-x-transparent border-t-muted-foreground" />
+          <div className={itemLine}>
+            <ItemLine id={cell.id as ItemId} prices={prices} />
+          </div>
         )}
-        </>
-      }
-    >
-      {(close) => (
-        <>
-        <span className="px-1.5 py-1 text-xs text-muted-foreground">{box.name} · 나온 것</span>
-        {box.opts.map((id) => (
-          <button key={id} type="button" onClick={() => (onMark(id), close())} aria-pressed={cell.got === id} className={cn("grid min-h-10 grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] px-2 text-left text-[13px] font-semibold hover:bg-muted", focus, cell.got === id && "bg-primary/14 shadow-[inset_0_0_0_1.5px_var(--primary)]")}>
-            <ItemImg icon={ITEMS[id].icon} className="size-7" />
-            <span className="truncate">{ITEMS[id].name}</span>
-            <span className="font-num text-xs text-muted-foreground">{won(priceOf(id, prices))}</span>
-          </button>
-        ))}
-        {cell.got && (
-          <button type="button" onClick={() => (onMark(undefined), close())} className={cn("min-h-8 rounded-[9px] text-xs font-semibold text-muted-foreground hover:bg-muted", focus)}>
-            안 나옴
-          </button>
-        )}
-        </>
-      )}
-    </Pick>
+        {taken && shared && <SplitRows party={party} split={cell.split} gross={cellPrice(cell, prices)} fee={fee} onSplit={onSplit} />}
+      </PopoverContent>
+    </Popover>
   );
 }

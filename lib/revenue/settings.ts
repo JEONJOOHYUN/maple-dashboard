@@ -28,7 +28,7 @@ export type Patch = {
   party?: Record<string, number | null>;
   prices?: Record<string, string | null>;
   /** Checked rewards of one boss week: an older week than the one kept is dropped, a newer one starts empty. */
-  marks?: { week: string; set: Record<string, string | true | null> };
+  marks?: { week: string; set: Record<string, string | true | number | null> };
   fee?: number;
   material?: boolean;
   picked?: string[];
@@ -45,7 +45,8 @@ const OCID = "[0-9a-f]{32,64}";
 // A boss or difficulty name as the scheduler gives it: no separator, no control characters.
 const NAME = "[^|\\u0000-\\u001f]{1,40}";
 const PARTY_KEY = new RegExp(`^${OCID}\\|${NAME}(\\|${NAME})?$`);
-const MARK_KEY = new RegExp(`^${OCID}\\|${NAME}\\|${NAME}\\|(${CATEGORIES.map((c) => c.cat).join("|")})$`);
+// A cell's check, or beside it who shared that drop (calc.ts splitKeys: `|n` how many, `|%` this character's part).
+const MARK_KEY = new RegExp(`^${OCID}\\|${NAME}\\|${NAME}\\|(${CATEGORIES.map((c) => c.cat).join("|")})(\\|n|\\|%)?$`);
 const PRICE_TEXT = /^[\d.,]{1,16}$/;
 const WEEK = /^\d{4}-\d{2}-\d{2}$/;
 const AUTO_ID = /^[\w-]{1,40}$/;
@@ -54,13 +55,13 @@ const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const has = (map: object) => Object.keys(map).length > 0;
 
 /** The entries of `raw` that `value` accepts (it returns undefined for the others), at most MAX_ENTRIES. */
-function cleanMap<T>(raw: unknown, key: (k: string) => boolean, value: (v: unknown) => T | null | undefined): Record<string, T | null> | undefined {
+function cleanMap<T>(raw: unknown, key: (k: string) => boolean, value: (v: unknown, k: string) => T | null | undefined): Record<string, T | null> | undefined {
   if (!isMap(raw)) return undefined;
   const out: Record<string, T | null> = {};
   let n = 0;
   for (const [k, v] of Object.entries(raw)) {
     if (!key(k)) continue;
-    const kept = v === null ? null : value(v);
+    const kept = v === null ? null : value(v, k);
     if (kept === undefined) continue;
     out[k] = kept;
     if (++n >= MAX_ENTRIES) break;
@@ -69,7 +70,10 @@ function cleanMap<T>(raw: unknown, key: (k: string) => boolean, value: (v: unkno
 }
 
 const partyValue = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 6 ? v : undefined);
-const markValue = (v: unknown) => (v === true || (typeof v === "string" && v in ITEMS) ? (v as string | true) : undefined);
+const whole = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
+/** A check (`true` or the item that came out), or beside it how many shared the drop (1 … 6) or this character's part (0 … 100 %). */
+const markValue = (v: unknown, k: string): string | true | number | undefined =>
+  k.endsWith("|n") ? whole(v, 1, 6) : k.endsWith("|%") ? whole(v, 0, 100) : v === true || (typeof v === "string" && v in ITEMS) ? (v as string | true) : undefined;
 /** A cleared field is the default price again. */
 const priceValue = (v: unknown) => (typeof v !== "string" ? undefined : !v.trim() ? null : PRICE_TEXT.test(v) ? v : undefined);
 

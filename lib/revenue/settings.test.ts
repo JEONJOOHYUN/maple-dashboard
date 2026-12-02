@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markKey, partyFor, withParty } from "./calc.ts";
+import { markKey, partyFor, splitKeys, splitOf, withParty } from "./calc.ts";
 import { MAX_ENTRIES, applyPatch, cleanPatch, isEmptyPatch, joinPatches, noSettings, patchOf, rowOf, settingsOf, tooBig, type Settings } from "./settings.ts";
 
 const A = "a".repeat(32);
@@ -87,4 +87,25 @@ test("a row comes back as the settings it was saved from, and a row that grew to
   for (let i = 0; i <= MAX_ENTRIES; i++) many[`${A}|보스${i}`] = 1;
   assert.equal(tooBig(base({ party: many })), true);
   assert.equal(tooBig(s), false);
+});
+
+test("who shared a drop travels with the week's checks, in range only, and a cleared one is even again", () => {
+  const ring = markKey(A, "카링|하드", "ring");
+  const k = splitKeys(ring);
+  const start = base({ party: withParty({}, A, "카링", "하드", 3), got: { week: "2026-11-26", marks: { [ring]: "rr4" } } });
+  const next = { ...start, got: { week: "2026-11-26", marks: { ...start.got.marks, [k.n]: 2, [k.cut]: 70 } } };
+  const server = applyPatch(start, cleanPatch(patchOf(start, next))!);
+  assert.deepEqual(splitOf(server.got.marks, ring, partyFor(server.party, A, "카링", "하드")), { n: 2, cut: 70 });
+  // Out of range, or an unknown ending, is left out.
+  const other = splitKeys(markKey(A, "림보|노멀", "ring")).n;
+  const bad = cleanPatch({ marks: { week: "2026-11-26", set: { [k.n]: 7, [k.cut]: 101, [other]: 1, [`${ring}|x`]: 1 } } });
+  assert.deepEqual(bad?.marks?.set, { [other]: 1 });
+  // Cleared: the whole party evenly again.
+  const rest = { ...server.got.marks };
+  delete rest[k.n];
+  delete rest[k.cut];
+  const back = applyPatch(server, cleanPatch(patchOf(server, { ...server, got: { week: "2026-11-26", marks: rest } }))!);
+  assert.deepEqual(splitOf(back.got.marks, ring, 3), { n: 3, cut: null });
+  // A new week starts even.
+  assert.deepEqual(splitOf(applyPatch(server, { marks: { week: "2026-12-03", set: {} } }).got.marks, ring, 3), { n: 3, cut: null });
 });

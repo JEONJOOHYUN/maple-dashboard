@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MESO_MARKET_FEE_RATE, computeBossSplit, evenMemberShare, wholeMeso } from "./boss-split-math.ts";
+import { MESO_MARKET_FEE_RATE, computeBossSplit, evenMemberShare, memberShare, wholeMeso } from "./boss-split-math.ts";
 
 const near = (a: number, b: number, label: string) => assert.ok(Math.abs(a - b) < 1e-6, `${label}: ${a} vs ${b}`);
 
@@ -85,4 +85,29 @@ test("an even member share is what a member card of the calculator shows", () =>
   }
   assert.equal(evenMemberShare(0, 3, 3), 0);
   assert.equal(evenMemberShare(0, 1, 3), 0);
+});
+
+test("a member share at a set percent: all, none, even, and more or less than even", () => {
+  const gross = 3_300_000_000;
+  const net = gross * 0.97;
+  // One takes everything and sells it: the sale after the fee, nothing handed over.
+  assert.equal(memberShare(gross, 3, 3, 100), Math.round(net));
+  assert.equal(memberShare(gross, 3, 3, 0), 0);
+  // Alone the percent does not matter.
+  assert.equal(memberShare(gross, 1, 3, 40), Math.round(net));
+  // An even percent is the even share, to the meso.
+  for (const n of [2, 3, 4, 5, 6]) assert.equal(memberShare(gross, n, 3, 100 / n), evenMemberShare(gross, n, 3), `${n}`);
+  // 70 % of two: this member sells and hands 30 % over (the fee again on that part only).
+  const [mine70] = computeBossSplit(net, [0.7, 0.3], 0.03);
+  assert.equal(memberShare(gross, 2, 3, 70), Math.round(mine70.finalMeso));
+  // 30 % of two: the other sells, this member receives.
+  const [, mine30] = computeBossSplit(net, [0.7, 0.3], 0.03);
+  assert.equal(memberShare(gross, 2, 3, 30), Math.round(mine30.finalMeso));
+  // More percent never gives less.
+  let last = 0;
+  for (let p = 0; p <= 100; p++) {
+    const v = memberShare(gross, 4, 5, p);
+    assert.ok(v >= last, `${p}`);
+    last = v;
+  }
 });

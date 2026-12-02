@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evenMemberShare } from "../boss-split/boss-split-math.ts";
-import { bossRows, cellsOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
+import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
+import { bossRows, cellsOf, dropShare, splitKeys, splitOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
 import { BOXES, CRYSTAL, DROPS, ITEMS, MATERIALS, maxParty } from "./data.ts";
 
 const kst = (iso: string) => Date.parse(`${iso}+09:00`);
@@ -76,16 +76,38 @@ test("rewards: a box counts what came out, single items when checked, personal m
   const cells = cellsOf("o1", key, { ...marks });
   assert.deepEqual(cells.map((c) => c.kind), ["box", "item", "box", "item", "item", "item"]);
   const expected = priceOf("rr4", {}) + priceOf("dream", {}) + priceOf("eterDesire", {});
-  assert.equal(rewardOf(cells, key, {}, false, 1, 3), evenMemberShare(expected, 1, 3));
+  assert.equal(rewardOf(cells, key, {}, false, 3), evenMemberShare(expected, 1, 3));
   // 결정 2개 = 상자 0.2개 (15억 → 3억)
   assert.equal(materialValue(key, {}), 300_000_000);
-  // Drops are shared like the split calculator; the personal material is not split and pays no fee.
-  assert.equal(rewardOf(cells, key, {}, true, 3, 5), evenMemberShare(expected, 3, 5) + 300_000_000);
+  // Drops are shared like the split calculator, added up first; the personal material is not split and pays no fee.
+  const three = cellsOf("o1", key, { ...marks }, 3);
+  assert.equal(rewardOf(three, key, {}, true, 5), evenMemberShare(expected, 3, 5) + 300_000_000);
   // A price the user set wins.
-  assert.equal(rewardOf(cells, key, { rr4: 400_000 }, false, 1, 3), evenMemberShare(expected - priceOf("rr4", {}) + 4_000_000_000, 1, 3));
+  assert.equal(rewardOf(cells, key, { rr4: 400_000 }, false, 3), evenMemberShare(expected - priceOf("rr4", {}) + 4_000_000_000, 1, 3));
   // A box answer that is not one of its options counts nothing.
   const wrong = cellsOf("o1", key, { [markKey("o1", key, "ring")]: "pain" })[0];
   assert.ok(wrong.kind === "box" && wrong.got === null);
+});
+
+test("rewards: each drop shared its own way — alone, fewer than the party, a set percent", () => {
+  const key = "림보|하드";
+  const ring = markKey("o1", key, "ring");
+  const eter = markKey("o1", key, "eter");
+  const base = { [ring]: "rr4", [eter]: true } as Record<string, string | true | number>;
+  const ringP = priceOf("rr4", {});
+  const eterP = priceOf("eterDesire", {});
+  // Nothing set: the whole party evenly.
+  const even = cellsOf("o1", key, base, 3);
+  assert.deepEqual(even[0].kind === "box" && even[0].split, { n: 3, cut: null });
+  // The ring taken alone, the rest of the party evenly.
+  const alone = cellsOf("o1", key, { ...base, [splitKeys(ring).n]: 1 }, 3);
+  assert.equal(rewardOf(alone, key, {}, false, 3), evenMemberShare(ringP, 1, 3) + evenMemberShare(eterP, 3, 3));
+  // Two of the three share the ring, this one with 70 %.
+  const seventy = cellsOf("o1", key, { ...base, [splitKeys(ring).n]: 2, [splitKeys(ring).cut]: 70 }, 3);
+  assert.equal(rewardOf(seventy, key, {}, false, 3), memberShare(ringP, 2, 3, 70) + evenMemberShare(eterP, 3, 3));
+  // Never more people than the party (a smaller party set later).
+  assert.deepEqual(splitOf({ [splitKeys(ring).n]: 5 }, ring, 2), { n: 2, cut: null });
+  assert.equal(dropShare(ringP, { n: 2, cut: null }, 3), evenMemberShare(ringP, 2, 3));
 });
 
 test("defaults the user gave and the ones read from the expected-value calculator", () => {
