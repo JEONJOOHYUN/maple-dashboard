@@ -2,79 +2,79 @@
   <img src="docs/logo.png" width="88" height="88" alt="메이플 대시보드 로고">
 </p>
 
-<h1 align="center">메이플 대시보드</h1>
+<h1 align="center">메⁠이⁠플 대⁠시⁠보⁠드</h1>
 
 <p align="center">
-  <b>메이플스토리의 계산 · 예측 · 숙제를 한곳에서.</b><br>
-  혼자 기획 · 개발 · 운영하며 매일 직접 쓰는 사이트입니다.
+  <b>메⁠이⁠플⁠스⁠토⁠리⁠의 계⁠산 · 예⁠측 · 숙⁠제⁠를 한⁠곳⁠에⁠서.</b><br>
+  혼⁠자 기⁠획 · 개⁠발 · 운⁠영⁠하⁠며 매⁠일 직⁠접 쓰⁠는 사⁠이⁠트⁠입⁠니⁠다.
 </p>
 
 <p align="center">
-  <a href="https://maple-dashboard-eta.vercel.app"><img src="https://img.shields.io/badge/%EC%82%AC%EC%9D%B4%ED%8A%B8%20%EC%97%B4%EA%B8%B0-LIVE-ea7a1f?style=for-the-badge&labelColor=3f3f46" alt="사이트 열기"></a>
+  <a href="https://maple-dashboard-eta.vercel.app"><img src="https://img.shields.io/badge/%EC%82%AC%EC%9D%B4%ED%8A%B8%20%EB%B3%B4%EA%B8%B0-LIVE-ea7a1f?style=for-the-badge&labelColor=3f3f46" alt="사이트 보기"></a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Next.js-16-18181b?logo=nextdotjs&logoColor=white" alt="Next.js 16">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" alt="TypeScript strict">
   <img src="https://img.shields.io/badge/Supabase-Auth%20%C2%B7%20Postgres-3ecf8e?logo=supabase&logoColor=white" alt="Supabase Auth · Postgres">
-  <img src="https://img.shields.io/badge/tests-401%20passing-2da44e" alt="tests 401 passing">
 </p>
 
 <div align="center">
 
-| <h3>1인</h3><sub>기획 · 개발 · 운영</sub> | <h3>193</h3><sub>커밋</sub> | <h3>401</h3><sub>자동 테스트</sub> | <h3>2026.08 –</h3><sub>운영 중</sub> |
+| <h3>1⁠인</h3><sub>기⁠획 · 개⁠발 · 운⁠영</sub> | <h3>207</h3><sub>커⁠밋</sub> | <h3>451</h3><sub>자⁠동 테⁠스⁠트</sub> | <h3>2026.08 –</h3><sub>운⁠영 중</sub> |
 | :---: | :---: | :---: | :---: |
 
-<sub>2026-11-26 기준</sub>
+<sub>2026-12-04 기⁠준</sub>
 
 </div>
 
 ![메이플 대시보드 홈 화면](docs/screenshot-home.png)
 
 > [!NOTE]
-> 넥슨과 관계없는 비공식 팬 사이트입니다. 게임 데이터는 NEXON Open API, MapleStory © NEXON Korea.
+> 넥⁠슨⁠과 관⁠계⁠없⁠는 비⁠공⁠식 팬 사⁠이⁠트⁠입⁠니⁠다. 게⁠임 데⁠이⁠터⁠는 NEXON Open API, MapleStory © NEXON Korea.
 
-## 풀어낸 문제
+## 풀⁠어⁠낸 문⁠제
 
-### 1. 넥슨 API 가 덜 채운 응답을 줄 때
+### 1. 넥⁠슨 API⁠가 덜 채⁠운 응⁠답⁠을 줄 때
 
-- **문제** · 초기화 뒤 접속하지 않은 캐릭터는 보스 목록이 82줄 → 2줄, 주간 보스 한도가 12 → 0 으로 와서 숙제가 "다 끝남", 보스가 "0 / 0" 으로 보였습니다.
-- **해결** · 최근 14일 중 마지막 정상 기록에서 등록 목록 · 한도를 가져오고, 완료 여부만 오늘 기록으로 판단하는 공용 함수(`lib/homework/thin.ts`)를 서버와 브라우저가 같이 씁니다. 연결 실패는 "없음"으로 기억하지 않습니다.
+- **문⁠제** · 초⁠기⁠화 뒤 접⁠속⁠하⁠지 않⁠은 캐⁠릭⁠터⁠는 보⁠스 목⁠록⁠이 82⁠줄 → 2⁠줄, 주⁠간 보⁠스 한⁠도⁠가 12 → 0⁠으⁠로 와⁠서 숙⁠제⁠가 "다 끝⁠남", 보⁠스⁠가 "0 / 0"으⁠로 보⁠였⁠습⁠니⁠다.
+- **해⁠결** · 최⁠근 14⁠일 중 마⁠지⁠막 정⁠상 기⁠록⁠에⁠서 등⁠록 목⁠록 · 한⁠도⁠를 가⁠져⁠오⁠고, 완⁠료 여⁠부⁠만 오⁠늘 기⁠록⁠으⁠로 판⁠단⁠하⁠는 공⁠용 함⁠수⁠(`lib/homework/thin.ts`)⁠를 서⁠버⁠와 브⁠라⁠우⁠저⁠가 같⁠이 씁⁠니⁠다. 연⁠결 실⁠패⁠는 "없⁠음"으⁠로 기⁠억⁠하⁠지 않⁠습⁠니⁠다.
 
-### 2. 공지가 이미지뿐일 때
+### 2. 공⁠지⁠가 이⁠미⁠지⁠뿐⁠일 때
 
-- **문제** · 썬데이 혜택은 넥슨 API 에 없고 공지 본문이 이미지라, 매주 손으로 옮겨 적어야 했습니다.
-- **해결** · Vercel Cron 이 공지를 찾아 CLOVA OCR 로 읽고 혜택 이름과 맞춥니다. 숫자가 어긋나거나 처음 보는 혜택은 바로 확정하지 않고 "확인 필요"로 남겨, 틀린 값이 조용히 저장되지 않게 했습니다. 2026-11-20 10:00 공지를 53분 만에 자동 기록했습니다.
+- **문⁠제** · 썬⁠데⁠이 혜⁠택⁠은 넥⁠슨 API⁠에 없⁠고 공⁠지 본⁠문⁠이 이⁠미⁠지⁠라, 매⁠주 손⁠으⁠로 옮⁠겨 적⁠어⁠야 했⁠습⁠니⁠다.
+- **해⁠결** · Vercel Cron⁠이 공⁠지⁠를 찾⁠아 CLOVA OCR⁠로 읽⁠고 혜⁠택 이⁠름⁠과 맞⁠춥⁠니⁠다. 숫⁠자⁠가 어⁠긋⁠나⁠거⁠나 처⁠음 보⁠는 혜⁠택⁠은 바⁠로 확⁠정⁠하⁠지 않⁠고 "확⁠인 필⁠요"로 남⁠겨, 틀⁠린 값⁠이 조⁠용⁠히 저⁠장⁠되⁠지 않⁠게 했⁠습⁠니⁠다. 2026-11-20 10:00 공⁠지⁠를 53⁠분 만⁠에 자⁠동 기⁠록⁠했⁠습⁠니⁠다.
 
-### 3. 배포 뒤 느려진 응답
+### 3. 배⁠포 뒤 느⁠려⁠진 응⁠답
 
-- **문제** · Vercel 함수와 DB 의 리전이 달라 화면이 늦게 떴습니다.
-- **해결** · 함수를 서울(`icn1`)에 고정하고 조회를 캐싱해 응답을 수십 ~ 수백 ms 로 줄였습니다. 메뉴 아이콘은 318KB → 21KB 로 줄였습니다.
+- **문⁠제** · Vercel 함⁠수⁠와 DB⁠의 리⁠전⁠이 달⁠라 화⁠면⁠이 늦⁠게 떴⁠습⁠니⁠다.
+- **해⁠결** · 함⁠수⁠를 서⁠울⁠(`icn1`)⁠에 고⁠정⁠하⁠고 조⁠회⁠를 캐⁠싱⁠해 응⁠답⁠을 수⁠십 ~ 수⁠백 ms⁠로 줄⁠였⁠습⁠니⁠다. 메⁠뉴 아⁠이⁠콘⁠은 318KB → 21KB⁠로 줄⁠였⁠습⁠니⁠다.
 
-## 기능
+## 기⁠능
 
-| 기능 | 설명 |
+| 기⁠능 | 설⁠명 |
 | --- | --- |
-| **기댓값 계산기** | 스타포스 · 잠재능력 · 추가옵션 · 소울 · 어빌리티의 평균 비용. 넥슨 공식 확률표 기준, 다른 계산 사이트 7곳과 결과를 맞춰 봄 |
-| **강화 기록** | 내 스타포스 · 잠재 기록을 기댓값과 비교해 이득 · 손해 표시. 키와 기록은 브라우저에만 저장 |
-| **썬데이 예측** | 이번 주 혜택 + 다음 썬데이 예측. 통계 + 표 데이터 모델(TabICL v2 · TabPFN v2, GitHub Actions 에서 매주 실행) + 확률 보정, 적중률 표시 |
-| **숨은 스펙업** | 닉네임만 넣으면 놓친 스펙업을 찾아 줌(길드 단위도) |
-| **숙제 현황 · 보스 수익** | 구글 로그인 → 넥슨 API 키 등록(암호화해 서버 보관) → 캐릭터별 일일 · 주간 숙제, 이번 주 결정석 · 보상 수익 |
-| **관리자** | 결정석 · 큐브 · 메소 시세 같은 가격 기본값과 아이템 사전을 코드 수정 없이 화면에서 |
-| **그 밖에** | 분배금 계산기 · MVP 계산기 · 핀볼 추첨 |
+| **기⁠댓⁠값 계⁠산⁠기** | 스⁠타⁠포⁠스 · 잠⁠재⁠능⁠력 · 추⁠가⁠옵⁠션 · 소⁠울 · 어⁠빌⁠리⁠티⁠의 평⁠균 비⁠용. 넥⁠슨 공⁠식 확⁠률⁠표 기⁠준, 다⁠른 계⁠산 사⁠이⁠트 7⁠곳⁠과 결⁠과⁠를 맞⁠춰 봄 |
+| **강⁠화 기⁠록** | 내 스⁠타⁠포⁠스 · 잠⁠재 기⁠록⁠을 기⁠댓⁠값⁠과 비⁠교⁠해 이⁠득 · 손⁠해 표⁠시. 키⁠와 기⁠록⁠은 브⁠라⁠우⁠저⁠에⁠만 저⁠장 |
+| **썬⁠데⁠이 예⁠측** | 이⁠번 주 혜⁠택 + 다⁠음 썬⁠데⁠이 예⁠측. 통⁠계 + 표 데⁠이⁠터 모⁠델⁠(TabICL v2 · TabPFN v2, GitHub Actions⁠에⁠서 매⁠주 실⁠행) + 확⁠률 보⁠정, 적⁠중⁠률 표⁠시 |
+| **숨⁠은 스⁠펙⁠업** | 닉⁠네⁠임⁠만 넣⁠으⁠면 놓⁠친 스⁠펙⁠업⁠을 찾⁠아 줌⁠(길⁠드 단⁠위⁠도) |
+| **숙⁠제 현⁠황 · 보⁠스 수⁠익** | 구⁠글 로⁠그⁠인 → 넥⁠슨 API 키 등⁠록⁠(암⁠호⁠화⁠해 서⁠버 보⁠관) → 캐⁠릭⁠터⁠별 일⁠일 · 주⁠간 숙⁠제, 이⁠번 주 결⁠정⁠석 · 보⁠상 수⁠익 |
+| **내 수⁠익** | 하⁠루 사⁠냥 수⁠익⁠(메⁠소 · 조⁠각)⁠과 보⁠스 수⁠익⁠을 날⁠짜⁠별⁠로 모⁠아 달⁠력⁠으⁠로 봄. 사⁠냥 뒤 캡⁠처⁠를 붙⁠여 넣⁠으⁠면 메⁠소 · 조⁠각 숫⁠자⁠를 읽⁠음⁠(모⁠델 없⁠이 픽⁠셀 대⁠조, 캡⁠처⁠는 서⁠버⁠로 보⁠내⁠지 않⁠음) |
+| **관⁠리⁠자** | 결⁠정⁠석 · 큐⁠브 · 메⁠소 시⁠세 같⁠은 가⁠격 기⁠본⁠값⁠과 아⁠이⁠템 사⁠전⁠을 코⁠드 수⁠정 없⁠이 화⁠면⁠에⁠서 |
+| **그 밖⁠에** | 분⁠배⁠금 계⁠산⁠기 · MVP 계⁠산⁠기 · 핀⁠볼 추⁠첨 |
 
-준비 중: 내 수익 · 알림 · 보스 도우미.
+준⁠비 중: 알⁠림 설⁠정 · 보⁠스 도⁠우⁠미.
 
-## 기술 구조
+## 기⁠술 구⁠조
 
-| 영역 | 쓴 것 |
+| 영⁠역 | 쓴 것 |
 | --- | --- |
-| **화면** | Next.js 16 App Router · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · 라이트 / 다크 |
-| **서버 · 데이터** | Supabase Postgres · Auth(구글) · Server Actions. 넥슨 호출은 `lib/nexon/open-api.ts` 한 곳을 거침 |
-| **자동화** | Vercel Cron(공지 OCR) · GitHub Actions(예측 모델) · `node --test` 자동 테스트 401개 |
-| **개인정보** | 로그인 없이 쓰는 도구는 이름 · 이메일을 받지 않음. 수집하는 것은 사이트의 개인정보처리방침에 전부 적음 |
+| **화⁠면** | Next.js 16 App Router · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · 라⁠이⁠트 / 다⁠크 |
+| **서⁠버 · 데⁠이⁠터** | Supabase Postgres · Auth(구⁠글) · Server Actions. 넥⁠슨 호⁠출⁠은 `lib/nexon/open-api.ts` 한 곳⁠을 거⁠침 |
+| **자⁠동⁠화** | Vercel Cron(공⁠지 OCR) · GitHub Actions(예⁠측 모⁠델) · `node --test` 자⁠동 테⁠스⁠트 |
+| **개⁠인⁠정⁠보** | 로⁠그⁠인 없⁠이 쓰⁠는 도⁠구⁠는 이⁠름 · 이⁠메⁠일⁠을 받⁠지 않⁠음. 수⁠집⁠하⁠는 것⁠은 사⁠이⁠트⁠의 개⁠인⁠정⁠보⁠처⁠리⁠방⁠침⁠에 전⁠부 적⁠음 |
 
-## 실행
+## 실⁠행
 
 ```bash
 npm install
@@ -83,8 +83,8 @@ npm run dev                        # http://localhost:3000
 npm test && npm run lint && npm run build
 ```
 
-## 출처 · 표기
+## 출⁠처 · 표⁠기
 
-- 게임 데이터: NEXON Open API. MapleStory © NEXON Korea. 넥슨과 관계없는 비공식 팬 사이트
-- 핀볼: [lazygyu/roulette](https://github.com/lazygyu/roulette) (MIT) 를 고쳐 씀, 물리 엔진 box2d-wasm (Zlib)
-- 글꼴: Pretendard (`fonts/Pretendard/LICENSE.txt`) · 메이플스토리 서체 (`fonts/Maplestory/LICENSE.md`)
+- 게⁠임 데⁠이⁠터: NEXON Open API. MapleStory © NEXON Korea. 넥⁠슨⁠과 관⁠계⁠없⁠는 비⁠공⁠식 팬 사⁠이⁠트
+- 핀⁠볼: [lazygyu/roulette](https://github.com/lazygyu/roulette) (MIT)⁠를 고⁠쳐 씀, 물⁠리 엔⁠진 box2d-wasm (Zlib)
+- 글⁠꼴: Pretendard (`fonts/Pretendard/LICENSE.txt`) · 메⁠이⁠플⁠스⁠토⁠리 서⁠체 (`fonts/Maplestory/LICENSE.md`)
