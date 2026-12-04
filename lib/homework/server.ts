@@ -143,6 +143,11 @@ export class Refused extends Error {
 }
 export const problemOf = (e: unknown): KeyProblem => (e instanceof Refused ? e.problem : "failed");
 
+/** A connected account as the pages name it ("m12"): never the shape of a key kept in a browser (hex). */
+export const accountTag = (id: number) => `m${id}`;
+/** "m12" → 12; null for anything else. */
+export const tagRow = (tag: unknown): number | null => (typeof tag === "string" && /^m\d{1,12}$/.test(tag) ? Number(tag.slice(1)) : null);
+
 /** One of the member's connected accounts, its key opened (null = it does not open). */
 export type Opened = { id: number; name: string; stamp: string; get: Get | null };
 

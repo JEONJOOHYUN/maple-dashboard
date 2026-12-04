@@ -5,7 +5,7 @@
 // one scheduler answer per character serves both pages.
 import "server-only";
 import { createHash } from "node:crypto";
-import { answerOf, kept, listsOf, openAccounts, Refused, type AccountProblem, type Answer, type Get, type Listed, type Opened } from "@/lib/homework/server";
+import { accountTag, answerOf, kept, listsOf, openAccounts, Refused, type AccountProblem, type Answer, type Get, type Listed, type Opened } from "@/lib/homework/server";
 import { schedulerAsk } from "@/lib/homework/thin";
 import { NOT_READY } from "@/lib/nexon/open-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -18,9 +18,6 @@ const PREV_KEEP_MS = 30 * 60_000;
 /** A look picture's address changes only with the look (새로 고침 asks again). */
 const FACE_KEEP_MS = 60 * 60_000;
 const DAY = 86_400_000;
-
-/** A connected NEXON account as the page names it: never the same as the id of a key kept in a browser (hex). */
-const accountId = (id: number) => `m${id}`;
 
 export type MemberAccount = { id: string; name: string; chars: Listed[]; problem?: AccountProblem };
 /** Schedulers by character id (null = that one did not answer) and when the oldest of them was asked for (0 = none). */
@@ -45,7 +42,7 @@ export async function accountsOf(memberId: string): Promise<{ accounts: MemberAc
     const get = account.get;
     if (get) for (const c of list) if (!owned.has(c.ocid)) owned.set(c.ocid, { account, get, level: c.level, name: c.name });
   }
-  return { accounts: lists.map(({ account, list, problem }) => ({ id: accountId(account.id), name: account.name, chars: list, problem })), owned };
+  return { accounts: lists.map(({ account, list, problem }) => ({ id: accountTag(account.id), name: account.name, chars: list, problem })), owned };
 }
 
 const stateOf = (a: Answer): SchedulerState => ({ boss_contents: a.boss, weekly_boss_clear_count: a.clears, weekly_boss_clear_limit_count: a.limit });
