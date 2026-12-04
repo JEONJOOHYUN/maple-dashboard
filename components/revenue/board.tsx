@@ -584,6 +584,11 @@ export function Board({
                 </span>
               </div>
               <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4 lg:px-3">
+                <h3 className={sheetSection}>
+                  <span>
+                    잡은 보스 <span className="font-num text-primary-text">{sheet.done.length}</span>
+                  </span>
+                </h3>
                 <div className={cn("grid min-h-11 grid-cols-6 items-center gap-1 px-2.5 text-xs font-semibold text-muted-foreground", doneCols)}>
                   <span className="hidden @2xl:block">보스</span>
                   <span className="hidden @2xl:block">파티원</span>
@@ -609,6 +614,19 @@ export function Board({
                   />
                 ))}
                 {!sheet.done.length && <p className="px-3 py-2.5 text-[13px] text-muted-foreground">{sheet.state === null ? "스케줄러를 못 받음 → 새로 고침" : "아직 잡은 보스 없음"}</p>}
+                {sheet.left.length > 0 && (
+                  <>
+                    <h3 className={cn(sheetSection, "mt-3 border-t border-border pt-4")}>
+                      <span>
+                        안 잡은 보스 <span className="font-num text-muted-foreground">{sheet.left.length}</span>
+                      </span>
+                      <span className="font-num text-[13px] font-semibold text-muted-foreground">잡으면 +{won(sheet.leftSum)}</span>
+                    </h3>
+                    {sheet.left.map((r, i) => (
+                      <LeftRow key={r.key} r={r} zebra={i % 2 === 1} onParty={(n) => setP(sheet.c.ocid, r, n)} />
+                    ))}
+                  </>
+                )}
               </div>
             </>
           )}
@@ -625,6 +643,8 @@ const statLabel = "text-[13px] font-semibold text-muted-foreground";
  * fits the 720px sheet. Below that each boss takes two lines.
  */
 const doneCols = "@2xl:min-h-[52px] @2xl:grid-cols-[minmax(0,1fr)_64px_repeat(6,40px)_112px] @2xl:gap-1.5 @2xl:px-3";
+/** "잡은 보스 n" · "안 잡은 보스 n" over their rows in the sheet. */
+const sheetSection = "flex items-baseline justify-between gap-2 px-2.5 pt-1 pb-1.5 text-sm font-bold @2xl:px-3";
 const doneRow = (zebra: boolean) => cn("grid grid-cols-6 items-center gap-x-1 gap-y-2 rounded-[10px] px-2.5 py-3 @2xl:py-1.5", doneCols, zebra && "bg-background");
 
 type MarkSet = Record<string, string | true | number | undefined>;
@@ -667,20 +687,7 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
           )}
         </span>
       </span>
-      <span className="col-span-2 self-start justify-self-end @2xl:col-span-1 @2xl:self-center @2xl:justify-self-start">
-        <PartyPick
-          r={r}
-          onPick={onParty}
-          className={cn("inline-flex h-[30px] items-center gap-1 rounded-[9px] bg-muted px-2.5 text-[13px] font-bold", hoverRing, openRing, focus)}
-          label={`${r.boss} 파티원 ${r.party}명, 고치기`}
-          trigger={
-            <>
-              <span className="font-num">{r.party}</span>인
-              <Pencil className="size-[13px] text-muted-foreground" aria-hidden="true" />
-            </>
-          }
-        />
-      </span>
+      <PartyCell r={r} onParty={onParty} />
       {r.cells.map((c) => (
         <span key={c.cat} className={cn("grid place-items-center", !hasCells && "@max-2xl:hidden")}>
           <CellButton cell={c} boss={r.boss} prices={prices} party={r.party} fee={fee} mark={markOf(c.cat)} onMarks={onMarks} />
@@ -690,6 +697,51 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
         <span>{r.price ? <Digits>{won(r.share)}</Digits> : "가격 미정"}</span>
         {r.reward > 0 && <span className="text-xs text-primary-text"><Digits>{`+${won(r.reward)}`}</Digits></span>}
       </span>
+    </div>
+  );
+}
+
+/** The party size of a row, set from the sheet (cleared bosses and those still to clear). */
+function PartyCell({ r, onParty }: { r: Row; onParty: (n: number) => void }) {
+  return (
+    <span className="col-span-2 self-start justify-self-end @2xl:col-span-1 @2xl:self-center @2xl:justify-self-start">
+      <PartyPick
+        r={r}
+        onPick={onParty}
+        className={cn("inline-flex h-[30px] items-center gap-1 rounded-[9px] bg-muted px-2.5 text-[13px] font-bold", hoverRing, openRing, focus)}
+        label={`${r.boss} 파티원 ${r.party}명, 고치기`}
+        trigger={
+          <>
+            <span className="font-num">{r.party}</span>인
+            <Pencil className="size-[13px] text-muted-foreground" aria-hidden="true" />
+          </>
+        }
+      />
+    </span>
+  );
+}
+
+/**
+ * A boss still to clear this week, in the sheet under the cleared ones (user 2026-12-05, mock-up A: "남은 보스도 한번에
+ * 설정"): its party set here as well, and the crystal it will bring. The reward cells open once it is cleared.
+ */
+function LeftRow({ r, zebra, onParty }: { r: Row; zebra: boolean; onParty: (n: number) => void }) {
+  const crystal = r.price ? won(r.share) : "가격 미정";
+  return (
+    <div className={doneRow(zebra)}>
+      <span className="col-span-4 flex min-w-0 flex-col items-start gap-0.5 @2xl:col-span-1">
+        <span className="flex max-w-full items-center gap-2">
+          <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
+          <DiffChip diff={r.diff} />
+          {r.monthly && <span className={mutedChip}>월간</span>}
+        </span>
+        <span className="text-xs text-muted-foreground @2xl:hidden">
+          잡으면 결정석 <span className="font-num whitespace-nowrap text-foreground">{crystal}</span>
+        </span>
+      </span>
+      <PartyCell r={r} onParty={onParty} />
+      <span className="hidden text-center text-xs text-muted-foreground @2xl:col-span-6 @2xl:block">잡으면 보상 칸이 열려요</span>
+      <span className="hidden text-right font-num whitespace-nowrap text-muted-foreground @2xl:block">{r.price ? <Digits>{crystal}</Digits> : crystal}</span>
     </div>
   );
 }
