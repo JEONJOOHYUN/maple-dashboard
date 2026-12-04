@@ -67,18 +67,31 @@ export function fillThin(today: HomeworkState, full: Registrations | null): Home
 export type DayAnswer = { body: HomeworkState } | { kind: string };
 
 /**
- * The latest full answer before today, newest day first. Two refusals are skipped: yesterday's "busy" (NEXON fills
- * the day before until early morning) and any on the oldest day (it may be past what NEXON keeps). Any other —
- * the network, maintenance, the key, the quota — throws: that is not "none found", so the caller does not keep it
- * and asks again. null = none of the last 14 days was full.
+ * The days asked first: right after a reset the latest full day is yesterday, or the day before while NEXON is
+ * still filling yesterday. A character whose two last days are thin has not been in for longer, often for more than
+ * a week (measured 2026-12-04: of nine thin characters two were full nine days back, seven on no day).
+ */
+const NEAR_DAYS = 2;
+
+/**
+ * The latest full answer before today, the newest day winning. The days are asked in two goes, each all at once:
+ * the two nearest, then the rest. One after another, a character away for nine days waited nine answers in a row
+ * (2.5 s; all fourteen 3.8 s) for about as many calls as asking the rest together costs (0.37 s, none refused).
+ * Read newest first, as if asked one by one: two refusals are skipped, yesterday's "busy" (NEXON fills the day
+ * before until early morning) and any on the oldest day (it may be past what NEXON keeps); any other before a
+ * full day — the network, maintenance, the key, the quota — throws: that is not "none found", so the caller does
+ * not keep it and asks again. null = none of the last 14 days was full.
  */
 export async function latestFull(now: number, day: (date: string) => Promise<DayAnswer>): Promise<Registrations | null> {
   const today = kstDate(now);
-  for (let back = 1; back <= LOOK_BACK_DAYS; back++) {
-    const got = await day(addDays(today, -back));
-    if ("body" in got) {
-      if (!isThin(got.body)) return registrationsOf(got.body);
-    } else if (!((back === 1 && got.kind === "busy") || back === LOOK_BACK_DAYS)) throw new Error(got.kind);
+  for (const [from, to] of [[1, NEAR_DAYS], [NEAR_DAYS + 1, LOOK_BACK_DAYS]]) {
+    const answers = await Promise.all(Array.from({ length: to - from + 1 }, (_, i) => day(addDays(today, -(from + i)))));
+    for (const [i, got] of answers.entries()) {
+      const back = from + i;
+      if ("body" in got) {
+        if (!isThin(got.body)) return registrationsOf(got.body);
+      } else if (!((back === 1 && got.kind === "busy") || back === LOOK_BACK_DAYS)) throw new Error(got.kind);
+    }
   }
   return null;
 }

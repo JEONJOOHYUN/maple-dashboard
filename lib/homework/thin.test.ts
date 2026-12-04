@@ -57,29 +57,60 @@ test("thin answer: a full answer, or nothing to fill from, is left as it came", 
   assert.equal(fillThin(thin, null), thin);
 });
 
-test("the latest full day: yesterday not ready and a thin day are skipped", async () => {
-  const now = Date.parse("2026-11-26T00:30:00+09:00");
+const NOW = Date.parse("2026-11-26T00:30:00+09:00");
+const DAYS = Array.from({ length: 14 }, (_, i) => "2026-11-" + String(25 - i).padStart(2, "0"));
+
+test("the latest full day: yesterday not ready, the day before full: the two nearest days are all that is asked", async () => {
   const asked: string[] = [];
-  const found = await latestFull(now, async (date) => {
+  const found = await latestFull(NOW, async (date) => {
     asked.push(date);
-    return date === "2026-11-25" ? { kind: "busy" } : { body: date === "2026-11-24" ? thin : full };
+    return date === "2026-11-25" ? { kind: "busy" } : { body: full };
   });
-  assert.deepEqual(asked, ["2026-11-25", "2026-11-24", "2026-11-23"]);
+  assert.deepEqual(asked, DAYS.slice(0, 2));
   assert.equal(found?.boss_contents?.length, 3, "only the registered rows are kept");
 });
 
-test("the latest full day: none in 14 days is null; the oldest day past NEXON's reach is skipped", async () => {
-  const now = Date.parse("2026-11-26T00:30:00+09:00");
-  let n = 0;
-  assert.equal(await latestFull(now, async () => (++n === 14 ? { kind: "failed" } : { body: thin })), null);
-  assert.equal(n, 14);
+test("the latest full day: yesterday not ready and a thin day are skipped, the rest is asked in one go", async () => {
+  const asked: string[] = [];
+  const found = await latestFull(NOW, async (date) => {
+    asked.push(date);
+    return date === "2026-11-25" ? { kind: "busy" } : { body: date === "2026-11-24" ? thin : full };
+  });
+  assert.deepEqual(asked, DAYS);
+  assert.equal(found?.boss_contents?.length, 3);
 });
 
-test("the latest full day: any other refusal stops the search and throws (so it is not kept as none found)", async () => {
-  const now = Date.parse("2026-11-26T00:30:00+09:00");
-  for (const [kind, at] of [["failed", 1], ["busy", 2], ["quota", 1], ["badKey", 3]] as const) {
+test("the latest full day: the days of a go are asked together, and the newest full one wins whatever answers first", async () => {
+  let open = 0;
+  const most: number[] = [];
+  const older: HomeworkState = { ...full, weekly_boss_clear_limit_count: 99 };
+  const found = await latestFull(NOW, async (date) => {
+    most.push(++open);
+    // The older a day, the sooner it answers: the newest full day (11-20) answers last of its go.
+    await new Promise((r) => setTimeout(r, Number(date.slice(-2))));
+    open--;
+    return { body: date > "2026-11-20" ? thin : date === "2026-11-20" ? full : older };
+  });
+  assert.deepEqual(most, [1, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "two together, then twelve together");
+  assert.equal(found?.weekly_boss_clear_limit_count, 12, "11-20, not an older day that answered before it");
+});
+
+test("the latest full day: none in 14 days is null; the oldest day past NEXON's reach is skipped", async () => {
+  const asked: string[] = [];
+  assert.equal(await latestFull(NOW, async (date) => (asked.push(date), date === DAYS[13] ? { kind: "failed" } : { body: thin })), null);
+  assert.deepEqual(asked, DAYS);
+});
+
+test("the latest full day: any other refusal before a full day throws (so it is not kept as none found), and no further go is asked", async () => {
+  // [the refusal, the day it comes on (1 = yesterday), how many days were asked by then]
+  for (const [kind, at, calls] of [["failed", 1, 2], ["busy", 2, 2], ["quota", 1, 2], ["badKey", 3, 14]] as const) {
     let n = 0;
-    await assert.rejects(latestFull(now, async () => (++n === at ? { kind } : { body: thin })), new RegExp(kind));
-    assert.equal(n, at, kind + " stops at once");
+    await assert.rejects(latestFull(NOW, async (date) => (n++, date === DAYS[at - 1] ? { kind } : { body: thin })), new RegExp(kind));
+    assert.equal(n, calls, kind);
   }
+});
+
+test("the latest full day: a refusal on a day older than the full one changes nothing (one by one it was never asked)", async () => {
+  const found = await latestFull(NOW, async (date) => (date === DAYS[4] ? { kind: "failed" } : { body: date === DAYS[2] ? full : thin }));
+  assert.equal(found?.boss_contents?.length, 3);
 });
