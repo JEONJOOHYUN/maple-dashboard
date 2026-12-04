@@ -1,8 +1,8 @@
 "use server";
 
 import { getMember } from "@/lib/auth/server";
-import { askWithAccount, memberAccounts } from "@/lib/enhance/member";
-import { accountRow, cleanAsks, type Sent } from "@/lib/enhance/member-api";
+import { memberAccounts, memberKey } from "@/lib/enhance/member";
+import { tagRow } from "@/lib/homework/server";
 import { allowAttempt } from "@/lib/rate-limit";
 
 // 강화 기록 is a public, static page: a visitor without a session never calls these, and a call without one is
@@ -16,15 +16,15 @@ export async function enhanceAccounts(): Promise<{ id: string; name: string; ok:
 }
 
 /**
- * What 강화 기록 would have asked NEXON, asked with the key of one of the member's own accounts (member-api.ts).
- * Every call is counted: two years of records are about 3,000 requests, 40 a call.
+ * The key of one of the member's own accounts, for their browser to ask NEXON with (user 2026-12-05: "키만 아이디
+ * 내에서"): the page holds it in memory only. Counted, as every opening of a key is.
  */
-export async function askNexon(account: string, asks: unknown): Promise<Sent> {
+export async function enhanceKey(account: string): Promise<{ key: string } | "guest" | "limited" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
-  const row = accountRow(account);
-  const clean = cleanAsks(asks);
-  if (row === null || !clean) return "failed";
-  if (!(await allowAttempt([{ name: "enhance:ask", value: member.id, max: 400, windowSeconds: 600 }]))) return "limited";
-  return (await askWithAccount(member.id, row, clean)) ?? "failed";
+  const row = tagRow(account);
+  if (row === null) return "failed";
+  if (!(await allowAttempt([{ name: "enhance:key", value: member.id, max: 60, windowSeconds: 600 }]))) return "limited";
+  const key = await memberKey(member.id, row);
+  return key ? { key } : "failed";
 }

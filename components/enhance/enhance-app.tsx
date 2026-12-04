@@ -16,11 +16,10 @@ import {
 import { KeyGate, useKeyNames, type Connected } from "@/components/enhance/key-gate";
 import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
-import { askNexon, enhanceAccounts } from "@/app/enhance/member-actions";
+import { enhanceAccounts, enhanceKey } from "@/app/enhance/member-actions";
 import { isMemberMarked } from "@/lib/auth/member-hint";
-import { forgetPace } from "@/lib/enhance/client";
+import { accountId, forgetPace } from "@/lib/enhance/client";
 import { keyLabel, withKey, withName, withoutKey, type SavedKey } from "@/lib/enhance/keys";
-import { MEMBER_PREFIX, registerMemberSender } from "@/lib/enhance/member-api";
 import { clearAccount, clearEverything } from "@/lib/enhance/sync";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
@@ -35,16 +34,15 @@ const boardWait = () => (
 const StarforceBoard = dynamic(() => import("@/components/enhance/starforce-board").then((m) => m.StarforceBoard), { ssr: false, loading: boardWait });
 const PotentialBoard = dynamic(() => import("@/components/enhance/potential-board").then((m) => m.PotentialBoard), { ssr: false, loading: boardWait });
 
-// A member's kept keys are asked through the server (lib/enhance/member-api.ts): the page hands it the Server Action.
-registerMemberSender(askNexon);
-
 type Kind = "starforce" | "potential";
 type MemberAccount = { id: string; name: string; ok: boolean };
 
 /**
  * 강화 기록: the visitor's own NEXON Open API key, kept in this browser only (localStorage when "기억" is on,
  * otherwise just this tab's memory) — or, signed in, a key kept with the account (user 2026-12-05: "로그인 된 사람은 그
- * 사람 api키로 … 선택도 가능하게", mock-up A): its requests go through our server and the key never comes down.
+ * 사람 api키로 … 선택도 가능하게", mock-up A; "키만 아이디 내에서, 내용은 브라우저"): the key is handed to the member's own
+ * browser, held in this tab's memory only, and used as a pasted key is — NEXON straight from the browser, the records
+ * kept in this browser under the same account id, so a key both pasted and kept shares them.
  * More than one key can be remembered (a second account, a friend's key): the records are stored apart by account,
  * so going back to a key does not fetch its days again.
  */
@@ -67,7 +65,24 @@ export function EnhanceApp() {
     if (!marked) return;
     let live = true;
     enhanceAccounts()
-      .then((r) => live && setAsked(Array.isArray(r) ? r.filter((a) => a.ok) : []))
+      .then((r) => {
+        if (!live) return;
+        setAsked(Array.isArray(r) ? r.filter((a) => a.ok) : []);
+        // Records fetched through the server for a short while on 2026-12-05 were kept under "m12"-like ids: nothing
+        // reads them now (a kept key is stored under its own id, as a pasted one). Wiped once; drop this in 2027.
+        // Storage blocked or full: left for a later visit, never taking the accounts with it (Codex review).
+        try {
+          if (Array.isArray(r) && !localStorage.getItem("enhance:mIdsWiped")) {
+            for (const a of r) {
+              void clearAccount(a.id);
+              localStorage.removeItem(`enhance:groupsSeen:${a.id}`);
+            }
+            localStorage.setItem("enhance:mIdsWiped", "1");
+          }
+        } catch {
+          // tried again next visit
+        }
+      })
       .catch(() => live && setAsked([]));
     return () => {
       live = false;
@@ -75,10 +90,37 @@ export function EnhanceApp() {
   }, [marked]);
 
   const browser = saved ?? session;
+  // The kept keys this tab has opened (by account "m12"), "failed" when the server could not give one.
+  const [opened, setOpened] = useState<Record<string, Connected | "failed">>({});
+  const usable = members?.filter((a) => opened[a.id] !== "failed") ?? null;
   // A member starts on their first kept key. "browser" (a browser key picked, or "다른 키 넣기") never falls back to
   // one: with no browser key it is the key screen (Codex review 2026-12-05).
-  const member = source === "browser" ? null : (members?.find((a) => a.id === source) ?? members?.[0] ?? null);
-  const active: Connected | null = member ? { key: `${MEMBER_PREFIX}${member.id}`, account: member.id } : browser;
+  const member = source === "browser" ? null : (usable?.find((a) => a.id === source) ?? usable?.[0] ?? null);
+  /** Picking a kept key asks for it again if it could not be had before (a network failure, too many at once). */
+  const pickMember = (id: string) => {
+    setOpened((prev) => {
+      if (prev[id] !== "failed") return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setSource(id);
+  };
+  const kept = member ? opened[member.id] : undefined;
+  useEffect(() => {
+    if (!member || opened[member.id]) return;
+    let live = true;
+    const id = member.id;
+    enhanceKey(id)
+      .then(async (r) => (typeof r === "object" ? { key: r.key, account: await accountId(r.key) } : ("failed" as const)))
+      .catch(() => "failed" as const)
+      .then((got) => live && setOpened((prev) => ({ ...prev, [id]: got })));
+    return () => {
+      live = false;
+    };
+  }, [member, opened]);
+  const opening = !!member && !kept;
+  const active: Connected | null = member ? (kept && kept !== "failed" ? kept : null) : browser;
   // A key remembered before there was a list belongs in it.
   const list = saved ? withKey(keys, saved) : keys;
 
@@ -107,7 +149,7 @@ export function EnhanceApp() {
   };
   // While a member's records are wiped the board is taken down (its sync stopped, nothing shown), then opened afresh.
   const [wiping, setWiping] = useState(false);
-  /** The records this browser fetched for the account in use; a browser key goes with them, a member's stays kept. */
+  /** The records this browser fetched for the account in use; a browser key goes with them, a kept key stays kept. */
   const forget = () => {
     if (!active) return;
     dropSettings(active.account);
@@ -155,8 +197,8 @@ export function EnhanceApp() {
     />
   );
 
-  // Asked for the member's accounts first: the key screen must not flash for a member who has one kept.
-  const settled = ready && members !== null;
+  // Asked for the member's accounts (and the key on show) first: the key screen must not flash for a member who has one kept.
+  const settled = ready && members !== null && !opening;
   return (
     <div className="flex flex-col gap-2">
       <PageHeader
@@ -167,9 +209,11 @@ export function EnhanceApp() {
           active && (
             <KeyMenu
               members={members ?? []}
-              keys={list}
+              memberId={member?.id ?? null}
+              // A key both pasted here and kept with the account is listed once, as the kept one.
+              keys={list.filter((k) => !Object.values(opened).some((o) => o !== "failed" && o.account === k.account))}
               active={active}
-              onMember={(id) => setSource(id)}
+              onMember={pickMember}
               onKey={(k) => {
                 setSource("browser");
                 setSaved({ key: k.key, account: k.account });
@@ -180,14 +224,14 @@ export function EnhanceApp() {
           )
         }
       />
-      {!settled || wiping ? null : !active ? (
+      {!settled || wiping ? (opening || wiping ? boardWait() : null) : !active ? (
         <>
           {/* Back from "다른 키 넣기" to a key kept with the account. */}
           {!!members?.length && (
             <div className="flex flex-wrap items-center gap-2 text-[13px]" data-clarity-mask="true">
               <span className="text-muted-foreground">내 계정에 등록한 키로 보기</span>
               {members.map((a) => (
-                <button key={a.id} type="button" onClick={() => setSource(a.id)} className="h-9 rounded-lg tile-sm px-3 font-bold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus">
+                <button key={a.id} type="button" onClick={() => pickMember(a.id)} className="h-9 rounded-lg tile-sm px-3 font-bold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus">
                   {a.name} 계정
                 </button>
               ))}
@@ -210,6 +254,7 @@ export function EnhanceApp() {
  */
 function KeyMenu({
   members,
+  memberId,
   keys,
   active,
   onMember,
@@ -218,6 +263,8 @@ function KeyMenu({
   onForget,
 }: {
   members: MemberAccount[];
+  /** The kept key on show, or null for a key of this browser. */
+  memberId: string | null;
   keys: SavedKey[];
   active: Connected;
   onMember: (id: string) => void;
@@ -226,7 +273,7 @@ function KeyMenu({
   onForget: () => void;
 }) {
   const [sure, setSure] = useState(false);
-  const mine = members.find((a) => a.id === active.account);
+  const mine = members.find((a) => a.id === memberId);
   const index = keys.findIndex((k) => k.account === active.account);
   const name = mine ? mine.name : index >= 0 ? keyLabel(keys[index], index) : "이번만 쓰는 키";
   const item = "min-h-9 gap-2 px-2";
@@ -250,7 +297,7 @@ function KeyMenu({
             <DropdownMenuLabel>내 계정에 등록한 키 · 다른 기기에서도</DropdownMenuLabel>
             {members.map((a) => (
               <DropdownMenuItem key={a.id} className={item} onClick={() => onMember(a.id)}>
-                {tick(a.id === active.account)}
+                {tick(a.id === memberId)}
                 <span className="truncate">{a.name} 계정</span>
               </DropdownMenuItem>
             ))}
@@ -262,7 +309,7 @@ function KeyMenu({
             <DropdownMenuLabel>이 브라우저에만 저장한 키</DropdownMenuLabel>
             {keys.map((k, i) => (
               <DropdownMenuItem key={k.account} className={item} onClick={() => onKey(k)}>
-                {tick(k.account === active.account)}
+                {tick(!memberId && k.account === active.account)}
                 <span className="truncate">{keyLabel(k, i)} 계정</span>
               </DropdownMenuItem>
             ))}
