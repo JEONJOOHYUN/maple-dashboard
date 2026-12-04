@@ -13,6 +13,7 @@ import { koreanUnits } from "@/lib/format";
 import {
   bossMoney,
   bossRows,
+  doneOrder,
   cellLoot,
   cellPrice,
   dropShare,
@@ -261,7 +262,7 @@ export function Board({
           const drops = counted ? m.drops : 0;
           return [{ ...r, earlier, price: m.price, party: m.party, cap: maxParty(r.boss), share: earlier ? 0 : m.share, cells: m.cells, drops, reward: counted ? drops + material : 0, material }];
         });
-        const done = rows.filter((r) => r.done).sort((a, b) => Number(a.earlier) - Number(b.earlier));
+        const done = doneOrder(rows.filter((r) => r.done));
         const left = rows.filter((r) => !r.done).sort((a, b) => b.share - a.share);
         return {
           c,

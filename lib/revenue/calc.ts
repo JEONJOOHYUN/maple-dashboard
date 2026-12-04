@@ -19,6 +19,16 @@ export type BossRow = { boss: string; diff: string; key: string; monthly: boolea
 
 export const bossKey = (boss: string, diff: string) => `${boss}|${diff}`;
 
+/** Always the first line of a character's cleared bosses, whatever week it was cleared (user 2026-12-04). */
+export const PINNED_DONE = bossKey("검은 마법사", "익스트림");
+
+/**
+ * Order of a character's cleared bosses: extreme Black Mage first, then this week's, then a monthly boss cleared in an
+ * earlier week of the month (shown without money). Stable, so each group keeps the scheduler's own order.
+ */
+export const doneOrder = <T extends { key: string; earlier: boolean }>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => Number(b.key === PINNED_DONE) - Number(a.key === PINNED_DONE) || Number(a.earlier) - Number(b.earlier));
+
 /**
  * The bosses to show for one character: every cleared weekly / monthly boss, and every registered one not cleared yet.
  * Daily bosses are left out. The scheduler's own order (easy bosses first) is kept. A boss cleared at one difficulty

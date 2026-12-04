@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
-import { bossRows, cellLoot, cellsOf, monthEnd, dropShare, splitKeys, splitOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
+import { PINNED_DONE, bossRows, cellLoot, doneOrder, cellsOf, monthEnd, dropShare, splitKeys, splitOf, lastWeekDate, lastWeekOr, monthlyThisWeek, type SchedulerState, crystalPrice, markKey, materialValue, partyFor, priceOf, rewardOf, share, untilReset, weekId, weekStart, withParty } from "./calc.ts";
 import { BOXES, CRYSTAL, DROPS, ITEMS, MATERIALS, maxParty } from "./data.ts";
 
 const kst = (iso: string) => Date.parse(`${iso}+09:00`);
@@ -193,4 +193,12 @@ test("month end in KST, leap years and the last hours of a month", () => {
   assert.deepEqual(monthEnd(Date.parse("2028-02-10T03:00:00Z")), { month: 2, day: 29 });
   // 2026-11-30 16:00 UTC = 12-01 01:00 KST.
   assert.deepEqual(monthEnd(Date.parse("2026-11-30T16:00:00Z")), { month: 12, day: 31 });
+});
+
+test("cleared bosses: extreme Black Mage always first (even cleared in an earlier week), then this week's, then earlier ones", () => {
+  const r = (key: string, earlier = false) => ({ key, earlier });
+  const rows = [r("스우|하드"), r("검은 마법사|하드", true), r("카링|노멀"), r("검은 마법사|익스트림", true), r("림보|노멀")];
+  assert.deepEqual(doneOrder(rows).map((x) => x.key), ["검은 마법사|익스트림", "스우|하드", "카링|노멀", "림보|노멀", "검은 마법사|하드"]);
+  assert.deepEqual(doneOrder([r("림보|노멀"), r("검은 마법사|익스트림")]).map((x) => x.key), ["검은 마법사|익스트림", "림보|노멀"]);
+  assert.equal(PINNED_DONE, "검은 마법사|익스트림");
 });
