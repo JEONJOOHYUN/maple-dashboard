@@ -121,6 +121,8 @@ export class HistorySync<T extends Row> {
     // Days older than what the API keeps answer "invalid parameter": everything older is skipped too.
     const floor = new Map<string, string>();
     let lastEmit = Date.now();
+    let emitEvery = EMIT_EVERY;
+    let measuring = false;
     // The first real failure (bad key, call limit, network) stops every worker; what arrived so far stays on screen.
     let failure: unknown = null;
     const next = async () => {
@@ -146,9 +148,20 @@ export class HistorySync<T extends Row> {
           }
         }
         done++;
-        if (Date.now() - lastEmit > EMIT_EVERY) {
-          lastEmit = Date.now();
+        if (!measuring && Date.now() - lastEmit > emitEvery) {
+          // How long the page is busy with an update (sorting every row, the board counting them again), measured from
+          // before the sort to after the page has drawn it: the next one waits three times that from its end, so
+          // updating never takes more than a quarter of the time. With many records it took most of it, and the next
+          // requests waited behind it (gaps of 0.7 s, 2026-12-05; Codex review: measure the sort too).
+          // No other update until it is measured (days finishing meanwhile would update again at once — Codex review).
+          const at = performance.now();
+          measuring = true;
           this.set({ done, rows: rows() });
+          setTimeout(() => {
+            emitEvery = Math.max(EMIT_EVERY, (performance.now() - at) * 3);
+            lastEmit = Date.now();
+            measuring = false;
+          }, 0);
         }
       }
     };
