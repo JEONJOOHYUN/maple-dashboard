@@ -10,10 +10,11 @@ import { cn } from "@/lib/utils";
 
 /**
  * Whose homework the page shows: every character of the member's accounts, the ones on show already picked. The
- * same pieces as boss revenue's picker. Saved in this browser when the member is done.
+ * same pieces as boss revenue's picker. Kept with the member's account when the member is done.
  */
 export function Picker({ data, onDone }: { data: PickData; onDone: () => void }) {
   const [picked, setPicked] = useState(data.picked);
+  const [unsaved, setUnsaved] = useState(false);
   const [q, setQ] = useState("");
   const [acc, setAcc] = useState("all");
   const [world, setWorld] = useState("all");
@@ -38,6 +39,16 @@ export function Picker({ data, onDone }: { data: PickData; onDone: () => void })
   // More than the limit can come in from the automatic choice of many accounts: it has to come down before saving.
   const over = picked.length - data.max;
   const blocked = data.missing > 0 ? `계정 ${data.missing}개의 캐릭터를 못 받음 → 새로 고침 뒤 다시` : over > 0 ? `${over}명 더 빼야 저장` : "";
+  const save = () =>
+    startSaving(async () => {
+      const kept = await saveCharacters(picked).catch(() => false);
+      // Marked as part of the save again (what follows an await is not): the picker then closes together with the
+      // board the server sends back, not a moment before it, on the characters of before.
+      startSaving(() => {
+        setUnsaved(!kept);
+        if (kept) onDone();
+      });
+    });
   const toggle = (ocid: string) => setPicked(set.has(ocid) ? picked.filter((x) => x !== ocid) : [...picked, ocid]);
   const fromRevenue = useMemo(() => {
     const mine = new Set(all.map((c) => c.ocid));
@@ -54,11 +65,11 @@ export function Picker({ data, onDone }: { data: PickData; onDone: () => void })
           <div className="min-w-0">
             <b>숙제 볼 캐릭터 고르기</b>
             <p className="text-[13px] text-muted-foreground">
-              <b className="font-num text-foreground">{picked.length}</b>명 고름 · {picked.length === 0 ? "안 고르면 계정마다 레벨 높은 12명" : `최대 ${data.max}명 · 이 브라우저에 저장`}
+              <b className="font-num text-foreground">{picked.length}</b>명 고름 · {picked.length === 0 ? "안 고르면 계정마다 레벨 높은 12명" : `최대 ${data.max}명 · 내 계정에 저장`}
             </p>
-            {blocked && (
+            {(blocked || unsaved) && (
               <p role="alert" className="text-[13px] font-semibold text-destructive">
-                {blocked}
+                {blocked || "저장 못 함 → 잠시 뒤 다시"}
               </p>
             )}
           </div>
@@ -67,17 +78,7 @@ export function Picker({ data, onDone }: { data: PickData; onDone: () => void })
             <button type="button" onClick={onDone} disabled={saving} className={cn("h-11 rounded-[10px] px-3.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
               취소
             </button>
-            <GoButton
-              busy={saving}
-              disabled={saving || !!blocked}
-              onClick={() =>
-                startSaving(async () => {
-                  await saveCharacters(picked);
-                  onDone();
-                })
-              }
-              className="flex-1 justify-center sm:flex-none"
-            >
+            <GoButton busy={saving} disabled={saving || !!blocked} onClick={save} className="flex-1 justify-center sm:flex-none">
               숙제 현황 보기
             </GoButton>
           </div>

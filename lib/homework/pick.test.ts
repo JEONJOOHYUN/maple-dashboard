@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPick, packPick, startingPick } from "./pick.ts";
+import { cleanPick, startingPick } from "./pick.ts";
 
 const a = "a".repeat(32);
 const b = "b".repeat(64);
 const c = "0123456789abcdef".repeat(2);
 
-test("a pick goes into the cookie and comes back the same", () => {
-  assert.deepEqual(cleanPick(packPick([a, b, c]), 36), [a, b, c]);
-  assert.deepEqual(cleanPick(packPick([]), 36), []);
+test("a pick is read the same out of the account's list and out of the cookie of before", () => {
+  assert.deepEqual(cleanPick([a, b, c], 36), [a, b, c]);
+  assert.deepEqual(cleanPick(`${a}.${b}.${c}`, 36), [a, b, c]);
+  assert.deepEqual(cleanPick([], 36), []);
 });
 
 test("only well-formed ids are kept, each once, up to the limit", () => {

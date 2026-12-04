@@ -53,9 +53,44 @@ export type AccountView = {
 
 export const homeworkTag = (memberId: string) => `homework:${memberId}`;
 
-/** The characters picked in this browser (lib/homework/pick.ts); none = the automatic choice. */
-export async function pickedHere(): Promise<string[]> {
-  return cleanPick((await cookies()).get(PICK_COOKIE)?.value, MAX_PICKED);
+/** The pick a browser still holds in a cookie: how it was kept until it went to the member's account (2026-12). */
+const cookiePick = async () => cleanPick((await cookies()).get(PICK_COOKIE)?.value, MAX_PICKED);
+
+/**
+ * The characters the member picked, kept with the account (migration 018; no policy, so the service role key reads
+ * it and the query names the member): [] = the automatic choice, undefined = it could not be read.
+ * `settled` false = the account holds nothing yet. What stands then is the pick an older visit may have left in
+ * this browser's cookie, and only the homework page gets that cookie: another page cannot tell what the homework
+ * page shows until the first visit there has settled it (settlePick).
+ */
+export async function readPick(memberId: string): Promise<{ picked: string[]; settled: boolean } | undefined> {
+  const found = await supabaseAdmin().from("homework_settings").select("picked").eq("user_id", memberId).maybeSingle();
+  if (found.error) return undefined;
+  return found.data ? { picked: cleanPick(found.data.picked, MAX_PICKED), settled: true } : { picked: await cookiePick(), settled: false };
+}
+
+/** Keeps the member's pick ([] = back to the automatic choice). false = it could not be kept. */
+export async function savePick(memberId: string, picked: string[]): Promise<boolean> {
+  const kept = await supabaseAdmin().from("homework_settings").upsert({ user_id: memberId, picked, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  return !kept.error;
+}
+
+/**
+ * The first visit to the homework page settles the member's pick: the one of this browser's cookie goes to the
+ * account (none = the automatic choice), unless the account already holds one, which then stands. Only the
+ * characters on the member's own lists go: the cookie may be another member's who used this browser.
+ * true = the account holds a pick now and the cookie can go; false = not this time (a list or the database did
+ * not answer).
+ */
+export async function settlePick(memberId: string): Promise<boolean> {
+  const opened = await openAccounts(memberId);
+  if (!opened) return false;
+  const lists = await listsOf(memberId, opened);
+  if (lists.some((l) => l.problem)) return false;
+  const owned = new Set(lists.flatMap((l) => l.list.map((c) => c.ocid)));
+  const picked = (await cookiePick()).filter((o) => owned.has(o));
+  const made = await supabaseAdmin().from("homework_settings").upsert({ user_id: memberId, picked }, { onConflict: "user_id", ignoreDuplicates: true });
+  return !made.error;
 }
 
 /** One line of request starts per connected account (and key version), shared by every request this instance serves. */
@@ -208,26 +243,26 @@ function appliedPick(lists: Lists, picked: string[]): Set<string> | null {
   return mine.length ? new Set(mine) : null;
 }
 
-/** The member's accounts with their characters, and the pick as it applies to them. null = the accounts could not be read. */
-async function memberLists(memberId: string, picked: string[]): Promise<{ lists: Lists; pick: Set<string> | null } | null> {
-  const opened = await openAccounts(memberId);
-  if (!opened) return null;
+/** The member's accounts with their characters, and the member's pick as it applies to them. null = the accounts or the pick could not be read. */
+async function memberLists(memberId: string): Promise<{ lists: Lists; pick: Set<string> | null; settled: boolean } | null> {
+  const [opened, kept] = await Promise.all([openAccounts(memberId), readPick(memberId)]);
+  if (!opened || !kept) return null;
   const lists = await listsOf(memberId, opened);
-  return { lists, pick: appliedPick(lists, picked) };
+  return { lists, pick: appliedPick(lists, kept.picked), settled: kept.settled };
 }
 
 /** The characters of an account that are on show: the picked ones, or its highest. */
 const onShow = (list: Listed[], pick: Set<string> | null) => (pick ? list.filter((c) => pick.has(c.ocid)) : list.slice(0, PER_ACCOUNT));
 
 /**
- * The homework of every NEXON account connected to the member. `picked` = the characters the member chose (the
- * cookie of lib/homework/pick.ts); without one, the highest of each account that have any homework.
- * `picking` tells whether the member's own pick is what is shown.
+ * The homework of every NEXON account connected to the member: of the characters the member chose (readPick), or
+ * without a pick the highest of each account that have any homework. `picking` tells whether the member's own pick
+ * is what is shown.
  */
-export async function memberHomework(memberId: string, picked: string[]): Promise<{ accounts: AccountView[]; picking: boolean } | null> {
-  const found = await memberLists(memberId, picked);
+export async function memberHomework(memberId: string): Promise<{ accounts: AccountView[]; picking: boolean; settled: boolean } | null> {
+  const found = await memberLists(memberId);
   if (!found) return null;
-  const { lists, pick } = found;
+  const { lists, pick, settled } = found;
   const accounts = await Promise.all(
     lists.map(async ({ account, list, problem }): Promise<AccountView> => {
       const base = { id: account.id, name: account.name };
@@ -249,7 +284,7 @@ export async function memberHomework(memberId: string, picked: string[]): Promis
       return { ...base, chars, shared: mergeShared(good.map((a) => a.shared)), failed: answers.length - good.length, at: good.length ? Math.min(...good.map((a) => a.at)) : 0 };
     })
   );
-  return { accounts, picking: !!pick };
+  return { accounts, picking: !!pick, settled };
 }
 
 export type PickData = {
@@ -266,8 +301,8 @@ export type PickData = {
 };
 
 /** Every character the member could pick, for the picker (the lists are the kept ones: no call when the page just showed). */
-export async function memberCharacters(memberId: string, picked: string[]): Promise<PickData | null> {
-  const found = await memberLists(memberId, picked);
+export async function memberCharacters(memberId: string): Promise<PickData | null> {
+  const found = await memberLists(memberId);
   if (!found) return null;
   const { lists, pick } = found;
   return {
@@ -319,8 +354,11 @@ export function boardData(accounts: AccountView[], picking: boolean, now: number
   };
 }
 
+/** The board of a member; `settled` false = the pick is not kept with the account yet (readPick). */
+export type MemberBoard = BoardData & { settled: boolean };
+
 /** `memberHomework` as the screen draws it, at this moment. null = the member's accounts could not be read. */
-export async function memberBoard(memberId: string, picked: string[]): Promise<BoardData | null> {
-  const found = await memberHomework(memberId, picked);
-  return found && boardData(found.accounts, found.picking, Date.now());
+export async function memberBoard(memberId: string): Promise<MemberBoard | null> {
+  const found = await memberHomework(memberId);
+  return found && { ...boardData(found.accounts, found.picking, Date.now()), settled: found.settled };
 }

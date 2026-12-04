@@ -2,6 +2,7 @@ import Image from "next/image";
 import bossArt from "@/public/home/boss-art.webp";
 import { Badge } from "@/components/ui/badge";
 import { MyWeekLines } from "./my-week-lines";
+import { LABEL, LIST, NUM, ROW, ROW_LEAD, ROW_PLAIN, UNIT } from "./my-week-style";
 import { cn } from "@/lib/utils";
 
 /** What a visitor who is not signed in sees: made-up numbers, and the badge says so. A member sees their own (MyWeekLines). */
@@ -42,19 +43,13 @@ export function MyWeek() {
       <div className="when-member relative">
         <MyWeekLines />
       </div>
-      <ul aria-hidden="true" className="when-guest relative flex w-[58%] max-w-[260px] min-w-[200px] flex-col gap-1.5">
+      <ul aria-hidden="true" className={cn("when-guest", LIST)}>
         {SAMPLE.map((row) => (
-          <li
-            key={row.label}
-            className={cn(
-              "flex items-baseline justify-between gap-3 rounded-[10px] px-3 py-2",
-              row.lead ? "bg-primary/20 ring-1 ring-primary/50 ring-inset" : "bg-black/45 ring-1 ring-white/10 ring-inset",
-            )}
-          >
-            <span className={cn("text-xs font-semibold whitespace-nowrap", row.lead ? "text-primary-text" : "text-muted-foreground")}>{row.label}</span>
+          <li key={row.label} className={cn(ROW, row.lead ? ROW_LEAD : ROW_PLAIN)}>
+            <span className={cn(LABEL, row.lead ? "text-primary-text" : "text-muted-foreground")}>{row.label}</span>
             <span className="whitespace-nowrap">
-              <b className={cn("font-num text-xl leading-none", row.lead && "text-primary-text")}>{row.value}</b>
-              <span className="ml-1 text-xs text-muted-foreground">{row.unit}</span>
+              <b className={cn(NUM, row.lead && "text-primary-text")}>{row.value}</b>
+              <span className={UNIT}>{row.unit}</span>
             </span>
           </li>
         ))}

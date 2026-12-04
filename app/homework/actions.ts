@@ -4,21 +4,24 @@ import { cookies } from "next/headers";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMember } from "@/lib/auth/server";
-import { PICK_COOKIE, cleanPick, packPick } from "@/lib/homework/pick";
-import { homeworkTag, memberCharacters, pickedHere, type PickData } from "@/lib/homework/server";
+import { PICK_COOKIE, cleanPick } from "@/lib/homework/pick";
+import { homeworkTag, memberCharacters, savePick, settlePick, type PickData } from "@/lib/homework/server";
 import { allowAttempt } from "@/lib/rate-limit";
 import { MAX_PICKED } from "@/lib/revenue/data";
 import { readSettings } from "@/lib/revenue/server";
 
 export type RefreshState = { error?: string };
 
-/** Where the pick cookie lives: only this page and its actions ever get it. */
-const PICK_PATH = "/homework";
-
 async function member() {
   const found = await getMember();
   if (!found) redirect("/login?next=/homework");
   return found;
+}
+
+/** The pick cookie of before (lib/homework/pick.ts) lived on this page only; a browser that still has one loses it here. */
+async function dropPickCookie() {
+  const store = await cookies();
+  if (store.has(PICK_COOKIE)) store.delete({ name: PICK_COOKIE, path: "/homework" });
 }
 
 /**
@@ -37,20 +40,29 @@ export async function refreshHomework(): Promise<RefreshState> {
 /** Every character of the member's accounts, for the picker. null = they could not be read. */
 export async function loadCharacters(): Promise<PickData | null> {
   const { id } = await member();
-  const [found, revenue] = await Promise.all([memberCharacters(id, await pickedHere()), readSettings(id)]);
+  const [found, revenue] = await Promise.all([memberCharacters(id), readSettings(id)]);
   return found && { ...found, revenue: revenue?.picked ?? null };
 }
 
 /**
- * Keeps the characters the member picked, in this browser. Nothing picked = back to the automatic choice. The ids
+ * Keeps the characters the member picked, with the account. Nothing picked = back to the automatic choice. The ids
  * are only checked for their shape here: the page shows a picked character only when it is on one of the member's
- * own lists.
+ * own lists. false = it could not be kept.
  */
-export async function saveCharacters(ocids: string[]): Promise<void> {
-  await member();
-  const picked = cleanPick(ocids, MAX_PICKED);
-  const store = await cookies();
-  if (picked.length === 0) store.delete({ name: PICK_COOKIE, path: PICK_PATH });
-  else store.set(PICK_COOKIE, packPick(picked), { path: PICK_PATH, httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 400 });
+export async function saveCharacters(ocids: string[]): Promise<boolean> {
+  const { id } = await member();
+  if (!(await savePick(id, cleanPick(ocids, MAX_PICKED)))) return false;
+  await dropPickCookie();
   refresh();
+  return true;
+}
+
+/**
+ * The first visit settles the member's pick with the account (lib/homework/server.ts settlePick): asked by the
+ * page once it is open, since a page cannot write while it renders. From then on the home page can count the same
+ * characters, and a pick cookie of before is gone.
+ */
+export async function settleFirstPick(): Promise<void> {
+  const { id } = await member();
+  if (await settlePick(id)) await dropPickCookie();
 }

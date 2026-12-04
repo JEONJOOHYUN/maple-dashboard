@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountHomework, charHomework, contentDone, isAccountWide, leftChips, mergeShared, shortName, summarize, untilDailyReset, type HomeworkState, type SchedulerContent } from "./model.ts";
+import { accountHomework, charHomework, charsLeft, contentDone, isAccountWide, leftChips, mergeShared, shortName, summarize, untilDailyReset, type HomeworkState, type SchedulerContent } from "./model.ts";
 
 const kst = (iso: string) => Date.parse(`${iso}+09:00`);
 const quest = (name: string, state: string, registered = true): SchedulerContent => ({ content_name: name, type: "quest", registration_flag: String(registered), now_count: 0, max_count: 0, quest_state: state });
@@ -152,4 +152,18 @@ test("an account's homework put together from its characters, one answer each", 
   // The same as asking with every answer at once.
   assert.deepEqual(mergeShared([accountHomework([main]), accountHomework([idle]), accountHomework([null])]), accountHomework([main, idle, null]));
   assert.deepEqual(mergeShared([]), accountHomework([]));
+});
+
+test("the home page counts the characters on show only when the count is the whole of it", () => {
+  const card = (left: number) => ({ hw: { left } });
+  const fine = { failed: 0 };
+  assert.deepEqual(charsLeft({ settled: true, cards: [card(3), card(0), card(1)], accounts: [fine, fine] }), { left: 2, all: 3 });
+  assert.deepEqual(charsLeft({ settled: true, cards: [card(0)], accounts: [fine] }), { left: 0, all: 1 });
+  // Nothing on show: no number.
+  assert.equal(charsLeft({ settled: true, cards: [], accounts: [fine] }), null);
+  // The pick is not kept with the account yet: the homework page may show the characters of an old cookie.
+  assert.equal(charsLeft({ settled: false, cards: [card(3)], accounts: [fine] }), null);
+  // One of two characters did not answer and the other is done: "0 / 1" would read as all done.
+  assert.equal(charsLeft({ settled: true, cards: [card(0)], accounts: [{ failed: 1 }] }), null);
+  assert.equal(charsLeft({ settled: true, cards: [card(2)], accounts: [fine, { failed: 0, problem: "badKey" }] }), null);
 });

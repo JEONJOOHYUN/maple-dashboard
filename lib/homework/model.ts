@@ -119,6 +119,17 @@ export function summarize(chars: CharHomework[], accounts: AccountHomework[]): {
   };
 }
 
+/**
+ * The home page's line: the characters on show that still have homework of their own, out of all on show.
+ * null = not to be said as a number: nothing is on show, the pick is not settled (the homework page may show other
+ * characters than were counted here: lib/homework/server.ts readPick), or an account or a character did not
+ * answer (a count of the rest would read as the whole; the homework page says what is missing).
+ */
+export function charsLeft(board: { settled: boolean; cards: { hw: { left: number } }[]; accounts: { problem?: string; failed: number }[] }): { left: number; all: number } | null {
+  if (!board.settled || board.cards.length === 0 || board.accounts.some((a) => a.problem || a.failed > 0)) return null;
+  return { left: board.cards.filter((c) => c.hw.left > 0).length, all: board.cards.length };
+}
+
 /** What is left on a card, in a few words: counts for the long lists, names for the short ones. */
 export function leftChips(hw: CharHomework): string[] {
   const out: string[] = [];

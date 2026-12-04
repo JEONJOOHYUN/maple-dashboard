@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Board } from "@/components/homework/board";
+import { SettlePick } from "@/components/homework/settle-pick";
 import { getMember } from "@/lib/auth/server";
-import { memberBoard, pickedHere } from "@/lib/homework/server";
+import { PICK_COOKIE } from "@/lib/homework/pick";
+import { memberBoard } from "@/lib/homework/server";
 
 export const metadata: Metadata = { title: "숙제 현황" };
 
@@ -14,5 +17,11 @@ export const metadata: Metadata = { title: "숙제 현황" };
 export default async function HomeworkPage() {
   const member = await getMember();
   if (!member) redirect("/login?next=/homework");
-  return <Board data={await memberBoard(member.id, await pickedHere())} />;
+  const [data, store] = await Promise.all([memberBoard(member.id), cookies()]);
+  return (
+    <>
+      <Board data={data} />
+      {data && (!data.settled || store.has(PICK_COOKIE)) && <SettlePick />}
+    </>
+  );
 }

@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "개인정보처리방침" };
 
 // Set to the day this version goes live on main (2026-11-24: sign-in with Google and the kept API keys;
-// 2026-11-25: a member's boss revenue settings kept with the account).
+// 2026-11-25: a member's boss revenue settings kept with the account; the homework pick went from a cookie to the
+// account after 2026-12-04).
 const EFFECTIVE_DATE = "2026-12-04";
 const CONTACT_EMAIL = "maplestorydashboard@gmail.com";
 
@@ -21,7 +22,7 @@ const processors = [
   { company: "Microsoft (Clarity)", job: "방문 기록 분석", place: "미국 등 (Microsoft Azure)" },
   { company: "Vercel", job: "호스팅 · 접속 기록", place: "미국 (함수 실행은 서울)" },
   { company: "Google", job: "구글 로그인 (계정 확인)", place: "미국 등" },
-  { company: "Supabase", job: "회원 정보 · 암호화한 API 키 · 보스 수익 설정 · 내 수익 기록 보관", place: "한국 (AWS 서울)" },
+  { company: "Supabase", job: "회원 정보 · 암호화한 API 키 · 숙제 현황에서 고른 캐릭터 · 보스 수익 설정 · 내 수익 기록 보관", place: "한국 (AWS 서울)" },
   { company: "넥슨 (Open API)", job: "닉네임 조회 · 강화 기록 조회 · 등록한 키의 계정 확인 · 숙제 · 보스 수익 조회", place: "한국" },
 ];
 
@@ -64,6 +65,9 @@ export default function PrivacyPage() {
               <b>넥슨 Open API 키</b> (내 정보에 등록할 때): 암호화해서 서버에 보관 → 등록한 넥슨 계정의 정보 · 숙제 · 보스 수익 (게임 스케줄러) 조회. 함께 저장 = 넥슨 계정 고유값을 되돌릴 수 없게 바꾼 값 · 대표 캐릭터 이름 · 월드
             </li>
             <li>
+              <b>숙제 현황에서 고른 캐릭터</b> (로그인하고 숙제 볼 캐릭터를 고를 때): 넥슨의 캐릭터 식별값 → 다른 기기 · 홈 화면에서도 같은 캐릭터의 숙제
+            </li>
+            <li>
               <b>보스 수익 설정</b> (로그인하고 보스 수익을 쓸 때): 고른 캐릭터 (넥슨의 캐릭터 식별값) · 파티원 수 · 고친 보상 가격 · 먹은 보상 표시 → 다른 기기에서 로그인해도 같은 화면
             </li>
             <li>
@@ -96,7 +100,7 @@ export default function PrivacyPage() {
         <Section index={2} {...sections[1]}>
           <ul className={list}>
             <li>
-              회원 정보 · 등록한 API 키 · 보스 수익 설정 · 내 수익 기록: 탈퇴할 때까지. 내 정보의 <b>회원 탈퇴</b>로 전부 바로 삭제, 키는 계정마다 <b>삭제</b> 가능
+              회원 정보 · 등록한 API 키 · 숙제 현황에서 고른 캐릭터 · 보스 수익 설정 · 내 수익 기록: 탈퇴할 때까지. 내 정보의 <b>회원 탈퇴</b>로 전부 바로 삭제, 키는 계정마다 <b>삭제</b> 가능
             </li>
             <li>기본값을 고친 기록: 계속 보관. 탈퇴하면 계정과의 연결은 끊기고 기록에 적힌 관리자 이름은 남음 → 요청하면 삭제</li>
             <li>방문 기록: 녹화 30일 · 집계 13개월 뒤 Clarity 에서 삭제</li>
@@ -140,7 +144,7 @@ export default function PrivacyPage() {
           <ul className={list}>
             <li>Clarity 쿠키: 같은 방문자 구분용. 브라우저에서 차단해도 로그인 없는 도구는 모두 사용 가능</li>
             <li>로그인 쿠키 (로그인했을 때만): 로그인 유지 · 헤더의 로그인 표시. 로그아웃 · 탈퇴하면 삭제</li>
-            <li>숙제 현황 쿠키 (캐릭터를 골랐을 때만): 고른 캐릭터를 이 브라우저에 기억. 모두 빼고 저장하면 삭제</li>
+            <li>숙제 현황 쿠키 (이전에 캐릭터를 골랐던 브라우저에만 남음): 로그인하고 숙제 현황을 열면 고른 캐릭터를 계정으로 옮기고 삭제. 새로 만들지 않음</li>
             <li>
               계산기 설정 · 입력값: <b>이 브라우저에만</b> 저장, 서버로 안 보냄. 브라우저의 사이트 데이터 삭제로 지움
             </li>
