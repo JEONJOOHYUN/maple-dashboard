@@ -32,6 +32,15 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // 보스 수익 is a public, static page: only its Server Action calls (a member's data and settings) pass here.
-  matcher: ["/login", "/me/:path*", "/homework", "/income", "/admin", { source: "/revenue", has: [{ type: "header", key: "next-action" }] }],
+  // 보스 수익 and 강화 기록 are public, static pages: only their Server Action calls (a member's data, settings and
+  // NEXON requests with the member's kept key) pass here.
+  matcher: [
+    "/login",
+    "/me/:path*",
+    "/homework",
+    "/income",
+    "/admin",
+    { source: "/revenue", has: [{ type: "header", key: "next-action" }] },
+    { source: "/enhance", has: [{ type: "header", key: "next-action" }] },
+  ],
 };

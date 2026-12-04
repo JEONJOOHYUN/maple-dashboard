@@ -1,24 +1,40 @@
 "use client";
 
-import { useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { Segment } from "@/components/ev/ui";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { KeyGate, useKeyNames, type Connected } from "@/components/enhance/key-gate";
 import { PotentialBoard } from "@/components/enhance/potential-board";
 import { StarforceBoard } from "@/components/enhance/starforce-board";
 import { PageHeader } from "@/components/page-header";
+import { askNexon, enhanceAccounts } from "@/app/enhance/member-actions";
+import { isMemberMarked } from "@/lib/auth/member-hint";
 import { forgetPace } from "@/lib/enhance/client";
-import { withKey, withName, withoutKey, type SavedKey } from "@/lib/enhance/keys";
+import { keyLabel, withKey, withName, withoutKey, type SavedKey } from "@/lib/enhance/keys";
+import { MEMBER_PREFIX, registerMemberSender } from "@/lib/enhance/member-api";
 import { clearAccount, clearEverything } from "@/lib/enhance/sync";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 
+// A member's kept keys are asked through the server (lib/enhance/member-api.ts): the page hands it the Server Action.
+registerMemberSender(askNexon);
+
 type Kind = "starforce" | "potential";
+type MemberAccount = { id: string; name: string; ok: boolean };
 
 /**
  * 강화 기록: the visitor's own NEXON Open API key, kept in this browser only (localStorage when "기억" is on,
- * otherwise just this tab's memory). The key and the records never reach our server.
+ * otherwise just this tab's memory) — or, signed in, a key kept with the account (user 2026-12-05: "로그인 된 사람은 그
+ * 사람 api키로 … 선택도 가능하게", mock-up A): its requests go through our server and the key never comes down.
  * More than one key can be remembered (a second account, a friend's key): the records are stored apart by account,
  * so going back to a key does not fetch its days again.
  */
@@ -30,11 +46,34 @@ export function EnhanceApp() {
   const [keys, setKeys] = useStored<SavedKey[]>("enhance:keys", []);
   const [session, setSession] = useState<Connected | null>(null);
   const [kind, setKind] = useStored<Kind>("enhance:kind", "starforce");
-  const active = saved ?? session;
+  // What a member picked last: one of their accounts ("m12") or "browser" (the keys of this browser).
+  const [source, setSource] = useStored<string | null>("enhance:source", null);
+  // The member's accounts: null while asked, [] for a visitor (or when they could not be read). Read after the
+  // browser has taken over (the mark is on <html>, never on the server's render).
+  const marked = ready && isMemberMarked();
+  const [asked, setAsked] = useState<MemberAccount[] | null>(null);
+  const members = !ready ? null : marked ? asked : [];
+  useEffect(() => {
+    if (!marked) return;
+    let live = true;
+    enhanceAccounts()
+      .then((r) => live && setAsked(Array.isArray(r) ? r.filter((a) => a.ok) : []))
+      .catch(() => live && setAsked([]));
+    return () => {
+      live = false;
+    };
+  }, [marked]);
+
+  const browser = saved ?? session;
+  // A member starts on their first kept key. "browser" (a browser key picked, or "다른 키 넣기") never falls back to
+  // one: with no browser key it is the key screen (Codex review 2026-12-05).
+  const member = source === "browser" ? null : (members?.find((a) => a.id === source) ?? members?.[0] ?? null);
+  const active: Connected | null = member ? { key: `${MEMBER_PREFIX}${member.id}`, account: member.id } : browser;
   // A key remembered before there was a list belongs in it.
   const list = saved ? withKey(keys, saved) : keys;
 
   const connect = (value: Connected, remember: boolean) => {
+    setSource("browser");
     if (!remember) return setSession(value);
     setKeys((prev) => withKey(prev, value));
     setSaved(value);
@@ -44,6 +83,7 @@ export function EnhanceApp() {
     if (saved) setKeys((prev) => withKey(prev, saved));
     setSaved(null);
     setSession(null);
+    setSource("browser");
   };
   /** What this browser keeps for one key besides its records: the pace found for it and its MVP · PC room setting. */
   const dropSettings = (account: string) => {
@@ -55,12 +95,19 @@ export function EnhanceApp() {
       // nothing to remove
     }
   };
+  // While a member's records are wiped the board is taken down (its sync stopped, nothing shown), then opened afresh.
+  const [wiping, setWiping] = useState(false);
+  /** The records this browser fetched for the account in use; a browser key goes with them, a member's stays kept. */
   const forget = () => {
-    if (active) {
-      void clearAccount(active.account);
-      dropSettings(active.account);
-      setKeys((prev) => withoutKey(prev, active.account));
+    if (!active) return;
+    dropSettings(active.account);
+    if (member) {
+      setWiping(true);
+      void clearAccount(active.account).finally(() => setWiping(false));
+      return;
     }
+    void clearAccount(active.account);
+    setKeys((prev) => withoutKey(prev, active.account));
     setSaved(null);
     setSession(null);
   };
@@ -98,38 +145,134 @@ export function EnhanceApp() {
     />
   );
 
+  // Asked for the member's accounts first: the key screen must not flash for a member who has one kept.
+  const settled = ready && members !== null;
   return (
     <div className="flex flex-col gap-2">
       <PageHeader
         title="강화 기록"
         pinAside
         aside={
-          ready &&
+          settled &&
           active && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label="키 관리"
-                className="flex h-8 w-9 shrink-0 items-center justify-center tile-sm text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
-              >
-                <Ellipsis className="size-4" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-auto min-w-40">
-                <DropdownMenuItem onClick={change}>키 바꾸기</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={forget}>
-                  키 · 기록 지우기
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <KeyMenu
+              members={members ?? []}
+              keys={list}
+              active={active}
+              onMember={(id) => setSource(id)}
+              onKey={(k) => {
+                setSource("browser");
+                setSaved({ key: k.key, account: k.account });
+              }}
+              onNewKey={change}
+              onForget={forget}
+            />
           )
         }
       />
-      {!ready ? null : !active ? (
-        <KeyGate saved={list} onConnect={connect} onForgetAll={forgetAll} onNamed={(account, name) => setKeys((prev) => withName(prev, account, name))} />
+      {!settled || wiping ? null : !active ? (
+        <>
+          {/* Back from "다른 키 넣기" to a key kept with the account. */}
+          {!!members?.length && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px]" data-clarity-mask="true">
+              <span className="text-muted-foreground">내 계정에 등록한 키로 보기</span>
+              {members.map((a) => (
+                <button key={a.id} type="button" onClick={() => setSource(a.id)} className="h-9 rounded-lg tile-sm px-3 font-bold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus">
+                  {a.name} 계정
+                </button>
+              ))}
+            </div>
+          )}
+          <KeyGate saved={list} onConnect={connect} onForgetAll={forgetAll} onNamed={(account, name) => setKeys((prev) => withName(prev, account, name))} />
+        </>
       ) : kind === "potential" ? (
         <PotentialBoard key={active.account} apiKey={active.key} account={active.account} onForget={forget} switcher={switcher} />
       ) : (
         <StarforceBoard key={active.account} apiKey={active.key} account={active.account} onForget={forget} switcher={switcher} />
       )}
     </div>
+  );
+}
+
+/**
+ * Whose records are on show and the way to another (mock-up A): the member's kept keys, then the keys of this browser,
+ * then a new key and wiping this account's records here. Wiping asks once more, like every wipe of the site.
+ */
+function KeyMenu({
+  members,
+  keys,
+  active,
+  onMember,
+  onKey,
+  onNewKey,
+  onForget,
+}: {
+  members: MemberAccount[];
+  keys: SavedKey[];
+  active: Connected;
+  onMember: (id: string) => void;
+  onKey: (k: SavedKey) => void;
+  onNewKey: () => void;
+  onForget: () => void;
+}) {
+  const [sure, setSure] = useState(false);
+  const mine = members.find((a) => a.id === active.account);
+  const index = keys.findIndex((k) => k.account === active.account);
+  const name = mine ? mine.name : index >= 0 ? keyLabel(keys[index], index) : "이번만 쓰는 키";
+  const item = "min-h-9 gap-2 px-2";
+  const tick = (on: boolean) => <Check className={on ? "size-4 text-primary-text" : "size-4 opacity-0"} aria-hidden="true" />;
+  return (
+    <DropdownMenu onOpenChange={(open) => !open && setSure(false)}>
+      <DropdownMenuTrigger
+        aria-label={`보는 계정: ${name} 계정, 바꾸기`}
+        // Character names, like the key list and the boards (Clarity records the page; privacy policy).
+        data-clarity-mask="true"
+        className="flex h-9 max-w-[min(20rem,60vw)] shrink-0 items-center gap-2 tile-sm px-3 text-[13px] font-bold text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
+      >
+        <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+        <span className="truncate">{name} 계정</span>
+        <span className="shrink-0 font-medium text-muted-foreground max-sm:hidden">· {mine ? "내 계정 키" : "이 브라우저"}</span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72" data-clarity-mask="true">
+        {members.length > 0 && (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>내 계정에 등록한 키 · 다른 기기에서도</DropdownMenuLabel>
+            {members.map((a) => (
+              <DropdownMenuItem key={a.id} className={item} onClick={() => onMember(a.id)}>
+                {tick(a.id === active.account)}
+                <span className="truncate">{a.name} 계정</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        )}
+        {members.length > 0 && keys.length > 0 && <DropdownMenuSeparator />}
+        {keys.length > 0 && (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>이 브라우저에만 저장한 키</DropdownMenuLabel>
+            {keys.map((k, i) => (
+              <DropdownMenuItem key={k.account} className={item} onClick={() => onKey(k)}>
+                {tick(k.account === active.account)}
+                <span className="truncate">{keyLabel(k, i)} 계정</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className={item} onClick={onNewKey}>
+          {tick(false)}
+          다른 키 넣기
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          className={item}
+          closeOnClick={sure}
+          onClick={() => (sure ? onForget() : setSure(true))}
+        >
+          {tick(false)}
+          {sure ? `한 번 더 누르면 ${mine ? "이 기기에 받은 기록" : "키 · 기록"} 지우기` : mine ? "이 기기에 받은 기록 지우기" : "키 · 기록 지우기"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

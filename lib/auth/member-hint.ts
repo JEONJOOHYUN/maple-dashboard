@@ -25,6 +25,9 @@ function apply(cookieName: string) {
 /** Inline script for the top of <body>: the mark is right before anything is painted. */
 export const MEMBER_HINT_SCRIPT = `(${apply.toString()})(${JSON.stringify(HINT_COOKIE)})`;
 
+/** Runs in the browser: whether the header shows a sign-in (the pages that have something for members ask only then). */
+export const isMemberMarked = (): boolean => !!document.documentElement.dataset.member;
+
 /** After a navigation without a page load (signing out): read the cookie again. */
 export function syncMemberHint() {
   apply(HINT_COOKIE);

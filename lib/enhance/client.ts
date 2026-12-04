@@ -7,6 +7,7 @@
 // answer drops this key to that pace, and the browser remembers it for the key.
 import { BASE, CODE_KINDS, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, pacer, refusedWait, unlessGivenUp } from "../nexon/open-api.ts";
 import type { FoundItem } from "./items.ts";
+import { MEMBER_PREFIX, isMemberKey, memberApi, memberSender } from "./member-api.ts";
 
 /** A refusal while this few requests were started in the last second can only be a development-stage key. */
 const SURELY_DEV = 100;
@@ -51,8 +52,16 @@ export class ApiError extends Error {
 
 export type Api = { get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> };
 
-/** `account` = the key's id: with it the pace found for this key is remembered across visits. */
+/**
+ * `account` = the key's id: with it the pace found for this key is remembered across visits. A member account's slot
+ * ("member:m12", member-api.ts) is asked through the server instead: its key never reaches the browser.
+ */
 export function createApi(key: string, account?: string): Api {
+  if (isMemberKey(key)) {
+    const api = memberApi(key.slice(MEMBER_PREFIX.length), memberSender());
+    keyOf.set(api, key);
+    return api;
+  }
   let slow = knownSlow(account);
   // One line for every request start (retries too), so a burst can never pass the pace of the key's stage. The fast
   // pace is counted over a whole second rather than spaced by a few ms each: timers are too coarse for that.
