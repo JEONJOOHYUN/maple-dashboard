@@ -8,7 +8,7 @@
 //   values.ts  (this one) what the calculators read — the star force items, the shops, the market
 //   revenue.ts what the boss revenue page reads — crystal prices, reward prices
 //   cells.ts   every cell with its unit and limits — the admin page and the server's checks
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, STAR_ITEMS, type StarItem } from "../ev/defaults.ts";
+import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS, type StarItem } from "../ev/defaults.ts";
 
 /** Stored values by key: what the database has, already checked (cells.ts `cleanValues`). */
 export type SiteValues = Readonly<Record<string, unknown>>;
@@ -111,12 +111,13 @@ export const creditShop = once((values): typeof CREDIT_SHOP => {
   });
 });
 
-export type Market = { mesoWon: number; mesoMp: number; giftWon: number };
-/** 1억 메소 in won · 메소마켓 1억 in maple points · won for 10,000 cash gifted. */
+export type Market = { mesoWon: number; mesoMp: number; giftWon: number; shard: number };
+/** 1억 메소 in won · 메소마켓 1억 in maple points · won for 10,000 cash gifted · one 솔 에르다 조각 in meso. */
 export const market = once(
   (values): Market => ({
     mesoWon: numberOr(values, "market|mesoWon", MESO_RATE_WON),
     mesoMp: numberOr(values, "market|mesoMp", MESO_MARKET_MP),
     giftWon: numberOr(values, "market|giftWon", GIFT_WON_PER_10K),
+    shard: numberOr(values, "market|shard", SHARD_PRICE),
   })
 );

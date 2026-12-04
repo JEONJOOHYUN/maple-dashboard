@@ -9,6 +9,16 @@ export const kstWeekday = (t: number) => new Date(t + H9).getUTCDay();
 export const dayStart = (date: string) => Date.parse(`${date}T00:00:00+09:00`);
 export const addDays = (date: string, n: number) => kstDate(dayStart(date) + n * DAY);
 
+/** Start of the boss week `now` is in (Thursday 00:00 KST) as epoch ms. */
+export function weekStart(now: number): number {
+  const local = now + H9;
+  const midnight = local - (((local % DAY) + DAY) % DAY);
+  const dow = new Date(midnight).getUTCDay(); // 0 = Sunday … 4 = Thursday
+  return midnight - ((dow - 4 + 7) % 7) * DAY - H9;
+}
+/** The week's id ("YYYY-MM-DD" of its Thursday, KST). */
+export const weekId = (now: number): string => kstDate(weekStart(now));
+
 /** Every day from `to` back to `from` (both included), newest first. */
 export function datesBetween(from: string, to: string): string[] {
   const out: string[] = [];

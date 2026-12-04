@@ -1,5 +1,7 @@
 // Boss revenue arithmetic, kept apart from the screen so it can be tested.
 import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
+import { weekId, weekStart } from "../enhance/kst.ts";
+import { parseNum } from "../number-text.ts";
 import { BOXES, CATEGORIES, CRYSTAL, DIFFICULTY, DROPS, ITEMS, MATERIALS, PER_BOX, dropCategory, isBox, maxParty, type BoxId, type Category, type Drop, type ItemId } from "./data.ts";
 
 /** One row of the scheduler's `boss_contents`. */
@@ -75,6 +77,12 @@ export function withParty(store: PartyStore, ocid: string, boss: string, diff: s
  */
 export type Prices = Partial<Record<ItemId, number>>;
 export const priceOf = (id: ItemId, prices: Prices): number => (prices[id] ?? ITEMS[id].price) * 10_000;
+/** The prices a visitor typed (억 메소, as text by item id) in 만 메소; an empty field is left out (= the default). */
+export function typedPrices(text: Readonly<Record<string, string | undefined>>): Prices {
+  const out: Prices = {};
+  for (const [id, t] of Object.entries(text)) if (t && t.trim()) out[id as ItemId] = Math.round(parseNum(t) * 10_000);
+  return out;
+}
 
 /**
  * What was checked this week: a box cell holds the item that came out, a single-item cell `true`. Beside a cell, who
@@ -163,6 +171,20 @@ export function rewardOf(cells: Cell[], key: string, prices: Prices, withMateria
   return mine + (withMaterial ? materialValue(key, prices) : 0);
 }
 
+/** What the money of a boss is worked out from: the member's settings and the prices in force. */
+export type MoneyTerms = { party: PartyStore; marks: Marks; prices: Prices; crystals: Record<string, number>; withMaterial: boolean; fee: number };
+/**
+ * What one boss comes to for one character: its crystal shared by the party, the checked drops as this character's
+ * part of them, the personal material. The boss revenue page and the dated boss records (lib/income/boss.ts) both
+ * read these numbers, so a boss is the same amount wherever it shows.
+ */
+export function bossMoney(ocid: string, r: Pick<BossRow, "boss" | "diff" | "key">, t: MoneyTerms) {
+  const price = crystalPrice(r.key, t.crystals);
+  const party = partyFor(t.party, ocid, r.boss, r.diff);
+  const cells = cellsOf(ocid, r.key, t.marks, party);
+  return { price, party, cells, share: price ? share(price, party) : 0, drops: rewardOf(cells, r.key, t.prices, false, t.fee), material: t.withMaterial ? materialValue(r.key, t.prices) : 0 };
+}
+
 /** What one cell came to: the item taken, how many shared it, and this character's share of it. */
 export function cellLoot(c: Cell, prices: Prices, feePercent: number): { id: ItemId; n: number; share: number } | null {
   const id = takenId(c);
@@ -177,15 +199,9 @@ export function monthEnd(now: number): { month: number; day: number } {
   const d = new Date(now + KST);
   return { month: d.getUTCMonth() + 1, day: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() };
 }
-/** Start of this boss week (Thursday 00:00 KST) as epoch ms. */
-export function weekStart(now: number): number {
-  const local = now + KST;
-  const midnight = local - (((local % DAY) + DAY) % DAY);
-  const dow = new Date(midnight).getUTCDay(); // 0 = Sunday … 4 = Thursday
-  return midnight - ((dow - 4 + 7) % 7) * DAY - KST;
-}
-/** The week's id ("YYYY-MM-DD" of its Thursday, KST): checks of an older week are not shown. */
-export const weekId = (now: number): string => new Date(weekStart(now) + KST).toISOString().slice(0, 10);
+// The boss week (Thursday 00:00 KST) and its id ("YYYY-MM-DD" of its Thursday: checks of an older week are not
+// shown) live with the dates, for the pages that need the week without the boss tables.
+export { weekId, weekStart };
 /** Time to the next reset, whole days and hours. */
 export function untilReset(now: number): { days: number; hours: number } {
   const left = Math.max(0, weekStart(now) + 7 * DAY - now);

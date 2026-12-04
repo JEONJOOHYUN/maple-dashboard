@@ -66,7 +66,8 @@ export const navGroups: NavGroup[] = [
         icon: Wallet,
         card: { title: "내 수익", description: "캡처 한 장으로 오늘 · 주간 · 월간 사냥 수익" },
         needs: "로그인",
-        ready: false,
+        ready: true,
+        prefetch: false,
       },
       {
         slug: "homework",

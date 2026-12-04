@@ -11,28 +11,25 @@ import { Spinner } from "@/components/ui/spinner";
 import { AUCTION_FEE_OPTIONS, type AuctionFee } from "@/lib/boss-split/boss-split-math";
 import { koreanUnits } from "@/lib/format";
 import {
+  bossMoney,
   bossRows,
-  cellsOf,
   cellLoot,
   cellPrice,
-  crystalPrice,
   dropShare,
   markKey,
   monthEnd,
   monthlyThisWeek,
-  materialValue,
-  partyFor,
   priceOf,
-  rewardOf,
-  share,
   splitKeys,
   takenId,
+  typedPrices,
   untilReset,
   weekId,
   withParty,
   type Cell,
   type DropSplit,
   type Marks,
+  type MoneyTerms,
   type Prices,
   type SchedulerState,
 } from "@/lib/revenue/calc";
@@ -103,7 +100,7 @@ function PartyPick({ r, onPick, trigger, label, className }: { r: Row; onPick: (
       <PopoverTrigger className={className} aria-label={label}>
         {trigger}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-max gap-1.5 p-2">
+      <PopoverContent align="start" aria-label={`${r.boss} 파티원`} className="w-max gap-1.5 p-2">
         <span className="px-0.5 text-xs text-muted-foreground">파티원 · 최대 {r.cap}인</span>
         <Segmented options={Array.from({ length: r.cap }, (_, i) => i + 1)} value={r.party} onPick={(n) => (onPick(n), setOpen(false))} size="size-8" label={(n) => `${n}명`} />
       </PopoverContent>
@@ -137,7 +134,7 @@ function SplitRows({ party, split, gross, fee, onSplit }: { party: number; split
               <button type="button" aria-pressed={even} onClick={() => (setText(""), onSplit({ cut: null }))} className={cn("h-8 w-16 text-[13px] font-semibold", focus, segItem(even))}>
                 균등
               </button>
-              <label className={cn("grid h-8 w-16 place-items-center focus-within:ring-3 focus-within:ring-ring/50", segItem(!even))}>
+              <label className={cn("grid h-8 w-16 place-items-center focus-within:ring-3 focus-within:ring-focus", segItem(!even))}>
                 <NumberField
                   value={text}
                   onChange={(t) => {
@@ -243,14 +240,11 @@ export function Board({
   const values = useSiteValues();
   const basePrices = rewardPrices(values);
   const crystals = crystalTable(values);
-  const typed: Prices = useMemo(() => {
-    const out: Prices = {};
-    for (const [id, t] of Object.entries(priceText)) if (t && t.trim()) out[id as ItemId] = Math.round(parseNum(t) * 10_000);
-    return out;
-  }, [priceText]);
+  const typed: Prices = useMemo(() => typedPrices(priceText), [priceText]);
   const prices: Prices = useMemo(() => ({ ...basePrices, ...typed }), [basePrices, typed]);
   const changed = Object.keys(typed).length;
 
+  const terms: MoneyTerms = useMemo(() => ({ party, marks, prices, crystals, withMaterial: withMat, fee }), [party, marks, prices, crystals, withMat, fee]);
   const views: CharView[] = useMemo(
     () =>
       chars.map((c) => {
@@ -261,13 +255,11 @@ export function Board({
           const thisWeek = r.monthly && r.done ? monthlyThisWeek(r.boss, prev[c.ocid], now) : true;
           if (thisWeek === null) return [];
           const earlier = !thisWeek;
-          const price = crystalPrice(r.key, crystals);
-          const p = partyFor(party, c.ocid, r.boss, r.diff);
-          const cells = cellsOf(c.ocid, r.key, marks, p);
-          const material = withMat && !earlier ? materialValue(r.key, prices) : 0;
+          const m = bossMoney(c.ocid, r, terms);
+          const material = earlier ? 0 : m.material;
           const counted = r.done && !earlier;
-          const drops = counted ? rewardOf(cells, r.key, prices, false, fee) : 0;
-          return [{ ...r, earlier, price, party: p, cap: maxParty(r.boss), share: price && !earlier ? share(price, p) : 0, cells, drops, reward: counted ? drops + material : 0, material }];
+          const drops = counted ? m.drops : 0;
+          return [{ ...r, earlier, price: m.price, party: m.party, cap: maxParty(r.boss), share: earlier ? 0 : m.share, cells: m.cells, drops, reward: counted ? drops + material : 0, material }];
         });
         const done = rows.filter((r) => r.done).sort((a, b) => Number(a.earlier) - Number(b.earlier));
         const left = rows.filter((r) => !r.done).sort((a, b) => b.share - a.share);
@@ -283,7 +275,7 @@ export function Board({
           limit: state?.weekly_boss_clear_limit_count ?? 12,
         };
       }),
-    [chars, states, prev, now, party, marks, prices, crystals, withMat, fee]
+    [chars, states, prev, now, terms]
   );
   // This week's drops, most valuable first (the loot card).
   const loot: LootLine[] = useMemo(
@@ -762,7 +754,7 @@ function CellButton({ cell, boss, prices, party, fee, mark, onMarks }: { cell: C
         {tag && <span className="absolute -top-1.5 -left-1.5 grid h-4 place-items-center rounded-full bg-primary px-1 pt-px font-num text-[9px] font-bold whitespace-nowrap text-primary-foreground">{tag}</span>}
       </PopoverTrigger>
       {/* Five or six to share among: narrower number buttons and a wider popover, so the row still fits (Codex review). */}
-      <PopoverContent align="start" className={cn("gap-1.5 p-1.5", shared && party > 4 ? "w-[328px]" : "w-[288px]")}>
+      <PopoverContent align="start" aria-label={name} className={cn("gap-1.5 p-1.5", shared && party > 4 ? "w-[328px]" : "w-[288px]")}>
         {box ? (
           <>
             <span className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground">{box.name} · 나온 것</span>

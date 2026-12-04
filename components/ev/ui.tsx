@@ -5,6 +5,7 @@ import { LUCK_LEVELS, triesAt } from "@/lib/ev/luck";
 import { koreanUnits } from "@/lib/format";
 import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore } from "@/lib/number-text";
 import { Digits } from "@/components/ui/digits";
+import { pickWithArrows, tabStop } from "@/components/ui/roving";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
@@ -86,14 +87,23 @@ export function Segment<T extends string>({
   label: string;
   className?: string;
 }) {
+  // One stop for Tab, as a group of radios is: the picked option, or the first that can be picked.
+  const stop = tabStop(options.filter((o) => !o.disabled).map((o) => o.id), value);
   return (
-    <div role="radiogroup" aria-label={label} className={cn("grid gap-0.5 rounded-xl bg-muted p-1", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={pickWithArrows}
+      className={cn("grid gap-0.5 rounded-xl bg-muted p-1", className)}
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
       {options.map((o, i) => {
         const on = value === o.id;
         const props = {
           type: "button" as const,
           role: "radio",
           "aria-checked": on,
+          tabIndex: o.id === stop ? 0 : -1,
           disabled: o.disabled,
           onClick: () => onChange(o.id),
           className: cn(
@@ -176,6 +186,7 @@ export function NumberField({
   inputClassName,
   disabled,
   id,
+  most,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -188,6 +199,8 @@ export function NumberField({
   className?: string;
   inputClassName?: string;
   disabled?: boolean;
+  /** How many characters the field keeps (12 when not given): more for a number that is checked against a limit of its own. */
+  most?: number;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   // Digits typed before the caret, waiting until the grouped text is on screen.
@@ -218,13 +231,13 @@ export function NumberField({
           const forward = (e.nativeEvent as InputEvent).inputType === "deleteContentForward";
           const text = forward ? forwardDeleteText(el.value, caret, String(value ?? ""), decimal) : el.value;
           pending.current = keptBefore(text, caret, decimal);
-          onChange(cleanNumberText(text, decimal));
+          onChange(cleanNumberText(text, decimal, most));
           // When the text stays the same (a comma deleted) nothing re-renders: put the caret back after React restores it.
           requestAnimationFrame(putCaret);
         }}
         className={cn(
           // 16px on a phone whatever size the caller asks for: under that, iOS zooms the page in when the field is tapped.
-          "h-9 w-20 min-w-0 rounded-lg border border-input bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 max-sm:text-base",
+          "h-9 w-20 min-w-0 rounded-lg border border-input bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-focus max-sm:text-base",
           inputClassName
         )}
       />
@@ -233,11 +246,7 @@ export function NumberField({
   );
 }
 
-export const parseNum = (text: string, fallback = 0) => {
-  // Saved settings from older versions may hold a number instead of text.
-  const n = parseFloat(typeof text === "string" ? text.replace(/,/g, "") : String(text));
-  return Number.isFinite(n) ? n : fallback;
-};
+export { parseNum } from "@/lib/number-text";
 
 /** The − / + of a stepper, one look for every tab: the caller adds its size and radius. */
 export const stepButton = "flex shrink-0 items-center justify-center tile-edge disabled:opacity-40";

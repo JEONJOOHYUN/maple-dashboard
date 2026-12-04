@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, STAR_ITEMS } from "../ev/defaults.ts";
+import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
 import { CRYSTAL, ITEMS, SPARE_LINK } from "../revenue/data.ts";
 import { CELLS, OWN_REWARDS, cellOf, cleanValue, cleanValues, storedOf, typedOf } from "./cells.ts";
 import { crystalTable, rewardPrices } from "./revenue.ts";
@@ -12,7 +12,7 @@ test("nothing stored: every screen reads the code's own tables", () => {
     assert.equal(crystalTable(values), CRYSTAL);
     assert.equal(mvpItems(values), MVP_ITEMS);
     assert.equal(creditShop(values), CREDIT_SHOP);
-    assert.deepEqual(market(values), { mesoWon: MESO_RATE_WON, mesoMp: MESO_MARKET_MP, giftWon: GIFT_WON_PER_10K });
+    assert.deepEqual(market(values), { mesoWon: MESO_RATE_WON, mesoMp: MESO_MARKET_MP, giftWon: GIFT_WON_PER_10K, shard: SHARD_PRICE });
     const rewards = rewardPrices(values);
     for (const id of Object.keys(ITEMS) as (keyof typeof ITEMS)[]) assert.equal(rewards[id], ITEMS[id].price, id);
   }
@@ -95,7 +95,9 @@ test("own reward prices, crystals, the market and the shops", () => {
   assert.equal(crystalTable(values)["림보|익스트림"], 7_800_000_000);
   assert.equal(crystalTable(values)["림보|하드"], CRYSTAL["림보|하드"]);
   assert.equal(Object.keys(crystalTable(values)).length, Object.keys(CRYSTAL).length);
-  assert.deepEqual(market(values), { mesoWon: 1350, mesoMp: MESO_MARKET_MP, giftWon: GIFT_WON_PER_10K });
+  assert.deepEqual(market(values), { mesoWon: 1350, mesoMp: MESO_MARKET_MP, giftWon: GIFT_WON_PER_10K, shard: SHARD_PRICE });
+  assert.equal(market({ "market|shard": 6_000_000 }).shard, 6_000_000);
+  assert.equal(storedOf(cellOf("market|shard")!, 560), 5_600_000);
   const cash = mvpItems(values);
   assert.equal(cash.find((it) => it.id === "pga")!.auctionEok, 3.2);
   assert.equal(cash.find((it) => it.id === "boutiqueOpen")!.ticketMan, 5000);

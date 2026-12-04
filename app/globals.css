@@ -29,12 +29,20 @@
   --muted-foreground: oklch(0.477 0.017 85);
   --accent: oklch(0.935 0.009 85);
   --accent-foreground: oklch(0.219 0.008 85);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Dark enough for words on a card (5.9:1) and on its own 10% wash (4.9:1). */
+  --destructive: oklch(0.505 0.213 27.518);
   --gain: oklch(0.559 0.152 45.6);
   --loss: oklch(0.534 0.173 260.6);
+  /* 내 수익: what a day is made of. 사냥 메소 is the primary orange; these are the other three. */
+  --income-shard: oklch(0.55 0.18 300);
+  --income-loot: oklch(0.52 0.13 160);
+  --income-boss: oklch(0.52 0.12 240);
   --border: oklch(0.895 0.012 85);
   --input: oklch(0.84 0.016 85);
   --ring: oklch(0.683 0.185 43.9);
+  /* The line around what has keyboard focus: whole, not see-through, 3:1 or more against every ground it lands on
+     (white 5.6, card 5.1, muted 4.6). Half of --ring was 1.6 ~ 1.8:1. */
+  --focus: var(--primary-text);
   --chart-1: oklch(0.683 0.185 43.9);
   --chart-2: oklch(0.534 0.173 260.6);
   --chart-3: oklch(0.559 0.152 45.6);
@@ -77,9 +85,13 @@
   --destructive: oklch(0.704 0.191 22.216);
   --gain: oklch(0.779 0.146 52.5);
   --loss: oklch(0.747 0.131 258.3);
+  --income-shard: oklch(0.72 0.15 300);
+  --income-loot: oklch(0.78 0.14 160);
+  --income-boss: oklch(0.8 0.1 230);
   --border: oklch(0.33 0.01 85);
   --input: oklch(0.4 0.012 85);
   --ring: oklch(0.716 0.188 44.7);
+  --focus: var(--ring);
   --chart-1: oklch(0.716 0.188 44.7);
   --chart-2: oklch(0.747 0.131 258.3);
   --chart-3: oklch(0.779 0.146 52.5);
@@ -116,6 +128,9 @@
   --color-primary-soft: var(--primary-soft);
   --color-gain: var(--gain);
   --color-loss: var(--loss);
+  --color-income-shard: var(--income-shard);
+  --color-income-loot: var(--income-loot);
+  --color-income-boss: var(--income-boss);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -130,6 +145,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
+  --color-focus: var(--focus);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
@@ -156,7 +172,13 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus;
+  }
+  /* Maple numbers are Bold wherever they stand: the font has two faces (Light, Bold), and a number left at the
+     body weight came out Light, thin beside the pages that set theirs bold. One that is meant lighter says so
+     itself (font-light), which wins over this. */
+  .font-num {
+    font-weight: 700;
   }
   body {
     @apply bg-background text-foreground;
@@ -183,14 +205,15 @@
   button:enabled {
     cursor: pointer;
   }
-  button:enabled:active:not(.press-static, [aria-haspopup]) {
+  /* Not one that is off yet kept focusable (aria-disabled): its press does nothing, so it does not give either. */
+  button:enabled:active:not(.press-static, [aria-haspopup], [aria-disabled="true"]) {
     scale: 0.96;
   }
-  /* Keyboard focus: one ring for everything that can take it, the look of `focus-visible:ring-3 ring-ring/50`, drawn
+  /* Keyboard focus: one ring for everything that can take it, the look of `focus-visible:ring-3 ring-focus`, drawn
      as an outline so it never replaces a shadow edge. An element that sets `outline-none` draws its own ring.
      On an orange fill the ring stands 2px off; on a wide row inside a clipping box it is drawn inside. */
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
+    outline: 3px solid var(--focus);
     outline-offset: 0;
   }
   :where(.bg-primary):focus-visible {

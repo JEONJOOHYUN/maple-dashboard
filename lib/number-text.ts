@@ -3,12 +3,15 @@
 
 const keepRe = (decimal: boolean) => (decimal ? /[0-9.]/ : /[0-9]/);
 
-/** What was typed → digits (and one "." when decimals are allowed), at most 12 characters. Commas drop out. */
-export function cleanNumberText(text: string, decimal = false): string {
+/**
+ * What was typed → digits (and one "." when decimals are allowed), at most `most` characters (12 unless the field
+ * says otherwise). Commas drop out.
+ */
+export function cleanNumberText(text: string, decimal = false, most = 12): string {
   const kept = text.replace(decimal ? /[^0-9.]/g : /[^0-9]/g, "");
   const dot = kept.indexOf(".");
   const one = dot < 0 ? kept : kept.slice(0, dot + 1) + kept.slice(dot + 1).replace(/\./g, "");
-  return one.slice(0, 12);
+  return one.slice(0, most);
 }
 
 /** "1234567.5" → "1,234,567.5": commas in the whole part only, the rest as typed ("1." stays "1."). */
@@ -49,3 +52,10 @@ export function forwardDeleteText(text: string, caret: number, before: string, d
   const next = text.slice(caret).search(keepRe(decimal));
   return next < 0 ? text : text.slice(0, caret + next) + text.slice(caret + next + 1);
 }
+
+/** What a number field holds ("1,234.5") as a number; text that is not one = `fallback`. */
+export const parseNum = (text: string, fallback = 0) => {
+  // Saved settings from older versions may hold a number instead of text.
+  const n = parseFloat(typeof text === "string" ? text.replace(/,/g, "") : String(text));
+  return Number.isFinite(n) ? n : fallback;
+};

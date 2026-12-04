@@ -1,9 +1,11 @@
 "use server";
 
 import { updateTag } from "next/cache";
+import { after } from "next/server";
 import { getMember } from "@/lib/auth/server";
 import { cleanPick } from "@/lib/homework/pick";
 import { homeworkTag } from "@/lib/homework/server";
+import { repriceBoss, syncBoss } from "@/lib/income/boss";
 import { allowAttempt } from "@/lib/rate-limit";
 import { MAX_ASKED } from "@/lib/revenue/data";
 import { memberFaces, memberRevenue, memberSchedulers, saveSettings, type MemberRevenue, type States } from "@/lib/revenue/server";
@@ -15,10 +17,15 @@ import { cleanPatch, isEmptyPatch } from "@/lib/revenue/settings";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// The bosses the member sees cleared here are kept by day for 내 수익 (lib/income/boss.ts), after the answer has
+// gone out: the schedulers were just read and are kept, so it costs a call only for the day of a new clear.
+const keepClears = (memberId: string) => after(() => syncBoss(memberId).catch(() => {}));
+
 /** What the page opens with for a member. failed = the accounts or settings could not be read. */
 export async function openRevenue(): Promise<MemberRevenue | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
+  keepClears(member.id);
   return (await memberRevenue(member.id)) ?? "failed";
 }
 
@@ -27,6 +34,7 @@ export async function readSchedulers(ocids: string[], date?: string): Promise<St
   const member = await getMember();
   if (!member) return "guest";
   if (date !== undefined && (typeof date !== "string" || !DATE.test(date))) return "failed";
+  if (date === undefined) keepClears(member.id);
   return (await memberSchedulers(member.id, cleanPick(ocids, MAX_ASKED), date)) ?? "failed";
 }
 
@@ -60,5 +68,8 @@ export async function saveRevenueSettings(patch: unknown): Promise<"ok" | "guest
   // The page sends changes together about once a second at most; far above that is not a person.
   const allowed = await allowAttempt([{ name: "revenue:save", value: member.id, max: 300, windowSeconds: 600 }]);
   if (!allowed) return "failed";
-  return (await saveSettings(member.id, cleaned)) ? "ok" : "failed";
+  if (!(await saveSettings(member.id, cleaned))) return "failed";
+  // What a kept boss came to follows a party size, a checked drop, a price (picking characters does not change it).
+  if (cleaned.party || cleaned.marks || cleaned.prices || cleaned.fee !== undefined || cleaned.material !== undefined) after(() => repriceBoss(member.id).catch(() => {}));
+  return "ok";
 }

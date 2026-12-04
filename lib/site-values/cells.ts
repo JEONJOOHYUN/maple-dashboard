@@ -1,7 +1,7 @@
 // Every value the admin page shows, as a cell: its key, name, unit and limits. The admin page draws them and the
 // server checks what is stored and what is sent against them. (What the screens read is in values.ts · revenue.ts.)
 import { SET_ITEMS } from "../enhance/items.ts";
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, STAR_ITEMS } from "../ev/defaults.ts";
+import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
 import { CRYSTAL, ITEMS, SPARE_LINK, type ItemId } from "../revenue/data.ts";
 import { SAME_AUCTION, extraName, numberOr, type Extra, type SiteValues } from "./values.ts";
 
@@ -37,6 +37,8 @@ function build(): Cell[] {
     whole("market|mesoWon", "market", "1억 메소", "원", MESO_RATE_WON),
     whole("market|mesoMp", "market", "메소마켓 1억", "메포", MESO_MARKET_MP),
     whole("market|giftWon", "market", "선물 1만 캐시", "원", GIFT_WON_PER_10K),
+    // Typed in 만, stored in meso (the unit 내 수익 shows it in); 10억 = the most a record takes.
+    { key: "market|shard", group: "market", name: "솔 에르다 조각", unit: "만", def: SHARD_PRICE, scale: 10_000, digits: 0, max: 1_000_000_000 },
   ];
   for (const [key, meso] of Object.entries(CRYSTAL)) {
     out.push({ key: `crystal|${key}`, group: "crystal", name: key.replace("|", " "), unit: "만", def: meso, scale: 10_000, digits: 0, max: 1e12 });

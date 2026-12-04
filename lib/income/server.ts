@@ -1,0 +1,135 @@
+// 내 수익 for a signed-in member, on the server: the hunting records, the member's own prices, and the boss money
+// by day (public.income_days · income_settings · income_boss, migration 017). The tables have no policy, so they
+// are read and written with the service role key and every query names the member.
+import "server-only";
+import { addDays, kstDate } from "@/lib/enhance/kst";
+import { siteValues } from "@/lib/site-values/server";
+import { market } from "@/lib/site-values/values";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { SHARD_FEE, type BossSum, type HuntDay } from "./calc";
+import type { DayInput, PriceInput } from "./records";
+
+/** What the page opens with reaches this far back: the year's graph, and the game week that began last year. */
+export const OPEN_DAYS = 370;
+/** The longest stretch one read answers for (a year and its edges). */
+const MAX_RANGE_DAYS = 400;
+/** Far above a year of days (PostgREST answers 1,000 rows a call). */
+const MAX_ROWS = 1000;
+
+export type IncomeSettings = PriceInput & {
+  /** The last boss week whose clears are all kept (its Thursday); "" = none yet. */
+  bossClosed: string;
+  /** The last month whose monthly boss clears are all kept ("YYYY-MM"); "" = none yet. */
+  bossMonth: string;
+};
+/** The prices a record made now gets: the member's own, else the site's. */
+export type PricesNow = { shardPrice: number; wonPerEok: number; own: PriceInput; site: { shardPrice: number; wonPerEok: number } };
+
+/** The member's settings: all empty when none are kept yet, undefined = they could not be read. */
+export async function readIncomeSettings(memberId: string): Promise<IncomeSettings | undefined> {
+  const found = await supabaseAdmin().from("income_settings").select("shard_price, won_per_eok, boss_closed, boss_month").eq("user_id", memberId).maybeSingle();
+  if (found.error) return undefined;
+  const row = found.data;
+  return { shardPrice: row?.shard_price == null ? null : Number(row.shard_price), wonPerEok: row?.won_per_eok == null ? null : Number(row.won_per_eok), bossClosed: row?.boss_closed ?? "", bossMonth: row?.boss_month ?? "" };
+}
+
+export async function pricesNow(own: PriceInput): Promise<PricesNow> {
+  const m = market(await siteValues());
+  const site = { shardPrice: m.shard, wonPerEok: m.mesoWon };
+  return { shardPrice: own.shardPrice ?? site.shardPrice, wonPerEok: own.wonPerEok ?? site.wonPerEok, own: { shardPrice: own.shardPrice, wonPerEok: own.wonPerEok }, site };
+}
+
+const DAY_COLUMNS = "day, meso, shards, shard_price, fee, won_per_eok";
+type DayRow = { day: string; meso: number | string; shards: number; shard_price: number | string; fee: number; won_per_eok: number };
+const dayOf = (r: DayRow): HuntDay => ({ day: r.day, meso: Number(r.meso), shards: r.shards, shardPrice: Number(r.shard_price), fee: r.fee, wonPerEok: r.won_per_eok });
+
+export type Range = { from: string; to: string; days: HuntDay[]; boss: BossSum[] };
+
+/** The hunting records and the boss money by day from `from` to `to` (both included). null = not readable, or too long a stretch. */
+export async function readRange(memberId: string, from: string, to: string): Promise<Range | null> {
+  if (from > to || addDays(from, MAX_RANGE_DAYS) < to) return null;
+  const [days, boss] = await Promise.all([
+    supabaseAdmin().from("income_days").select(DAY_COLUMNS).eq("user_id", memberId).gte("day", from).lte("day", to).order("day").limit(MAX_ROWS),
+    readBossDays(memberId, from, to),
+  ]);
+  if (days.error || !boss) return null;
+  return { from, to, days: (days.data as DayRow[]).map(dayOf), boss };
+}
+
+/** The boss money by day from `from` to `to` (both included). null = not readable. */
+export async function readBossDays(memberId: string, from: string, to: string): Promise<BossSum[] | null> {
+  const found = await supabaseAdmin().rpc("income_boss_days", { p_user: memberId, p_from: from, p_to: to }).limit(MAX_ROWS);
+  if (found.error) return null;
+  return (found.data as { day: string; won_per_eok: number; crystal: number | string; loot: number | string }[]).map((b) => ({ day: b.day, wonPerEok: b.won_per_eok, crystal: Number(b.crystal), loot: Number(b.loot) }));
+}
+
+export type IncomeOpen = Range & {
+  /** Today (KST) as the server has it: a record cannot be of a later day. */
+  today: string;
+  prices: PricesNow;
+  /** A NEXON account is connected: the boss money can be read for the member. */
+  connected: boolean;
+  /** The earliest day that has anything kept (the calendar goes back that far); null = nothing yet. */
+  first: string | null;
+  /** The earliest hunting record (the list of records goes back that far); null = none yet. */
+  firstHunt: string | null;
+};
+
+/** The earliest day of one table for the member (null = none, or not readable: the calendar then stops at what is loaded). */
+async function firstDay(memberId: string, table: "income_days" | "income_boss"): Promise<string | null> {
+  const found = await supabaseAdmin().from(table).select("day").eq("user_id", memberId).order("day").limit(1);
+  return found.error ? null : ((found.data[0]?.day as string | undefined) ?? null);
+}
+
+/** What the page opens with: the last year of records and the prices in force. null = they could not be read. */
+export async function memberIncome(memberId: string, now = Date.now()): Promise<IncomeOpen | null> {
+  const today = kstDate(now);
+  const [settings, range, accounts, hunt, boss] = await Promise.all([
+    readIncomeSettings(memberId),
+    readRange(memberId, addDays(today, -OPEN_DAYS), today),
+    supabaseAdmin().from("nexon_accounts").select("id", { count: "exact", head: true }).eq("user_id", memberId),
+    firstDay(memberId, "income_days"),
+    firstDay(memberId, "income_boss"),
+  ]);
+  if (!settings || !range) return null;
+  const first = hunt && boss ? (hunt < boss ? hunt : boss) : (hunt ?? boss);
+  return { ...range, today, prices: await pricesNow(settings), connected: !accounts.error && (accounts.count ?? 0) > 0, first, firstHunt: hunt };
+}
+
+/**
+ * Keeps one day's record. A day recorded from the top of the page takes the prices in force now (recording today
+ * again after a price change follows it); a day corrected in its row (`keepPrices`) keeps the prices it was made
+ * with, and only falls back to today's when the row is gone. null = it could not be kept.
+ */
+export async function saveDay(memberId: string, input: DayInput, keepPrices: boolean): Promise<HuntDay | null> {
+  const db = supabaseAdmin();
+  const now = new Date().toISOString();
+  if (keepPrices) {
+    const changed = await db.from("income_days").update({ meso: input.meso, shards: input.shards, updated_at: now }).eq("user_id", memberId).eq("day", input.day).select(DAY_COLUMNS);
+    if (changed.error) return null;
+    if (changed.data.length) return dayOf(changed.data[0] as DayRow);
+  }
+  const settings = await readIncomeSettings(memberId);
+  if (!settings) return null;
+  const prices = await pricesNow(settings);
+  const made = await db
+    .from("income_days")
+    .upsert({ user_id: memberId, day: input.day, meso: input.meso, shards: input.shards, shard_price: prices.shardPrice, fee: SHARD_FEE, won_per_eok: prices.wonPerEok, updated_at: now }, { onConflict: "user_id,day" })
+    .select(DAY_COLUMNS)
+    .single();
+  return made.error ? null : dayOf(made.data as DayRow);
+}
+
+/** Takes one day's record out (true also when there was none). */
+export async function removeDay(memberId: string, day: string): Promise<boolean> {
+  const gone = await supabaseAdmin().from("income_days").delete().eq("user_id", memberId).eq("day", day);
+  return !gone.error;
+}
+
+/** Keeps the member's own prices for the records to come (null = the site's again). Past records do not move. */
+export async function savePrices(memberId: string, input: PriceInput): Promise<PricesNow | null> {
+  const kept = await supabaseAdmin()
+    .from("income_settings")
+    .upsert({ user_id: memberId, shard_price: input.shardPrice, won_per_eok: input.wonPerEok, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  return kept.error ? null : pricesNow(input);
+}

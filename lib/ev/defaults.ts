@@ -63,6 +63,8 @@ export const CUSTOM_LEVEL = 130;
 
 /** 1억 메소 = n원 (used to show won next to meso). 1,400 = user, 2026-11-21 (was 1,500). The MVP page starts from the same number. */
 export const MESO_RATE_WON = 1400;
+/** One 솔 에르다 조각 on the auction house, meso (내 수익 starts from it; spec §4-5, 2026-11-08). */
+export const SHARD_PRICE = 5_500_000;
 /** Spare item price for star force (억 메소). */
 export const SPARE_EOK = 10;
 /** Multipliers offered for "expected value × n". */

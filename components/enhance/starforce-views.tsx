@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Package, Pencil } from "lucide-react";
 import { NumberField, Segment, eok, parseNum } from "@/components/ev/ui";
 import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter } from "@/components/enhance/board-bits";
@@ -14,11 +14,11 @@ import { eventGroups, roundsPerCard, splitGroup, starEventKind, type EventGroup,
 import { buildStats, entryKey, reachedFloor, type Entry, type ItemStat, type Stats, type Tally } from "@/lib/enhance/stats";
 import { FLOOR_STAR } from "@/lib/ev/starforce";
 import { Reveal } from "@/components/ui/reveal";
+import { Step, WEEKDAYS, addMonths } from "@/components/ui/calendar-step";
 import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { cn } from "@/lib/utils";
 
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /* ───────────── 한눈에 ───────────── */
 
@@ -47,7 +47,7 @@ function DuoBox({ label, title, value, sub, onOpen, className }: Box & { classNa
   const css = cn("flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5", className);
   if (!onOpen) return <div className={css}>{body}</div>;
   return (
-    <button type="button" onClick={onOpen} className={cn(css, "text-left outline-none transition-[filter,scale] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:brightness-125")}>
+    <button type="button" onClick={onOpen} className={cn(css, "text-left outline-none transition-[filter,scale] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-focus dark:hover:brightness-125")}>
       {body}
     </button>
   );
@@ -336,7 +336,7 @@ export function ItemsView({
                 data-tip={it.item}
                 data-tip-parent
                 onClick={() => onOpen(it.key, scope)}
-                className="absolute inset-0 rounded-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="absolute inset-0 rounded-[15px] outline-none focus-visible:ring-3 focus-visible:ring-focus"
               />
               <span className="absolute top-3.5 left-3.5 text-xs text-muted-foreground">
                 {kstShort(it.first)} ~ {kstShort(it.last)}
@@ -347,7 +347,7 @@ export function ItemsView({
                   aria-label={`${it.item} 레벨 · 노작 가격 고치기`}
                   aria-expanded={open}
                   onClick={() => setEditing(open ? "" : it.key)}
-                  className="absolute top-1.5 right-2 z-10 flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="absolute top-1.5 right-2 z-10 flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus"
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
                 </button>
@@ -476,7 +476,7 @@ export function ItemDialog({ item: live, entries, onClose }: { item: ItemStat | 
                 <TryRow key={e.row.id} entry={e} showItem={false} />
               ))}
               {list.length > limit && (
-                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset">
                   더 보기 ({(list.length - limit).toLocaleString("ko-KR")}건 남음)
                 </button>
               )}
@@ -524,25 +524,8 @@ function ItemEdit({ it, overrides, onOverrides }: { it: ItemStat; overrides: Ite
 
 /* ───────────── 달력 ───────────── */
 
-const addMonths = (ym: string, n: number) => {
-  const [y, m] = ym.split("-").map(Number);
-  const k = y * 12 + (m - 1) + n;
-  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`;
-};
-
-function Step({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="relative flex size-8 items-center justify-center tile-sm outline-none after:absolute after:-inset-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-    >
-      {children}
-    </button>
-  );
-}
+/** What the orange dot on a day or a month says, for a screen reader (the legend under the calendar names it for the eye). */
+const EVENT_WORD = <span className="sr-only"> 이벤트</span>;
 
 /** `from` · `to` = the period on screen (KST days): the calendar moves month by month or year by year inside it. */
 export function CalendarView({ stats, from, to }: { stats: Stats; from: string; to: string }) {
@@ -629,7 +612,7 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
                   >
                     <span className="flex items-center gap-[3px] text-[11px] font-semibold">
                       {d}
-                      {day?.event && <span className="size-[5px] rounded-full bg-primary" />}
+                      {day?.event && <span className="size-[5px] rounded-full bg-primary">{EVENT_WORD}</span>}
                     </span>
                     {day && <span className={cn("font-num text-[10px] font-semibold whitespace-nowrap", tone(day.delta))}>{signedShort(day.delta)}</span>}
                   </div>
@@ -650,7 +633,7 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
                   disabled={!inside}
                   onClick={() => (setPicked(m), setMode("month"))}
                   className={cn(
-                    "flex flex-col items-center gap-[3px] rounded-md px-0.5 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "flex flex-col items-center gap-[3px] rounded-md px-0.5 py-2 outline-none focus-visible:ring-3 focus-visible:ring-focus",
                     inside ? "hover:bg-muted" : "opacity-50"
                   )}
                 >
@@ -662,7 +645,7 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
                     <span className="w-[18px] rounded-b-[3px] bg-loss" style={{ height: v < 0 ? Math.max(2, Math.round((-v / peak) * 48)) : 0 }} />
                   </span>
                   <span className="text-xs font-semibold whitespace-nowrap">
-                    {i + 1}월{data?.event && <span className="ml-[3px] inline-block size-[5px] rounded-full bg-primary align-middle" />}
+                    {i + 1}월{data?.event && <span className="ml-[3px] inline-block size-[5px] rounded-full bg-primary align-middle">{EVENT_WORD}</span>}
                   </span>
                   <span className={cn("font-num text-[11px] whitespace-nowrap", data ? tone(v) : "text-muted-foreground")}>{data ? signedShort(v) : "—"}</span>
                 </button>
