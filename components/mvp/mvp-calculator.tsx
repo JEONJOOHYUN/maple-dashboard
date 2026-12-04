@@ -601,7 +601,7 @@ export function MvpCalculator() {
             onChange={(e) => setDraft({ ...draft, name: e.target.value.slice(0, 30) })}
             placeholder="플래티넘 애플"
             // 16px on a phone: iOS zooms the page in on a field with smaller text.
-            className="h-9 w-40 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
+            className="h-9 w-40 rounded-lg border border-control bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
           />
           <NumberField label="추가할 아이템 캐시 가격" value={draft.cash} onChange={(t) => setDraft({ ...draft, cash: t })} suffix="캐시" inputClassName="w-20" />
           <NumberField label="추가할 아이템 경매장 가격 (억)" value={draft.price} onChange={(t) => setDraft({ ...draft, price: t })} decimal suffix="억" inputClassName="w-16" />
@@ -704,7 +704,7 @@ export function MvpCalculator() {
                 value={shopDraft.name}
                 onChange={(e) => setShopDraft({ ...shopDraft, name: e.target.value.slice(0, 30) })}
                 placeholder="물건 이름"
-                className="h-9 w-36 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
+                className="h-9 w-36 rounded-lg border border-control bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
               />
               <NumberField label="추가할 물건 크레딧" value={shopDraft.credit} onChange={(t) => setShopDraft({ ...shopDraft, credit: t })} suffix="크레딧" inputClassName="w-20" />
               <NumberField label="추가할 물건 경매장 가격 (억)" value={shopDraft.price} onChange={(t) => setShopDraft({ ...shopDraft, price: t })} decimal suffix="억" inputClassName="w-16" />

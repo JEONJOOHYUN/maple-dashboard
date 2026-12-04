@@ -439,7 +439,7 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
         value={String(goalOf(ks[0], g))}
         onChange={(next) => setGoals({ ...goals, ...Object.fromEntries(ks.map((k) => [`${k}:${g}`, Number(next)])) })}
         options={choices.map((v) => ({ value: String(v), label: `+${v}${unitOf(ks[0])} 이상` }))}
-        className="h-7 border-input bg-card pr-7 pl-1.5 font-num text-xs"
+        className="h-7 border-control bg-card pr-7 pl-1.5 font-num text-xs"
         menuClassName="font-num"
       />
     );

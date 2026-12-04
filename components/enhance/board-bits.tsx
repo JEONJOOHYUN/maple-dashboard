@@ -260,11 +260,11 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: bo
       onClick={() => onChange(!on)}
       className={cn(
         "press-static relative flex h-6 w-10 shrink-0 rounded-full p-0.5 outline-none transition-colors after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus",
-        on ? "bg-primary" : "bg-input"
+        on ? "bg-primary" : "bg-input shadow-[inset_0_0_0_1px_var(--control)]"
       )}
     >
       {/* Moved by a transform, so the knob slides and a second press half-way turns it round. */}
-      <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on && "translate-x-4")} />
+      <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on ? "translate-x-4" : "ring-1 ring-control")} />
     </button>
   );
 }

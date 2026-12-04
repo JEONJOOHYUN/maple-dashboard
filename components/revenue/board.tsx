@@ -510,8 +510,8 @@ export function Board({
           </h2>
           <label className="flex items-center justify-between gap-2.5 text-xs text-muted-foreground lg:text-[13px]">
             장신망 조각 수익
-            <button type="button" role="switch" aria-checked={withMat} aria-label="장신망 조각 수익 넣기" onClick={() => setWithMat(!withMat)} className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors after:absolute after:-inset-2", withMat ? "bg-primary" : "bg-input", focus)}>
-              <span className={cn("absolute top-[3px] left-[3px] size-4 rounded-full transition-transform", withMat ? "translate-x-4 bg-primary-foreground" : "bg-card")} />
+            <button type="button" role="switch" aria-checked={withMat} aria-label="장신망 조각 수익 넣기" onClick={() => setWithMat(!withMat)} className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors after:absolute after:-inset-2", withMat ? "bg-primary" : "bg-input shadow-[inset_0_0_0_1px_var(--control)]", focus)}>
+              <span className={cn("absolute top-[3px] left-[3px] size-4 rounded-full transition-transform", withMat ? "translate-x-4 bg-primary-foreground" : "bg-card ring-1 ring-control")} />
             </button>
           </label>
         </div>

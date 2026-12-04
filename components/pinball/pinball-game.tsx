@@ -391,7 +391,7 @@ export function PinballGame() {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing && !full) addDraft();
                 }}
                 placeholder={full ? `구슬 최대 ${MAX_TOTAL}개` : "이름 추가 (쉼표로 여러 명, 이름*3)"}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-sm"
+                className="h-10 min-w-0 flex-1 rounded-lg border border-control bg-background px-3 text-base outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-sm"
               />
               <button type="button" onClick={addDraft} disabled={running || full} className="h-10 rounded-lg tile-edge px-4 text-[13px] font-semibold disabled:opacity-50">
                 추가

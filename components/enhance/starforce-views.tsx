@@ -392,7 +392,7 @@ export function ItemsView({
               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs">
                 {it.top.success > 0 && <span className={cn(CHIP, "tile-edge")}>성공 {it.top.success}</span>}
                 {it.top.fail > 0 && <span className={cn(CHIP, "tile-edge")}>실패 {it.top.fail}</span>}
-                {it.top.destroy > 0 && <span className={cn(CHIP, "border-input bg-muted")}>파괴 {it.top.destroy}</span>}
+                {it.top.destroy > 0 && <span className={cn(CHIP, "border-control bg-muted")}>파괴 {it.top.destroy}</span>}
               </div>
               {it.streak.n > 1 && (
                 <span className={cn(CHIP, "mt-1.5 border-primary/50 bg-primary-soft text-primary-text")}>

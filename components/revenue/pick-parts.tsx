@@ -44,7 +44,7 @@ export function Tabs({ items, value, onChange, label }: { items: { id: string; l
 /** The field that narrows the characters by name. */
 export function NameSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
   return (
-    <label className="flex h-10 w-full items-center gap-2 rounded-[10px] border border-input bg-background px-3 text-muted-foreground focus-within:border-ring sm:w-[200px]">
+    <label className="flex h-10 w-full items-center gap-2 rounded-[10px] border border-control bg-background px-3 text-muted-foreground focus-within:border-ring sm:w-[200px]">
       <Search className="size-4 shrink-0" aria-hidden="true" />
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="캐릭터 이름" aria-label="캐릭터 이름으로 찾기" className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none sm:text-sm" />
     </label>
@@ -65,7 +65,7 @@ export function GoButton({ busy, className, children, ...rest }: ComponentProps<
 export function CharCard({ c, on, boss, color, onToggle, disabled }: { c: { name: string; level: number; job: string; world: string }; on: boolean; boss?: number; color?: string; onToggle: () => void; disabled: boolean }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled && !on} onClick={onToggle} className={cn(pickCard, "text-left disabled:opacity-45", focus, on ? pickedRing : hoverRing)}>
-      <span className={cn("grid size-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px]", on ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
+      <span className={cn("grid size-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px]", on ? "border-primary bg-primary text-primary-foreground" : "border-control")}>
         {on && <Check className="size-3" strokeWidth={3.5} aria-hidden="true" />}
       </span>
       <span className="flex min-w-0 flex-col">

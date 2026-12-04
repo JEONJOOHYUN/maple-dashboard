@@ -173,7 +173,7 @@ const aside = "text-[13px] font-medium text-muted-foreground";
  */
 const stuck = "sticky -left-1 z-10 -my-1.5 -ml-2.5 flex min-w-0 items-center self-stretch py-1.5 pl-2.5";
 const topButton = "inline-flex h-9 items-center rounded-[10px] tile-edge bg-card px-3.5 text-[13px] font-bold whitespace-nowrap";
-const textInput = "h-10 min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm";
+const textInput = "h-10 min-w-0 rounded-lg border border-control bg-background px-3 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm";
 const CRYSTAL_COLS = "grid grid-cols-[minmax(140px,1.2fr)_repeat(5,minmax(0,1fr))]";
 
 export function AdminBoard({

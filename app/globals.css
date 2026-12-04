@@ -39,6 +39,9 @@
   --income-boss: oklch(0.52 0.12 240);
   --border: oklch(0.895 0.012 85);
   --input: oklch(0.84 0.016 85);
+  /* The edge of what is typed into or switched: 3:1 or more against the grounds it sits on (white 3.67, card 3.34,
+     muted 3.05). --input stays the soft fill it is used as. */
+  --control: #8a857c;
   --ring: oklch(0.683 0.185 43.9);
   /* The line around what has keyboard focus: whole, not see-through, 3:1 or more against every ground it lands on
      (white 5.6, card 5.1, muted 4.6). Half of --ring was 1.6 ~ 1.8:1. */
@@ -90,6 +93,7 @@
   --income-boss: oklch(0.8 0.1 230);
   --border: oklch(0.33 0.01 85);
   --input: oklch(0.4 0.012 85);
+  --control: #77726a;
   --ring: oklch(0.716 0.188 44.7);
   --focus: var(--ring);
   --chart-1: oklch(0.716 0.188 44.7);
@@ -147,6 +151,7 @@
   --color-ring: var(--ring);
   --color-focus: var(--focus);
   --color-input: var(--input);
+  --color-control: var(--control);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);

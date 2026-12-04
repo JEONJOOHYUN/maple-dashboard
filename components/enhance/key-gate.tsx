@@ -166,7 +166,7 @@ export function KeyGate({
             placeholder="발급받은 키 붙여 넣기"
             aria-invalid={error ? true : undefined}
             // 16px on a phone: iOS zooms the page in on a field with smaller text.
-            className="h-[46px] rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]"
+            className="h-[46px] rounded-lg border border-control bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]"
           />
         </label>
         <label className="relative inline-flex items-center gap-2 text-[13px] after:absolute after:-inset-2">

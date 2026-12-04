@@ -160,8 +160,8 @@ export function Switch({ on, onChange, label, note }: { on: boolean; onChange: (
       // tile-edge has a 1px border: the padding is 1px less each way, so the switch keeps its size.
       className="press-static flex w-full items-center gap-3 rounded-lg tile-edge bg-background px-[11px] py-[9px] text-left hover:shadow-tile-hover"
     >
-      <span className={cn("flex h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors", on ? "bg-primary" : "bg-border")}>
-        <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on && "translate-x-4")} />
+      <span className={cn("flex h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors", on ? "bg-primary" : "bg-border shadow-[inset_0_0_0_1px_var(--control)]")}>
+        <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on ? "translate-x-4" : "ring-1 ring-control")} />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
         <b className="text-[13px]">{label}</b>
@@ -237,7 +237,7 @@ export function NumberField({
         }}
         className={cn(
           // 16px on a phone whatever size the caller asks for: under that, iOS zooms the page in when the field is tapped.
-          "h-9 w-20 min-w-0 rounded-lg border border-input bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-focus max-sm:text-base",
+          "h-9 w-20 min-w-0 rounded-lg border border-control bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-focus max-sm:text-base",
           inputClassName
         )}
       />

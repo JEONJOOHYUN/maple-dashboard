@@ -15,7 +15,7 @@ export type NexonAccount = { id: number; name: string; world: string; added: str
 const NONE: FormState = {};
 // 16px on a phone: iOS zooms the page in on a field with smaller text.
 const FIELD =
-  "min-w-0 flex-1 rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]";
+  "min-w-0 flex-1 rounded-lg border border-control bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]";
 // The `after` box takes the 32px button to 44px for a finger, up to half of the 6px gap to the button next to it.
 const SMALL =
   "relative h-8 rounded-lg tile-edge bg-card px-2.5 text-xs font-semibold whitespace-nowrap outline-none transition-[background-color,scale] after:absolute after:-inset-x-[3px] after:-inset-y-1.5 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50";

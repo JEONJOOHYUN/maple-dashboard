@@ -206,7 +206,7 @@ export function BossSplitCalculator() {
         <div className="flex flex-col gap-2.5">
           {items.map((item, index) => (
             <div key={item.id} className="flex items-start gap-2.5">
-              <label className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg border border-input bg-background px-4 py-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-focus">
+              <label className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg border border-control bg-background px-4 py-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-focus">
                 <span className="text-xs text-muted-foreground">아이템 {index + 1}</span>
                 <input
                   type="text"
@@ -291,7 +291,7 @@ export function BossSplitCalculator() {
                         setPercents((prev) => prev.map((p, j) => (j === i ? value : p)));
                       }}
                       aria-label={`${names[i] || DEFAULT_NAMES[i]} 비율 (%)`}
-                      className="h-11 w-full rounded-sm border border-input bg-card pr-7 pl-2 text-center font-num text-lg font-bold outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      className="h-11 w-full rounded-sm border border-control bg-card pr-7 pl-2 text-center font-num text-lg font-bold outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground">
                       %

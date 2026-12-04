@@ -163,7 +163,7 @@ export function DictSection({
             placeholder="부위"
             maxLength={20}
             // 16px on a phone: a smaller input makes iOS zoom the page in on focus.
-            className={cn("h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-[13px]", on("part", row?.part))}
+            className={cn("h-9 w-full min-w-0 rounded-lg border border-control bg-background px-2.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-[13px]", on("part", row?.part))}
           />
           <NumberField
             id={`v-${dictKey(name)}`}
