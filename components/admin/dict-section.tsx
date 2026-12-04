@@ -5,6 +5,7 @@ import { Ban, Check, ImageOff, Plus, Search, Undo2, X } from "lucide-react";
 import { Pic } from "@/components/admin/item-search";
 import { NumberField } from "@/components/ev/ui";
 import { MenuSelect } from "@/components/ui/menu-select";
+import { pickWithArrows } from "@/components/ui/roving";
 import { Pager, usePage } from "@/components/pager";
 import { iconUrl, plainName } from "@/lib/enhance/dict";
 import { num } from "@/lib/site-values/describe";
@@ -123,7 +124,8 @@ export function DictSection({
         </span>
         <span className="flex items-center justify-end gap-0.5 lg:order-last">
           {row && !row.checked && (
-            <IconButton tip="확인함" aria-pressed={checks.includes(name)} aria-label={`${name} 확인함`} onClick={() => onCheck([name], !checks.includes(name))} className={cn(marked && "text-primary-text")}>
+            // The bubble's words are the name's own: not read a second time as a description.
+            <IconButton tip="확인함" aria-description={undefined} aria-pressed={checks.includes(name)} aria-label={`${name} 확인함`} onClick={() => onCheck([name], !checks.includes(name))} className={cn(marked && "text-primary-text")}>
               <Check className="size-4" aria-hidden="true" />
             </IconButton>
           )}
@@ -133,7 +135,8 @@ export function DictSection({
             </IconButton>
           )}
           {row ? (
-            <IconButton tip={blocked ? "막기 풀기" : "막기 · 사전에서 빼고 다시 못 올라오게"} aria-pressed={blocked} aria-label={blocked ? `${name} 막기 풀기` : `${name} 막기`} onClick={() => onEdit(name, { blocked: !blocked })}>
+            // No aria-pressed: the name itself turns ("막기" / "막기 풀기"). Blocked, the bubble only repeats the name.
+            <IconButton tip={blocked ? "막기 풀기" : "막기 · 사전에서 빼고 다시 못 올라오게"} {...(blocked && { "aria-description": undefined })} aria-label={blocked ? `${name} 막기 풀기` : `${name} 막기`} onClick={() => onEdit(name, { blocked: !blocked })}>
               {blocked ? <Undo2 className="size-4" aria-hidden="true" /> : <Ban className="size-4" aria-hidden="true" />}
             </IconButton>
           ) : (
@@ -160,7 +163,7 @@ export function DictSection({
             placeholder="부위"
             maxLength={20}
             // 16px on a phone: a smaller input makes iOS zoom the page in on focus.
-            className={cn("h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 sm:text-[13px]", on("part", row?.part))}
+            className={cn("h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-[13px]", on("part", row?.part))}
           />
           <NumberField
             id={`v-${dictKey(name)}`}
@@ -185,7 +188,7 @@ export function DictSection({
         {head}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex h-9 min-w-0 flex-1 basis-48 items-center gap-2 rounded-lg border border-border bg-background px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 sm:max-w-[280px]">
+        <label className="flex h-9 min-w-0 flex-1 basis-48 items-center gap-2 rounded-lg border border-border bg-background px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-focus sm:max-w-[280px]">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input id="dict-search" aria-label="사전에서 이름으로 찾기" placeholder="이름" value={query} onChange={(e) => onQuery(e.target.value)} className="h-full min-w-0 flex-1 bg-transparent text-base outline-none sm:text-[13px]" />
           {query && (
@@ -197,7 +200,8 @@ export function DictSection({
         <MenuSelect label="부위" value={part} onChange={setPart} options={partOptions} className="h-9 rounded-lg" />
         <MenuSelect label="레벨" value={level} onChange={setLevel} options={levelOptions} className="h-9 rounded-lg" />
       </div>
-      <div role="radiogroup" aria-label="보기" className="flex flex-wrap gap-1.5">
+      {/* An arrow, Home or End moves to an option and picks it; Tab stops on the picked one only. */}
+      <div role="radiogroup" aria-label="보기" onKeyDown={pickWithArrows} className="flex flex-wrap gap-1.5">
         {(
           [
             ["all", "전체"],
@@ -212,6 +216,7 @@ export function DictSection({
             type="button"
             role="radio"
             aria-checked={status === id}
+            tabIndex={status === id ? 0 : -1}
             onClick={() => setStatus(id)}
             className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap", status === id ? "bg-foreground font-bold text-background" : "bg-muted text-muted-foreground hover:text-foreground")}
           >

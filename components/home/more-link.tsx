@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * less for it, so the pill is the size it was.
  */
 export const PILL_LINK =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-background px-[9px] text-xs font-semibold whitespace-nowrap text-foreground shadow-tile transition-[background-color,box-shadow,scale] outline-none hover:bg-muted hover:ring-1 hover:ring-primary/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:not-[.press-static]:scale-[0.96]";
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-background px-[9px] text-xs font-semibold whitespace-nowrap text-foreground shadow-tile transition-[background-color,box-shadow,scale] outline-none hover:bg-muted hover:ring-1 hover:ring-primary/70 focus-visible:ring-3 focus-visible:ring-focus active:not-[.press-static]:scale-[0.96]";
 
 /**
  * The arrow of a pill. Its drawing is 6px wide in a 14px box, so 4px of the box's own blank goes back on each side:

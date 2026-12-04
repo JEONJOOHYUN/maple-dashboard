@@ -55,10 +55,10 @@ const GROUPS = [
 ] as const;
 const GRADES: Grade[] = ["rare", "epic", "unique", "legendary"];
 const GRADE_COLOR: Record<Grade, string> = {
-  rare: "border-sky-400 text-sky-600 dark:text-sky-300",
+  rare: "border-sky-400 text-sky-700 dark:text-sky-300",
   epic: "border-violet-400 text-violet-600 dark:text-violet-300",
-  unique: "border-amber-400 text-amber-600 dark:text-amber-300",
-  legendary: "border-emerald-400 text-emerald-600 dark:text-emerald-300",
+  unique: "border-amber-400 text-amber-800 dark:text-amber-300",
+  legendary: "border-emerald-400 text-emerald-800 dark:text-emerald-300",
 };
 /** The same grades on the dark head of a "직접" set, which is dark in both themes. */
 const GRADE_ON_DARK: Record<Grade, string> = {

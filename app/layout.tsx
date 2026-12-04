@@ -53,6 +53,10 @@ export default async function RootLayout({
       <body>
         {/* Before anything is painted: the header's login mark (static pages cannot read the cookie on the server). */}
         <script dangerouslySetInnerHTML={{ __html: MEMBER_HINT_SCRIPT }} />
+        {/* The Tab key's first stop: past the menu and the header, straight to the page. Out of sight until it has the focus. */}
+        <a href="#main" className="sr-only rounded-lg tile-edge bg-card text-sm font-bold text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5">
+          본문으로
+        </a>
         {/* Dark unless the visitor picked light with the toggle (user, 2026-11-12). The system setting is not followed. */}
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
           <div className="flex min-h-dvh">
@@ -60,7 +64,8 @@ export default async function RootLayout({
             <div className="flex min-w-0 flex-1 flex-col">
               <SiteHeader />
               {/* Column, so the footer sits at the bottom of the screen even when the page is short. */}
-              <main className="flex flex-1 flex-col px-4 pt-[18px] pb-7 lg:px-8 lg:pt-7 lg:pb-9">
+              {/* tabIndex: "본문으로" moves the focus here, so the next Tab starts in the page (no ring: it is not a control). */}
+              <main id="main" tabIndex={-1} className="flex flex-1 flex-col px-4 pt-[18px] pb-7 outline-none lg:px-8 lg:pt-7 lg:pb-9">
                 <div className="mx-auto w-full max-w-6xl pb-10">
                   <SiteValuesProvider values={values}>{children}</SiteValuesProvider>
                 </div>
@@ -68,7 +73,7 @@ export default async function RootLayout({
                   <Link
                     href="/privacy"
                     // after: the press area reaches 8px past the 24px link (nothing else to press is near it).
-                    className="relative py-1 text-xs font-semibold text-foreground underline-offset-2 outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="relative py-1 text-xs font-semibold text-foreground underline-offset-2 outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-focus"
                   >
                     개인정보처리방침
                   </Link>

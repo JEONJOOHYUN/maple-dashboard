@@ -206,7 +206,7 @@ export function BossSplitCalculator() {
         <div className="flex flex-col gap-2.5">
           {items.map((item, index) => (
             <div key={item.id} className="flex items-start gap-2.5">
-              <label className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg border border-input bg-background px-4 py-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+              <label className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg border border-input bg-background px-4 py-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-focus">
                 <span className="text-xs text-muted-foreground">아이템 {index + 1}</span>
                 <input
                   type="text"
@@ -291,7 +291,7 @@ export function BossSplitCalculator() {
                         setPercents((prev) => prev.map((p, j) => (j === i ? value : p)));
                       }}
                       aria-label={`${names[i] || DEFAULT_NAMES[i]} 비율 (%)`}
-                      className="h-11 w-full rounded-sm border border-input bg-card pr-7 pl-2 text-center font-num text-lg font-bold outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      className="h-11 w-full rounded-sm border border-input bg-card pr-7 pl-2 text-center font-num text-lg font-bold outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground">
                       %
@@ -347,7 +347,7 @@ export function BossSplitCalculator() {
                     aria-label={`${DEFAULT_NAMES[card.index]} 이름`}
                     size={Math.max(4, (names[card.index] || DEFAULT_NAMES[card.index]).length + 1)}
                     // 16px on a phone: iOS zooms the page in on a field with smaller text.
-                    className="min-w-0 rounded-md border border-transparent bg-transparent px-1 text-center text-base font-bold outline-none field-sizing-content hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm"
+                    className="min-w-0 rounded-md border border-transparent bg-transparent px-1 text-center text-base font-bold outline-none field-sizing-content hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus sm:text-sm"
                   />
                   <span className="shrink-0 rounded-full bg-muted px-2 py-px text-xs font-bold">{card.pctLabel}</span>
                 </span>
@@ -364,7 +364,7 @@ export function BossSplitCalculator() {
                           onClick={() => setOtherServer((prev) => prev.map((v, j) => (j === card.index ? other : v)))}
                           className={cn(
                             // The `after` box makes the 32px option as tall as its 40px track to the finger.
-                            "relative h-8 rounded-lg text-xs transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]",
+                            "relative h-8 rounded-lg text-xs transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
                             card.cross === other ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                           )}
                         >

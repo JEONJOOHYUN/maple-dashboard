@@ -23,7 +23,7 @@ export function NoticeImage({ images, label, className, icon = true }: { images:
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn("inline-flex items-center gap-1 rounded-sm font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50", className)}
+        className={cn("inline-flex items-center gap-1 rounded-sm font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus", className)}
       >
         {icon && <ImageIcon className="size-3.5" aria-hidden="true" />}
         원본 그림

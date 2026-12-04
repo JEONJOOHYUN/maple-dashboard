@@ -39,11 +39,14 @@ export function Pager({
     // Only moves when the head of the list has scrolled out of sight.
     anchor?.current?.scrollIntoView({ block: "nearest" });
   };
+  // At either end the arrow stays focusable (`aria-disabled`, its press ignored): the press that brings the last
+  // page would otherwise take keyboard focus away from the button under it. Dimmed and out of the pointer's reach as before.
+  const ended = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
   return (
     <Pagination className={className}>
       <PaginationContent>
         <PaginationItem>
-          <PaginationLink aria-label="이전 페이지" disabled={page <= 1} onClick={() => go(page - 1)}>
+          <PaginationLink aria-label="이전 페이지" disabled={page <= 1} focusableWhenDisabled onClick={() => go(page - 1)} className={ended}>
             <ChevronLeft />
           </PaginationLink>
         </PaginationItem>
@@ -59,7 +62,7 @@ export function Pager({
           </PaginationItem>
         ))}
         <PaginationItem>
-          <PaginationLink aria-label="다음 페이지" disabled={page >= pages} onClick={() => go(page + 1)}>
+          <PaginationLink aria-label="다음 페이지" disabled={page >= pages} focusableWhenDisabled onClick={() => go(page + 1)} className={ended}>
             <ChevronRight />
           </PaginationLink>
         </PaginationItem>

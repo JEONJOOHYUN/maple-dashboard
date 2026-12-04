@@ -261,7 +261,7 @@ function PicksBand({ picks, hits }: { picks: OddsView[]; hits: Hits }) {
             <span className="flex min-w-0 flex-col gap-1.5">
               <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 {/* A whole-pixel height and 2px on top: the 11px words' ink in the middle (design.md). */}
-                <span className="inline-flex h-5 items-center rounded-full bg-primary-soft px-2 pt-0.5 text-[11px] font-bold text-primary-text">{KIND_LABEL[o.kind]}</span>
+                <span className="inline-flex h-5 items-center rounded-full bg-primary-soft px-2 pt-0.5 text-[11px] font-bold text-[color-mix(in_oklab,var(--primary-text)_86%,black)] dark:text-primary-text">{KIND_LABEL[o.kind]}</span>
                 <span className="text-xs text-muted-foreground">{ago(o)}</span>
               </span>
               <span className="flex items-baseline justify-between gap-2.5">
@@ -404,7 +404,7 @@ function NoticeLink({ href }: { href: string }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={cn("inline-flex items-center gap-1.5 self-start rounded-sm text-[13px] font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50", NOTICE_HIT)}
+      className={cn("inline-flex items-center gap-1.5 self-start rounded-sm text-[13px] font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus", NOTICE_HIT)}
     >
       넥슨 공지 보기
       <ExternalLink className="size-3.5" aria-hidden="true" />

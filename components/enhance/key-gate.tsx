@@ -138,7 +138,7 @@ export function KeyGate({
                   // Not while a new key is being checked: its answer would land after this choice and undo it.
                   disabled={busy}
                   onClick={() => onConnect({ key: k.key, account: k.account }, true)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg tile-edge bg-background pr-3 pl-2.5 text-[13px] font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg tile-edge bg-background pr-3 pl-2.5 text-[13px] font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50"
                 >
                   <KeyRound className="size-3.5 text-primary-text" aria-hidden="true" />
                   {keyLabel(k, i)}
@@ -166,7 +166,7 @@ export function KeyGate({
             placeholder="발급받은 키 붙여 넣기"
             aria-invalid={error ? true : undefined}
             // 16px on a phone: iOS zooms the page in on a field with smaller text.
-            className="h-[46px] rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/40 aria-invalid:border-destructive sm:text-[15px]"
+            className="h-[46px] rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]"
           />
         </label>
         <label className="relative inline-flex items-center gap-2 text-[13px] after:absolute after:-inset-2">
@@ -176,7 +176,7 @@ export function KeyGate({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex h-12 items-center justify-center rounded-lg bg-primary text-[15px] font-bold text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+          className="inline-flex h-12 items-center justify-center rounded-lg bg-primary text-[15px] font-bold text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50"
         >
           {/* The spinner hangs to the left of the words: they stay in the middle whether it shows or not. */}
           <span className="relative">
@@ -212,7 +212,7 @@ export function KeyGate({
               setLeft(false);
               setSure(false);
             }}
-            className={`relative self-start text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 ${sure ? "font-semibold text-destructive" : "text-muted-foreground hover:text-foreground"}`}
+            className={`relative self-start text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 ${sure ? "font-semibold text-destructive" : "text-muted-foreground hover:text-foreground"}`}
           >
             {sure ? "한 번 더 누르면 모두 삭제" : "이 브라우저의 키 · 기록 모두 지우기"}
           </button>

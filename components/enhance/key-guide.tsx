@@ -58,7 +58,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
         );
       }}
       // The `after` box widens the 28px button to the finger without touching the copy button of the next row.
-      className="relative inline-flex h-7 items-center rounded-md tile-edge bg-background pr-2 pl-1.5 text-[11px] font-semibold whitespace-nowrap text-foreground outline-none after:absolute after:-inset-x-2 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="relative inline-flex h-7 items-center rounded-md tile-edge bg-background pr-2 pl-1.5 text-[11px] font-semibold whitespace-nowrap text-foreground outline-none after:absolute after:-inset-x-2 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
     >
       {/* Both states sit on top of each other: the button, and the grid column it is in, keep one width. */}
       <SwapLabel
@@ -104,7 +104,7 @@ export function KeyGuide({ have = "새로 안 받아도 됨 · 다른 메이플 
               href={REGISTER_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="ml-[30px] inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="ml-[30px] inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
             >
               애플리케이션 등록 열기 (openapi.nexon.com)
               <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -122,7 +122,7 @@ export function KeyGuide({ have = "새로 안 받아도 됨 · 다른 메이플 
                 href={LIST_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 self-start font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="inline-flex items-center gap-1.5 self-start font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
               >
                 애플리케이션 목록 열기 → API Key 복사
                 <ExternalLink className="size-3.5" aria-hidden="true" />

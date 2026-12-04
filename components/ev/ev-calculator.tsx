@@ -7,6 +7,7 @@ import { FlameTab } from "@/components/ev/flame-tab";
 import { PotentialTab } from "@/components/ev/potential-tab";
 import { SoulTab } from "@/components/ev/soul-tab";
 import { StarforceTab } from "@/components/ev/starforce-tab";
+import { pickWithArrows } from "@/components/ui/roving";
 import type { ClassAbility } from "@/lib/ev/ability-classes";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,8 @@ export function EvCalculator({ abilityClasses }: { abilityClasses: ClassAbility[
     <div className="flex flex-col gap-2">
       {/* One description for every tab so switching tabs never moves the tab row. */}
       <PageHeader title="기댓값 계산기" description="목표까지 평균 메소 · 횟수 (넥슨 공식 확률)" />
-      <div role="tablist" aria-label="계산 종류" className="grid grid-cols-5 gap-0.5 rounded-xl bg-muted p-1">
+      {/* An arrow, Home or End moves to a tab and opens it; Tab then goes on into the calculator. */}
+      <div role="tablist" aria-label="계산 종류" onKeyDown={pickWithArrows} className="grid grid-cols-5 gap-0.5 rounded-xl bg-muted p-1">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -34,6 +36,7 @@ export function EvCalculator({ abilityClasses }: { abilityClasses: ClassAbility[
             role="tab"
             id={`ev-tab-${t.id}`}
             aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
             aria-controls="ev-panel"
             onClick={() => setTab(t.id)}
             data-tip={t.label}

@@ -138,7 +138,7 @@ function PieceCard({ piece, found, onOpen, note }: { piece: PieceStat; found: Ic
         data-tip={piece.item}
         data-tip-parent
         onClick={onOpen}
-        className="absolute inset-0 rounded-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="absolute inset-0 rounded-[15px] outline-none focus-visible:ring-3 focus-visible:ring-focus"
       />
       <span className="absolute top-3.5 left-3.5 text-xs text-muted-foreground">
         {kstShort(piece.first)} ~ {kstShort(piece.last)}
@@ -286,7 +286,7 @@ function PieceDialog({ piece: live, entries, found, onClose }: { piece: PieceSta
                 <RollRow key={e.row.id} entry={e} found={found} showItem={false} />
               ))}
               {list.length > limit && (
-                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset">
                   더 보기 ({(list.length - limit).toLocaleString("ko-KR")}건 남음)
                 </button>
               )}
@@ -326,7 +326,7 @@ function PotInsight({ stats, found, onOpen }: { stats: ReturnType<typeof buildPo
       disabled={!p}
       onClick={() => p && onOpen(p.key)}
       className={cn(
-        "flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-left outline-none transition-[filter,scale] focus-visible:ring-3 focus-visible:ring-ring/50 enabled:hover:brightness-95 dark:enabled:hover:brightness-125",
+        "flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-left outline-none transition-[filter,scale] focus-visible:ring-3 focus-visible:ring-focus enabled:hover:brightness-95 dark:enabled:hover:brightness-125",
         css
       )}
     >

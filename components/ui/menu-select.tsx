@@ -55,7 +55,7 @@ export function fieldProps(props: MenuSelectProps) {
   return {
     "aria-label": `${label}, ${shownOf(props)?.label ?? ""}`,
     className: cn(
-      "relative inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-background pr-8 pl-2.5 text-left text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+      "relative inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-background pr-8 pl-2.5 text-left text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus",
       value !== "" && options.some((o) => o.value === "") && "border-primary/60 font-semibold",
       className
     ),

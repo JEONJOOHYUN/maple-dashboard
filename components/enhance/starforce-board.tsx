@@ -181,7 +181,7 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
               {noLevel > 0 && view !== "items" && (
                 <>
                   <span>·</span>
-                  <button type="button" onClick={toLevels} className="relative rounded-sm font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                  <button type="button" onClick={toLevels} className="relative rounded-sm font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-focus">
                     레벨 모르는 장비 입력
                   </button>
                 </>

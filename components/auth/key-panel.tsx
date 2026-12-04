@@ -15,10 +15,10 @@ export type NexonAccount = { id: number; name: string; world: string; added: str
 const NONE: FormState = {};
 // 16px on a phone: iOS zooms the page in on a field with smaller text.
 const FIELD =
-  "min-w-0 flex-1 rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/40 aria-invalid:border-destructive sm:text-[15px]";
+  "min-w-0 flex-1 rounded-lg border border-input bg-background px-3.5 text-base text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive sm:text-[15px]";
 // The `after` box takes the 32px button to 44px for a finger, up to half of the 6px gap to the button next to it.
 const SMALL =
-  "relative h-8 rounded-lg tile-edge bg-card px-2.5 text-xs font-semibold whitespace-nowrap outline-none transition-[background-color,scale] after:absolute after:-inset-x-[3px] after:-inset-y-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-50";
+  "relative h-8 rounded-lg tile-edge bg-card px-2.5 text-xs font-semibold whitespace-nowrap outline-none transition-[background-color,scale] after:absolute after:-inset-x-[3px] after:-inset-y-1.5 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50";
 
 /**
  * For a button that deletes: the first press only asks (the words change), the second one sends. The first press
@@ -111,7 +111,7 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
           <button
             type="submit"
             disabled={busy}
-            className="h-10 shrink-0 rounded-lg bg-primary px-4 text-[13px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-50"
+            className="h-10 shrink-0 rounded-lg bg-primary px-4 text-[13px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50"
           >
             <SwapLabel on={saving} from="교체" to={<Spinner size={14} />} />
           </button>
@@ -148,7 +148,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
                   form.set("key", k.key);
                   startTransition(() => action(form));
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg tile-edge bg-background pr-3 pl-2.5 text-[13px] font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg tile-edge bg-background pr-3 pl-2.5 text-[13px] font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50"
               >
                 <KeyRound className="size-3.5 text-primary-text" aria-hidden="true" />
                 {k.label}
@@ -167,7 +167,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
           <button
             type="submit"
             disabled={pending}
-            className="h-[46px] shrink-0 rounded-lg bg-primary px-5 text-[15px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-50"
+            className="h-[46px] shrink-0 rounded-lg bg-primary px-5 text-[15px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50"
           >
             <SwapLabel on={pending} from="등록" to={<Spinner />} />
           </button>
@@ -213,7 +213,7 @@ export function LeaveLink() {
         onClick={(e) => askFirst(e, sure, setSure)}
         onBlur={() => setSure(false)}
         className={cn(
-          "relative text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
+          "relative text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50",
           sure ? "font-semibold text-destructive" : "text-muted-foreground hover:text-foreground"
         )}
       >

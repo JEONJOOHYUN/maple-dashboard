@@ -32,6 +32,7 @@ import { ZEBRA_HEAD, ZEBRA_ROW, ZEBRA_SCROLL, ZEBRA_TABLE } from "@/components/u
 import { Reveal, useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useSelfGlide } from "@/components/ui/glide";
 import { Digits } from "@/components/ui/digits";
+import { pickWithArrows, tabStop } from "@/components/ui/roving";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
@@ -151,14 +152,17 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Toggle<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  const stop = tabStop(options.map((o) => o.id), value);
   return (
-    <span role="radiogroup" aria-label={label} className="inline-flex gap-1">
+    // An arrow, Home or End moves to an option and picks it; Tab stops on the picked one only.
+    <span role="radiogroup" aria-label={label} onKeyDown={pickWithArrows} className="inline-flex gap-1">
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           role="radio"
           aria-checked={value === o.id}
+          tabIndex={o.id === stop ? 0 : -1}
           onClick={() => onChange(o.id)}
           // The `after` box makes the 32px option as tall as its 40px field to the finger.
           className={cn(
@@ -375,8 +379,9 @@ export function MvpCalculator() {
                 <Chip key={t.name} on={on} onClick={() => update({ target: t.name })} className={cn("h-10", !on && "hover:bg-muted")}>
                   <span className="inline-flex items-center gap-1.5">
                     <TierDot tier={t} />
-                    {/* Dimmed from the chip's own text colour: grey did not read on the orange of a picked chip. */}
-                    {t.name}까지 <span className="font-num opacity-70">{man(t.min - base.sumNext)}</span>
+                    {/* Dimmed from the chip's own text colour: grey did not read on the orange of a picked chip. No dimmer
+                        than 85%: on the orange that is 5.1:1 (light) and 5.7:1 (dark), 70% was under 4.5:1. */}
+                    {t.name}까지 <span className="font-num opacity-85">{man(t.min - base.sumNext)}</span>
                   </span>
                 </Chip>
               );
@@ -487,7 +492,7 @@ export function MvpCalculator() {
                             type="button"
                             aria-expanded={s.boutiqueShow}
                             onClick={() => update({ boutiqueShow: !s.boutiqueShow })}
-                            className="relative mt-0.5 inline-flex items-center gap-1 self-start rounded-md text-xs font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 @min-[720px]:hidden"
+                            className="relative mt-0.5 inline-flex items-center gap-1 self-start rounded-md text-xs font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-focus @min-[720px]:hidden"
                           >
                             <SwapLabel on={s.boutiqueShow} from="펼치기" to="접기" className="[&>span]:justify-start" />
                             <ChevronDown className={cn("size-3.5 transition-transform", s.boutiqueShow && "rotate-180")} aria-hidden="true" />
@@ -554,7 +559,7 @@ export function MvpCalculator() {
                           {...extraTip("까기 전 · 이미 깐 결과")}
                           onClick={() => update({ boutiqueShow: !s.boutiqueShow })}
                           // The arrow's side has less padding: its glyph has air inside its box.
-                          className="relative hidden h-7 items-center gap-0.5 rounded-md pr-0.5 pl-1.5 text-xs font-semibold whitespace-nowrap text-primary-text outline-none after:absolute after:-inset-x-2 after:top-0 after:-bottom-2 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 @min-[720px]:inline-flex"
+                          className="relative hidden h-7 items-center gap-0.5 rounded-md pr-0.5 pl-1.5 text-xs font-semibold whitespace-nowrap text-primary-text outline-none after:absolute after:-inset-x-2 after:top-0 after:-bottom-2 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus @min-[720px]:inline-flex"
                         >
                           <SwapLabel on={s.boutiqueShow} from="펼치기" to="접기" className="[&>span]:justify-end" />
                           <ChevronDown className={cn("size-3.5 transition-transform", s.boutiqueShow && "rotate-180")} aria-hidden="true" />
@@ -596,7 +601,7 @@ export function MvpCalculator() {
             onChange={(e) => setDraft({ ...draft, name: e.target.value.slice(0, 30) })}
             placeholder="플래티넘 애플"
             // 16px on a phone: iOS zooms the page in on a field with smaller text.
-            className="h-9 w-40 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 sm:text-sm"
+            className="h-9 w-40 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
           />
           <NumberField label="추가할 아이템 캐시 가격" value={draft.cash} onChange={(t) => setDraft({ ...draft, cash: t })} suffix="캐시" inputClassName="w-20" />
           <NumberField label="추가할 아이템 경매장 가격 (억)" value={draft.price} onChange={(t) => setDraft({ ...draft, price: t })} decimal suffix="억" inputClassName="w-16" />
@@ -699,7 +704,7 @@ export function MvpCalculator() {
                 value={shopDraft.name}
                 onChange={(e) => setShopDraft({ ...shopDraft, name: e.target.value.slice(0, 30) })}
                 placeholder="물건 이름"
-                className="h-9 w-36 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 sm:text-sm"
+                className="h-9 w-36 rounded-lg border border-input bg-background px-2 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm"
               />
               <NumberField label="추가할 물건 크레딧" value={shopDraft.credit} onChange={(t) => setShopDraft({ ...shopDraft, credit: t })} suffix="크레딧" inputClassName="w-20" />
               <NumberField label="추가할 물건 경매장 가격 (억)" value={shopDraft.price} onChange={(t) => setShopDraft({ ...shopDraft, price: t })} decimal suffix="억" inputClassName="w-16" />

@@ -39,7 +39,7 @@ export function SiteHeader() {
           <IntentLink
             whole
             href="/login"
-            className="when-guest flex h-10 items-center rounded-xl bg-card px-3.5 text-[13px] font-semibold whitespace-nowrap text-foreground transition-[background-color,scale] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]"
+            className="when-guest flex h-10 items-center rounded-xl bg-card px-3.5 text-[13px] font-semibold whitespace-nowrap text-foreground transition-[background-color,scale] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]"
           >
             로그인
           </IntentLink>
@@ -49,7 +49,7 @@ export function SiteHeader() {
           aria-label="내 정보"
           aria-current={pathname === "/me" ? "page" : undefined}
           data-clarity-mask="true"
-          className="when-member member-letter flex size-10 items-center justify-center rounded-full bg-primary-soft text-[15px] font-bold text-primary-text inset-ring inset-ring-primary transition-[background-color,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]"
+          className="when-member member-letter flex size-10 items-center justify-center rounded-full bg-primary-soft text-[15px] font-bold text-primary-text inset-ring inset-ring-primary transition-[background-color,scale] outline-none focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]"
         />
       </div>
 
@@ -78,7 +78,7 @@ export function SiteHeader() {
                   item={item}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-[background-color,color,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]",
+                    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-[background-color,color,scale] outline-none focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
                     on ? "bg-primary-soft font-bold text-primary-text" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
                 >
@@ -106,7 +106,7 @@ function GroupTab({ href, label, active }: { href: string; label: string; active
       className={cn(
         // The 1px transparent border is the tab's edge in forced-colors mode (shadows are removed there); the side
         // padding is 1px less for it.
-        "flex h-9 shrink-0 items-center rounded-full border border-transparent px-[13px] text-[13px] font-semibold whitespace-nowrap transition-[background-color,color,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]",
+        "flex h-9 shrink-0 items-center rounded-full border border-transparent px-[13px] text-[13px] font-semibold whitespace-nowrap transition-[background-color,color,scale] outline-none focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
         active ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground shadow-tile hover:bg-muted hover:text-foreground"
       )}
     >

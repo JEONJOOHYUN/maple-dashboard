@@ -90,6 +90,8 @@ const TONE: Record<Tier, string> = {
 function Pill({ cell }: { cell: Cell }) {
   return (
     <span
+      // A note, not a bare span: a span has no role, and a screen reader may skip the description of a thing it cannot name.
+      role="note"
       tabIndex={0}
       {...extraTip([whatText(cell.what), ...cell.detail].join("\n"))}
       // No ring of its own: the site's focus outline keeps the outlined pill's shadow edge under it.
@@ -451,7 +453,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
           부캐 모두 펼치기
         </Chip>
         {/* A member by name (user, 2026-11-20): its own line on a phone, the right end on a wider screen. */}
-        <label className="order-first flex h-9 w-full items-center gap-2 rounded-lg tile-edge bg-card pr-1 pl-3 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 sm:order-none sm:ml-auto sm:w-56">
+        <label className="order-first flex h-9 w-full items-center gap-2 rounded-lg tile-edge bg-card pr-1 pl-3 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-focus sm:order-none sm:ml-auto sm:w-56">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="sr-only">길드원 이름으로 찾기</span>
           <input

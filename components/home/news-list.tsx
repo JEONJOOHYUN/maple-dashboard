@@ -20,7 +20,7 @@ export function NewsList({ title, more, lines }: { title: string; more: string; 
               target="_blank"
               rel="noreferrer"
               data-tip={line.title}
-              className="-mx-2 flex items-baseline justify-between gap-4 rounded-md px-2 py-2 text-sm font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="-mx-2 flex items-baseline justify-between gap-4 rounded-md px-2 py-2 text-sm font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
             >
               <span className="min-w-0 truncate">{line.title}</span>
               <span className="min-w-[3.75rem] shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground">{line.date}</span>

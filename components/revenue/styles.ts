@@ -9,7 +9,7 @@ export const DIFF_STYLE: Record<string, { background: string; color: string }> =
   익스트림: { background: "#09090b", color: "#da1b1b" },
 };
 
-export const focus = "outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+export const focus = "outline-none focus-visible:ring-3 focus-visible:ring-focus";
 /** A line that says something did not arrive (an account's key, some characters' schedulers). */
 export const problemLine = "px-1 text-[13px] font-semibold text-destructive";
 /** A one-line tile: what it says on the left, what to do about it on the right (the two wrap on a phone). */
@@ -23,7 +23,7 @@ export const openRing = "data-[popup-open]:shadow-[inset_0_0_0_2px_var(--primary
 /** Small rounded label (difficulty, 월간, 보스 n): add its colours. */
 export const chip = "inline-flex h-5 shrink-0 items-center rounded-full px-[7px] pt-0.5 text-[11px] font-bold whitespace-nowrap";
 /** A 40px icon button in a sheet's head (previous, next, close). */
-export const sheetIcon = "grid size-10 place-items-center rounded-[10px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+export const sheetIcon = "grid size-10 place-items-center rounded-[10px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus";
 /** The panel of a character's side sheet: the whole width on a phone, 720px from there. */
 export const sheetPanel = "gap-0 bg-card p-0 data-[side=right]:w-full data-[side=right]:border-border data-[side=right]:sm:max-w-[720px]";
 /** The dot of each NEXON account when several are on show, in the order they were connected. */

@@ -43,10 +43,10 @@ const ERRORS: Record<ApiErrorKind, string> = {
 };
 
 // 16px on a phone: iOS zooms the page in on a field with smaller text.
-const dateInput = "h-8 rounded-md border border-border bg-background px-2 text-base text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-[13px]";
+const dateInput = "h-8 rounded-md border border-border bg-background px-2 text-base text-foreground outline-none focus-visible:ring-3 focus-visible:ring-focus sm:text-[13px]";
 // The `after` box makes the 32px button 40px tall to the finger.
 const plainButton =
-  "relative h-8 tile-sm px-2.5 text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+  "relative h-8 tile-sm px-2.5 text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus";
 
 export type PeriodState = ReturnType<typeof usePeriod>;
 
@@ -128,7 +128,7 @@ export function PeriodBar({
                 onClick={() => setPeriod(p.id)}
                 // The transparent border is the picked button's edge where shadows are not drawn (forced colours).
                 className={cn(
-                  "h-8 rounded-lg border border-transparent px-[9px] text-[13px] transition-[background-color,color,box-shadow,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96]",
+                  "h-8 rounded-lg border border-transparent px-[9px] text-[13px] transition-[background-color,color,box-shadow,scale] outline-none focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
                   period === p.id ? "bg-card font-bold text-primary-text shadow-tile" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -207,7 +207,7 @@ function WorldChips({ tallies, off, onToggle }: { tallies: GroupTally[]; off: Wo
             aria-pressed={on}
             onClick={() => onToggle(id)}
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-[background-color,color,filter,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-[background-color,color,filter,scale] outline-none focus-visible:ring-3 focus-visible:ring-focus",
               on ? "bg-primary-soft font-bold text-primary-text hover:brightness-95 dark:hover:brightness-125" : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -259,7 +259,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: bo
       aria-label={label}
       onClick={() => onChange(!on)}
       className={cn(
-        "press-static relative flex h-6 w-10 shrink-0 rounded-full p-0.5 outline-none transition-colors after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-ring/50",
+        "press-static relative flex h-6 w-10 shrink-0 rounded-full p-0.5 outline-none transition-colors after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus",
         on ? "bg-primary" : "bg-input"
       )}
     >

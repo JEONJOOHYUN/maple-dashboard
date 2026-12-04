@@ -43,7 +43,7 @@ export default async function Home() {
             href={`${NEXON_NEWS}/Notice`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded-sm font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="inline-flex items-center gap-1 rounded-sm font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
           >
             넥슨 공지 보기
             <ExternalLink className="size-3.5" aria-hidden="true" />

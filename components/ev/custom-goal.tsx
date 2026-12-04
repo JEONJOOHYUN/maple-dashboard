@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus, X } from "lucide-react";
 import { arrowTurn, dashedHover, pct, stepButton } from "@/components/ev/ui";
 import { OPTION_GROUPS, type CustomCond, type SlotOption } from "@/lib/ev/potential";
+import { useFocusAfter } from "@/components/ui/focus-after";
 import { Reveal } from "@/components/ui/reveal";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,17 @@ export function condText(option: SlotOption | undefined, min: number): string {
   return `${option.label.replace(/ %$/, "")} ${min}${option.unit}`;
 }
 
-const step = cn(stepButton, "size-10 rounded-lg bg-card");
+// Off, it looks and acts like a disabled button but keeps the focus: `disabled` under the focus drops it to the page.
+const step = cn(stepButton, "size-10 rounded-lg bg-card aria-disabled:pointer-events-none aria-disabled:opacity-40");
+
+/** − / + of a row: off at the end of the totals. */
+function Step({ label, off, onPress, children }: { label: string; off: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} aria-disabled={off} onClick={() => !off && onPress()} className={step}>
+      {children}
+    </button>
+  );
+}
 
 /**
  * "직접" goal builder: each set looks like the in-game potential box. A row is one option with the total it must
@@ -46,6 +57,12 @@ export function CustomGoal({
   // Which row is choosing an option: row = index to replace, or the set's length to add one.
   const [picking, setPicking] = useState<{ set: number; row: number } | null>(null);
   const byCat = new Map(options.map((o) => [o.cat, o]));
+  const root = useRef<HTMLDivElement>(null);
+  /** A control of set `si` as the page stands now (rows are numbered as drawn). */
+  const inSet = (si: number, selector: string) => root.current?.querySelector<HTMLElement>(`[data-set="${si}"] ${selector}`) ?? null;
+  // The row whose button takes the focus when a list closes on a pick (null = the control just above the list).
+  const back = useRef<number | null>(null);
+  const focusAfter = useFocusAfter();
 
   const setConds = (si: number, conds: CustomCond[]) => onChange(sets.map((s, i) => (i === si ? conds : s)));
   const pick = (si: number, row: number, option: SlotOption) => {
@@ -56,7 +73,7 @@ export function CustomGoal({
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div ref={root} className="flex flex-col gap-2.5">
       {sets.map((conds, si) => {
         const p = chanceOf(conds);
         // An empty set has nothing to show but the list, so it stays open.
@@ -70,7 +87,7 @@ export function CustomGoal({
                 <span className="h-px flex-1 bg-border" />
               </div>
             )}
-            <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-900 dark:border-zinc-600">
+            <div data-set={si} className="flex flex-col overflow-hidden rounded-lg border border-zinc-900 dark:border-zinc-600">
               <div className="flex items-center gap-2 bg-zinc-900 py-1.5 pr-1.5 pl-3 text-white">
                 <b className="text-[13px]">세트 {si + 1}</b>
                 <span className={cn("text-xs font-bold", gradeClass)}>{gradeLabel}</span>
@@ -114,12 +131,13 @@ export function CustomGoal({
                   <div key={cond.cat} className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2.5">
                     <button
                       type="button"
+                      data-swap={ri}
                       aria-expanded={replacing}
                       aria-label={`${option.label} · 다른 옵션으로 바꾸기`}
                       onClick={() => setPicking(replacing ? null : { set: si, row: ri })}
                       className={cn(
                         // The arrow's ink is 8px in a 16px box: 4px less padding on its side looks even.
-                        "flex h-10 min-w-0 flex-1 basis-[150px] items-center justify-between gap-2 rounded-lg border bg-card pr-2 pl-3 text-left text-sm font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "flex h-10 min-w-0 flex-1 basis-[150px] items-center justify-between gap-2 rounded-lg border bg-card pr-2 pl-3 text-left text-sm font-bold outline-none focus-visible:ring-3 focus-visible:ring-focus",
                         replacing ? "border-primary text-primary-text" : "tile-edge hover:border-primary/60"
                       )}
                     >
@@ -129,24 +147,28 @@ export function CustomGoal({
                       <ChevronDown size={16} className={cn("shrink-0 text-muted-foreground", arrowTurn, replacing && "rotate-180")} aria-hidden="true" />
                     </button>
                     <div className="ml-auto flex items-center gap-1.5">
-                      <button type="button" aria-label={`${option.label} 낮추기`} disabled={at <= 0} onClick={() => move(-1)} className={step}>
+                      <Step label={`${option.label} 낮추기`} off={at <= 0} onPress={() => move(-1)}>
                         <Minus size={16} aria-hidden="true" />
-                      </button>
+                      </Step>
                       <b className="w-[5.5rem] text-center font-num text-[15px]">
                         <Digits>{cond.min}</Digits>
                         {option.unit} 이상
                       </b>
-                      <button type="button" aria-label={`${option.label} 올리기`} disabled={at >= option.sums.length - 1} onClick={() => move(1)} className={step}>
+                      <Step label={`${option.label} 올리기`} off={at >= option.sums.length - 1} onPress={() => move(1)}>
                         <Plus size={16} aria-hidden="true" />
-                      </button>
+                      </Step>
                       <button
                         type="button"
+                        data-drop={ri}
                         aria-label={`${option.label} 빼기`}
                         onClick={() => {
+                          // The row leaves with the focus on it: the 빼기 of the row that takes its place gets it, else
+                          // the row before, else the first option of the list an emptied set opens.
+                          focusAfter(() => inSet(si, `[data-drop="${Math.min(ri, conds.length - 2)}"]`) ?? inSet(si, ".reveal button:enabled"));
                           setConds(si, conds.filter((_, i) => i !== ri));
                           setPicking(null);
                         }}
-                        className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus"
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -162,7 +184,7 @@ export function CustomGoal({
                     aria-expanded={open?.row === conds.length}
                     onClick={() => setPicking(open?.row === conds.length ? null : { set: si, row: conds.length })}
                     className={cn(
-                      "flex h-10 items-center justify-between gap-2 rounded-lg border pr-2 pl-3 text-[13px] font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "flex h-10 items-center justify-between gap-2 rounded-lg border pr-2 pl-3 text-[13px] font-semibold outline-none focus-visible:ring-3 focus-visible:ring-focus",
                       open?.row === conds.length ? "border-primary bg-primary-soft text-primary-text" : cn("border-dashed border-border text-muted-foreground", dashedHover)
                     )}
                   >
@@ -170,7 +192,7 @@ export function CustomGoal({
                     <ChevronDown size={16} className={cn("shrink-0", arrowTurn, open?.row === conds.length && "rotate-180")} aria-hidden="true" />
                   </button>
                 )}
-                <Reveal open={!!open} className="flex flex-col gap-2.5">
+                <Reveal open={!!open} className="flex flex-col gap-2.5" returnFocus={() => (back.current === null ? null : inSet(si, `[data-swap="${back.current}"]`))}>
                 {open &&
                   OPTION_GROUPS.map((group) => {
                     const list = options.filter((o) => o.group === group.id);
@@ -190,9 +212,15 @@ export function CustomGoal({
                                 data-tip={o.label}
                                 disabled={used}
                                 aria-pressed={current}
-                                onClick={() => (current ? setPicking(null) : pick(si, open.row, o))}
+                                onClick={() => {
+                                  // A replaced row is drawn again, and a set's last option takes "+ 옵션 추가" away:
+                                  // the focus goes to the row itself. Otherwise to "+ 옵션 추가", just above the list.
+                                  back.current = open.row < conds.length || conds.length + 1 >= MAX_CONDS ? open.row : null;
+                                  if (current) setPicking(null);
+                                  else pick(si, open.row, o);
+                                }}
                                 className={cn(
-                                  "h-10 min-w-0 truncate rounded-lg border px-2 text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                                  "h-10 min-w-0 truncate rounded-lg border px-2 text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-focus",
                                   current
                                     ? "border-primary bg-primary-soft font-bold text-primary-text"
                                     : used
@@ -225,7 +253,7 @@ export function CustomGoal({
             onChange([...sets, []]);
             setPicking(null);
           }}
-          className={cn("h-10 rounded-lg border border-dashed border-border text-[13px] font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", dashedHover)}
+          className={cn("h-10 rounded-lg border border-dashed border-border text-[13px] font-bold outline-none focus-visible:ring-3 focus-visible:ring-focus", dashedHover)}
         >
           + 세트 추가 (또는)
         </button>

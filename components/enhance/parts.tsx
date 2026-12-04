@@ -51,7 +51,7 @@ function RankHead({ title, more, onMore }: { title: string; more: boolean; onMor
     <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2">
       <h2 className="text-sm font-bold">{title}</h2>
       {more && (
-        <button type="button" onClick={onMore} className="relative rounded-sm text-xs font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+        <button type="button" onClick={onMore} className="relative rounded-sm text-xs font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-focus">
           더보기
         </button>
       )}
@@ -123,7 +123,7 @@ export function RankCard<T>({
         onClick={() => (setAll(false), onOpen(key))}
         className={cn(
           // The ring is drawn inside: the card and the window's list would cut one drawn outside.
-          "press-static grid w-full items-center gap-2.5 border-t border-border px-4 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+          "press-static grid w-full items-center gap-2.5 border-t border-border px-4 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset",
           wide ? "grid-cols-[30px_minmax(0,1fr)_auto]" : "grid-cols-[18px_minmax(0,1fr)_auto]"
         )}
       >
@@ -371,7 +371,7 @@ export function RoundsIn({ group, n }: { group: EventGroup; n: number }) {
 
 /** A menu button that reads like the fields next to it. The `after` box makes it 40px tall to the finger. */
 const MENU_TRIGGER =
-  "relative inline-flex h-8 min-w-0 items-center tile-sm pr-8 pl-2.5 text-left text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+  "relative inline-flex h-8 min-w-0 items-center tile-sm pr-8 pl-2.5 text-left text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus";
 
 export type Sort = "spent" | "delta" | "recent";
 const SORT_LABEL: Record<Sort, string> = { spent: "많이 쓴 순", delta: "이득 큰 순", recent: "최근 순" };

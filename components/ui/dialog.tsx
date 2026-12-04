@@ -52,6 +52,9 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        // The page behind is already out of reach (Base UI hides it); this says so on the dialog itself. Every dialog
+        // here is modal: one opened with `modal={false}` has to pass aria-modal={undefined}.
+        aria-modal="true"
         className={cn(
           // Never taller than the screen: a long dialog scrolls inside itself, and the page behind stays put.
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-lift outline-none sm:max-w-sm pop-in",

@@ -1068,8 +1068,8 @@ function GoalLine({ legend, label, value }: { legend: boolean; label: string; va
         className={cn(
           "flex size-7 items-center justify-center rounded-md font-num text-xs font-bold",
           legend
-            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-            : "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+            ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+            : "bg-amber-500/15 text-amber-800 dark:text-amber-300",
         )}
       >
         {legend ? "L" : "U"}

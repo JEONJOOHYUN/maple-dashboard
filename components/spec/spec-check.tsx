@@ -52,7 +52,7 @@ export const RECENT_DROP = "press-static rounded-r-full py-1.5 pr-2.5 pl-1 opaci
 // The search field of both tabs: the box draws the edge (and the ring on focus), the input inside none. Searched with
 // nothing in it, the edge and the words in it turn red until something is typed.
 export const SEARCH_BOX =
-  "flex h-[50px] min-w-0 flex-1 items-center gap-2.5 rounded-lg tile-edge bg-card px-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50";
+  "flex h-[50px] min-w-0 flex-1 items-center gap-2.5 rounded-lg tile-edge bg-card px-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-focus";
 // Important: the edge's own rules (`tile-edge`, the focus ring) are as specific as these.
 export const SEARCH_BOX_EMPTY = "border-destructive! ring-destructive/40!";
 export const SEARCH_INPUT = "h-[46px] min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground aria-invalid:placeholder:text-destructive";
@@ -350,13 +350,28 @@ function LineBody({ miss }: { miss: Miss }) {
   );
 }
 
+/**
+ * A name for each line of a list, by what it says (numbered when two say the same): after "다시 조회" a line keeps
+ * its name whatever left the list above it, so the line that was open stays the open one.
+ */
+function lineKeys(items: Miss[]): string[] {
+  const seen = new Map<string, number>();
+  return items.map((m) => {
+    const name = `${m.cat}|${m.what}`;
+    const n = seen.get(name) ?? 0;
+    seen.set(name, n + 1);
+    return n ? `${name}|${n}` : name;
+  });
+}
+
 /** The list: lines with more to show open on a press, the others are plain lines. */
 function Lines({ items, chip }: { items: Miss[]; chip: boolean }) {
+  const keys = lineKeys(items);
   return (
     <Accordion multiple className="overflow-hidden tile">
       {items.map((m, i) =>
         opens(m) ? (
-          <AccordionItem key={i} value={`${i}`}>
+          <AccordionItem key={keys[i]} value={keys[i]}>
             {/* The list clips at its rounded edge, so the focus ring is drawn inside the line. */}
             <AccordionTrigger className="min-h-[56px] items-center gap-3 rounded-none px-4 py-2.5 hover:bg-secondary/60 hover:no-underline focus-visible:ring-inset">
               <LineHead miss={m} chip={chip} />
@@ -366,7 +381,7 @@ function Lines({ items, chip }: { items: Miss[]; chip: boolean }) {
             </AccordionContent>
           </AccordionItem>
         ) : (
-          <div key={i} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5 not-last:border-b">
+          <div key={keys[i]} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5 not-last:border-b">
             <LineHead miss={m} chip={chip} />
             {/* keeps the chip in line with the lines that carry an arrow */}
             <span className="size-4 shrink-0" aria-hidden="true" />
@@ -436,6 +451,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
   const [open, setOpen] = useState(true);
   const n = result.misses.length;
   const top = result.misses.filter(fitsCard).slice(0, CARD_MAX);
+  const topKeys = lineKeys(top);
   const rest = result.misses.filter((m) => !top.includes(m));
   const under = cardsUnderCharacter(result, top.length, rest.length, !!optimizer);
   // The lists and the "open it" note trade places: one shrinks away as the other grows in (useSelfGlide), so the column
@@ -452,7 +468,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
         <ListTitle title="먼저 채울 것" note="보스 프리셋 기준" />
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 @xl:grid-cols-3">
           {top.map((m, i) => (
-            <TopCard key={i} miss={m} />
+            <TopCard key={topKeys[i]} miss={m} />
           ))}
         </ul>
       </div>

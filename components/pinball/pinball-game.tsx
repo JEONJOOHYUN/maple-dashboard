@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTheme } from "next-themes";
 import { Map as MapIcon, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -8,20 +8,22 @@ import { Chip, NumberField, parseNum } from "@/components/ev/ui";
 import type { Roulette } from "@/lib/third-party/roulette/roulette";
 import { useStored } from "@/lib/use-stored";
 import { Digits } from "@/components/ui/digits";
+import { useFocusAfter } from "@/components/ui/focus-after";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { cn } from "@/lib/utils";
 
-type Entry = { name: string; count: number };
+/** id = the person's own mark in the list, whatever the name becomes and whoever leaves before them. */
+type Entry = { id: string; name: string; count: number };
 type Rule = "first" | "last";
 
 const PAL_DARK = ["#FF7429", "#FFC15E", "#F4F0E8", "#FF8F7A", "#8CC9B0", "#78AEFF", "#D9A273", "#F2A7C3"];
 const PAL_LIGHT = ["#F26A22", "#E0A21F", "#3A352D", "#E5604B", "#3E9A7A", "#2B67CF", "#A9713F", "#D2618E"];
 const DEFAULT_ENTRIES: Entry[] = [
-  { name: "파티장", count: 1 },
-  { name: "파티원 1", count: 1 },
-  { name: "파티원 2", count: 1 },
-  { name: "파티원 3", count: 1 },
+  { id: "p0", name: "파티장", count: 1 },
+  { id: "p1", name: "파티원 1", count: 1 },
+  { id: "p2", name: "파티원 2", count: 1 },
+  { id: "p3", name: "파티원 3", count: 1 },
 ];
 const MAX_PEOPLE = 30;
 // Marbles on the board, everyone together (user, 2026-11-19: "100개 이런식도", like the original's "이름*100").
@@ -46,12 +48,18 @@ function cleanEntries(raw: unknown): Entry[] {
   if (!Array.isArray(raw)) return DEFAULT_ENTRIES;
   const valid = raw.filter((e): e is Entry => !!e && typeof e === "object" && typeof (e as Entry).name === "string").slice(0, MAX_PEOPLE);
   let total = 0;
+  const ids = new Set<string>();
   return valid.map((e, i) => {
     // Everyone after this one keeps a marble, so nobody drops out when the stored counts are too many.
     const later = valid.length - i - 1;
     const count = Math.min(Math.max(1, Math.floor(Number(e.count)) || 1), MAX_TOTAL - total - later);
     total += count;
-    return { name: e.name, count };
+    // A list kept before people had ids (or one that repeats an id) takes them from the places: the same at every
+    // read, and kept from the next change on.
+    let id = typeof e.id === "string" && e.id && !ids.has(e.id) ? e.id : `old-${i}`;
+    while (ids.has(id)) id += "+";
+    ids.add(id);
+    return { id, name: e.name, count };
   });
 }
 
@@ -79,6 +87,18 @@ export function PinballGame() {
   const [resting, setResting] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Roulette | null>(null);
+  // The row of chips: a chip and its fields take each other's place in it, and the focus follows (keyboard only).
+  const chips = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter();
+  /**
+   * Closes the open chip on a key press: the chip, drawn again in the fields' place, takes the focus. The key's own
+   * action is dropped, or Enter would go on to press that chip and open it again.
+   */
+  const close = (i: number, ev: KeyboardEvent) => {
+    ev.preventDefault();
+    setOpen(-1);
+    focusAfter(() => chips.current?.children[i] as HTMLElement | undefined);
+  };
 
   // Same name twice would merge two people; keep names unique and non-empty.
   const people = useMemo(() => {
@@ -222,16 +242,17 @@ export function PinballGame() {
       .map((s) => s.trim())
       .filter(Boolean);
     if (!names.length) return;
+    const stamp = Date.now().toString(36);
     setEntries((prev) => {
       const next = cleanEntries(prev);
       let total = next.reduce((s, e) => s + e.count, 0);
-      for (const raw of names) {
+      for (const [k, raw] of names.entries()) {
         // "이름*3" = three marbles, like the original; a count past the room left is cut to it.
         const m = raw.match(/^(.*?)\s*\*\s*(\d+)$/);
         const name = (m ? m[1] : raw).slice(0, 12);
         if (!name || next.some((e) => e.name.trim() === name) || next.length >= MAX_PEOPLE || total >= MAX_TOTAL) continue;
         const count = m ? countFrom(m[2], 1, MAX_TOTAL - total) : 1;
-        next.push({ name, count });
+        next.push({ id: `${stamp}-${k}`, name, count });
         total += count;
       }
       return next;
@@ -261,10 +282,18 @@ export function PinballGame() {
               </b>
               <span className="text-xs text-muted-foreground">이름 누르면 이름 · 구슬 수 수정</span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div ref={chips} className="flex flex-wrap gap-1.5">
               {entries.map((e, i) =>
                 open === i ? (
-                  <span key={i} className="inline-flex h-9 items-center gap-1 rounded-full border border-primary bg-primary-soft pr-1 pl-2.5 text-[13px]">
+                  <span
+                    key={e.id}
+                    className="inline-flex h-9 items-center gap-1 rounded-full border border-primary bg-primary-soft pr-1 pl-2.5 text-[13px]"
+                    // Esc: closed as it stands. What was typed and not entered is dropped (a field saves when it is left
+                    // for another, not when it leaves the page).
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Escape" && !ev.nativeEvent.isComposing) close(i, ev);
+                    }}
+                  >
                     <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ background: colorFor(e.name) }} />
                     <input
                       aria-label="참가자 이름 고치기"
@@ -276,11 +305,11 @@ export function PinballGame() {
                       onKeyDown={(ev) => {
                         if (ev.key === "Enter" && !ev.nativeEvent.isComposing) {
                           rename(i);
-                          setOpen(-1);
+                          close(i, ev);
                         }
                       }}
                       // Round like the pill around it (18 = 14 + the 4px between). 16px on a phone: smaller, and iOS zooms in.
-                      className="h-7 w-20 min-w-0 rounded-full border border-primary/40 bg-card px-2 text-base font-bold outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 sm:text-[13px]"
+                      className="h-7 w-20 min-w-0 rounded-full border border-primary/40 bg-card px-2 text-base font-bold outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-[13px]"
                     />
                     <button type="button" disabled={running || e.count <= 1} onClick={() => setCount(i, String(e.count - 1))} aria-label={`${e.name} 구슬 하나 빼기`} className="flex size-7 items-center justify-center rounded-full hover:bg-card disabled:opacity-50">
                       <Minus className="size-3.5" aria-hidden="true" />
@@ -294,7 +323,7 @@ export function PinballGame() {
                       onKeyDown={(ev) => {
                         if (ev.key === "Enter" && !ev.nativeEvent.isComposing) {
                           setCount(i, countDraft);
-                          setOpen(-1);
+                          close(i, ev);
                         }
                       }}
                     >
@@ -303,7 +332,7 @@ export function PinballGame() {
                         value={countDraft}
                         onChange={setCountDraft}
                         disabled={running}
-                        inputClassName="h-7 w-14 rounded-full border-primary/40 bg-card px-1 text-center text-base font-bold text-transparent focus:text-foreground focus:ring-ring/50 disabled:opacity-50 sm:text-[13px]"
+                        inputClassName="h-7 w-14 rounded-full border-primary/40 bg-card px-1 text-center text-base font-bold text-transparent focus:text-foreground focus:ring-focus disabled:opacity-50 sm:text-[13px]"
                       />
                       <span aria-hidden="true" className={cn("pointer-events-none absolute inset-0 flex items-center justify-center font-num text-base font-bold text-foreground group-focus-within/count:hidden sm:text-[13px]", running && "opacity-50")}>
                         <Digits>{/^\d+$/.test(countDraft) ? Number(countDraft).toLocaleString("ko-KR") : countDraft}</Digits>
@@ -318,6 +347,8 @@ export function PinballGame() {
                       onClick={() => {
                         setEntries((prev) => cleanEntries(prev).filter((_, k) => k !== i));
                         setOpen(-1);
+                        // The chip that takes its place, else the one before it.
+                        focusAfter(() => (chips.current?.children[i] ?? chips.current?.children[i - 1]) as HTMLElement | undefined);
                       }}
                       aria-label={`${e.name} 빼기`}
                       className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-destructive disabled:opacity-50"
@@ -327,12 +358,15 @@ export function PinballGame() {
                   </span>
                 ) : (
                   <button
-                    key={i}
+                    key={e.id}
                     type="button"
-                    onClick={() => {
+                    onClick={(ev) => {
                       setOpen(i);
                       setNameDraft(e.name);
                       setCountDraft(String(e.count));
+                      // Pressed with a key (no pointer: detail 0), the chip leaves from under the focus: the name field
+                      // takes it. A tap leaves the focus alone, so a phone's keyboard does not cover the − / + buttons.
+                      if (ev.detail === 0) focusAfter(() => chips.current?.querySelector("input"));
                     }}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full tile-edge px-3 text-[13px]"
                   >
@@ -357,7 +391,7 @@ export function PinballGame() {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing && !full) addDraft();
                 }}
                 placeholder={full ? `구슬 최대 ${MAX_TOTAL}개` : "이름 추가 (쉼표로 여러 명, 이름*3)"}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 sm:text-sm"
+                className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-sm"
               />
               <button type="button" onClick={addDraft} disabled={running || full} className="h-10 rounded-lg tile-edge px-4 text-[13px] font-semibold disabled:opacity-50">
                 추가
@@ -452,6 +486,10 @@ export function PinballGame() {
                 );
               })}
             </ol>
+            {/* For a screen reader: said once, when the draw has its winner (empty before that, so nothing on load). */}
+            <p role="status" className="sr-only">
+              {status === "done" && winner ? `당첨: ${winner}` : ""}
+            </p>
           </section>
         </div>
 
@@ -465,7 +503,7 @@ export function PinballGame() {
           {/* The map is at the right edge of the board (drawn by the engine); this opens and closes it. */}
           <button
             type="button"
-            aria-pressed={mapOpen}
+            // No aria-pressed: the words already say which way it goes ("맵 열기" / "맵 닫기").
             onClick={() => setMapOpen(!mapOpen)}
             // after: the press area reaches 6px past the 32px button. The site's focus outline keeps its shadow edge.
             className="absolute top-2 left-2 inline-flex h-8 items-center gap-1.5 rounded-md tile-edge bg-card/90 pr-2.5 pl-2 text-xs font-semibold after:absolute after:-inset-1.5"

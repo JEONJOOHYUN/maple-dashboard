@@ -14,7 +14,7 @@ export function GoogleButton() {
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white text-[15px] font-semibold text-[#1f1f1f] transition-[background-color,scale] outline-none hover:bg-[#f2f2f2] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] disabled:opacity-70"
+      className="inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white text-[15px] font-semibold text-[#1f1f1f] transition-[background-color,scale] outline-none hover:bg-[#f2f2f2] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.98] disabled:opacity-70"
     >
       <SwapIcon
         on={pending}
