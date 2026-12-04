@@ -24,12 +24,19 @@ const shapeOf = (table: Readonly<Record<string, string>>, ch: string): string[] 
   return found[0].split("|");
 };
 
-/** The coin at (ox, oy) and what is written beside it, ending where the game ends it: nine columns before the white does. */
-function mesoAt(img: Picture, ox: number, oy: number, text: string) {
+/**
+ * The coin at (ox, oy) and what is written beside it, ending as the game ends it: `tail` columns of white after the
+ * last glyph, a column of the pill's round edge, a column of its shadow, then the panel.
+ */
+function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number = MESO_LINE.tail) {
   const glyphs = [...text].map((ch) => shapeOf(MESO_GLYPHS, ch));
   const from = ox + MESO_LINE.left + 20;
-  const end = from + glyphs.reduce((w, rows) => w + rows[0].length + 1, -1) + MESO_LINE.tail;
-  for (let y = oy; y < oy + 22; y++) for (let x = ox; x < end; x++) put(img, x, y, MESO_LINE.paper);
+  const end = from + glyphs.reduce((w, rows) => w + rows[0].length + 1, -1) + tail;
+  for (let y = oy; y < oy + 22; y++) {
+    for (let x = ox; x < end; x++) put(img, x, y, MESO_LINE.paper);
+    put(img, end, y, y % 2 ? 0xfbfcfc : 0xdce0e1);
+    put(img, end + 1, y, 0xd0d3d5);
+  }
   icon(img, COIN, ox, oy);
   let x = from;
   for (const rows of glyphs) {
@@ -167,6 +174,24 @@ test("the slot marked as newly got is read too, and is sure from two digits on",
   slotAt(img, 24, 30, "69", true);
   for (let y = 58; y <= 68; y++) for (let x = 35; x <= 43; x++) put(img, x, y, 0x123456);
   assert.equal(readCapture(img).shards, null);
+});
+
+test("the end of the line is known by its shape: a last digit that is narrow moves it, a flat cover is not it", () => {
+  const read = (text: string, tail: number) => {
+    const img = blank(400, 200);
+    mesoAt(img, 20, 160, text, tail);
+    return readCapture(img).meso;
+  };
+  // A 1 at the end stands a column further from the edge than the other digits (the real capture that showed it).
+  assert.equal(read("609억1787만4971", MESO_LINE.tail + 1), 60_917_874_971);
+  assert.equal(read("5억", MESO_LINE.tail - 1), 500_000_000);
+  assert.equal(read("5억", MESO_LINE.tail + MESO_LINE.slack), 500_000_000);
+  assert.equal(read("5억", MESO_LINE.tail - 2), null, "too close to the edge");
+  assert.equal(read("5억", MESO_LINE.tail + MESO_LINE.slack + 1), null, "too far from the edge");
+  // Something of the panel's own grey lying over the last digits: it ends the white, but it is not the pill's edge.
+  const img = inventory("424억4559만1283", []);
+  for (let y = 150; y < 190; y++) for (let x = 58 + 7 * 3 + MESO_LINE.tail; x < 400; x++) put(img, x, y, GREY);
+  assert.equal(readCapture(img).meso, null);
 });
 
 test("the line's text as a number", () => {

@@ -72,9 +72,10 @@ function runsOf(ink: (x: number, y: number) => boolean, x0: number, x1: number, 
   return runs;
 }
 
-// The meso: one colour on white, right of the coin, ten rows tall, written up to nine columns before the white
-// ends; two columns on is the panel's grey. Offsets are from the coin's box.
-export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, top: 5, rows: 10, left: 18, tail: 9, beyond: 0xd1d4d6 };
+// The meso: one colour on white, right of the coin, ten rows tall. The white ends in the pill's round edge: nine
+// columns after a digit of full width (ten after a 1, which is narrower), then one column of the edge's own
+// shades, and two columns on the panel's grey. Offsets are from the coin's box.
+export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, top: 5, rows: 10, left: 18, tail: 9, slack: 3, beyond: 0xd1d4d6 };
 
 function mesoLine(img: Pixels, [ox, oy]: [number, number]): { meso: number | null; box: Box } {
   const rows = Array.from({ length: MESO_LINE.rows }, (_, i) => oy + MESO_LINE.top + i);
@@ -87,9 +88,17 @@ function mesoLine(img: Pixels, [ox, oy]: [number, number]): { meso: number | nul
   const last = runs.at(-1);
   const to = last ? last.x + last.w : x1;
   const box = { x: from - 3, y: rows[0] - 3, w: to - from + 6, h: MESO_LINE.rows + 6 };
-  // The number is whole only when the line runs to the white's own end: one that stops at the picture's edge, or
-  // at something lying over it, would be read as its first digits.
-  const whole = !!last && x1 - to === MESO_LINE.tail && rows.every((y) => at(img, x1 + 2, y) === MESO_LINE.beyond);
+  // The number is whole only when the line runs to the pill's own end: one that stops at the picture's edge, or
+  // at something lying over it, would be read as its first digits. The end is known by its shape, not by one
+  // distance (the last glyph's own width moves it): room after the last glyph, a column that is the round edge
+  // (not flat grey: that is something grey lying over the line), then the panel.
+  const room = x1 - to;
+  const whole =
+    !!last &&
+    room >= MESO_LINE.tail - 1 &&
+    room <= MESO_LINE.tail + MESO_LINE.slack &&
+    rows.some((y) => at(img, x1, y) !== MESO_LINE.beyond) &&
+    rows.every((y) => at(img, x1 + 2, y) === MESO_LINE.beyond);
   const text = runs.map((r) => MESO_GLYPHS[r.shape] ?? "?").join("");
   return { meso: whole && !text.includes("?") ? mesoOfLine(text) : null, box };
 }
