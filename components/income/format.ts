@@ -1,6 +1,7 @@
 // How 내 수익 writes money: every number on the page is shown in 원 or in 메소, as the visitor chose.
 import { formatNumber, koreanUnits } from "@/lib/format";
-import { EOK, weekdayOf, type Money } from "@/lib/income/calc";
+import { weekdayLetter } from "@/lib/days";
+import { EOK, type Money } from "@/lib/income/calc";
 
 export type Unit = "won" | "meso";
 
@@ -26,7 +27,7 @@ export const eokTiny = (meso: number): string => (meso >= 1_000_000 ? eokOf(meso
 
 /** The day of the month, and the weekday's letter, of "2026-11-25". */
 export const dateOf = (day: string): number => Number(day.slice(8));
-export const weekdayLetter = (day: string): string => "일월화수목금토"[weekdayOf(day)];
+export { weekdayLetter };
 
 /** "11월 25일 (수)" of "2026-11-25". */
 export const dayLabel = (day: string, withWeekday = true): string => `${Number(day.slice(5, 7))}월 ${dateOf(day)}일${withWeekday ? ` (${weekdayLetter(day)})` : ""}`;

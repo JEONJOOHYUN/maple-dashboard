@@ -1,5 +1,6 @@
 import history from "./data/history.json" with { type: "json" };
 import benefits from "./data/benefits.json" with { type: "json" };
+import { WEEKDAYS } from "../days.ts";
 import { bundleOf, type HistoryItem } from "./bundles.ts";
 
 type RawWeek = {
@@ -74,7 +75,7 @@ export function predictionTarget(now: Date, weeks: SundayWeek[]): string {
 /** "11월 15일(일)" style label. */
 export function dateLabel(date: string, withDay = true): string {
   const d = new Date(date + "T00:00:00Z");
-  const day = "일월화수목금토"[d.getUTCDay()];
+  const day = WEEKDAYS[d.getUTCDay()];
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일${withDay ? `(${day})` : ""}`;
 }
 

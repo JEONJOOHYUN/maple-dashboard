@@ -9,6 +9,7 @@ import { Field } from "@/components/mvp/field";
 import { BOUTIQUE_OPEN_ID, CREDIT_PCT, MVP_METHODS, type CREDIT_SHOP, type MVP_ITEMS } from "@/lib/ev/defaults";
 import { creditShop, market as marketNow, mvpItems, type Market as Rates } from "@/lib/site-values/values";
 import { useSiteValues } from "@/components/site-values";
+import { weekdayLetter } from "@/lib/days";
 import { ticketsPer10 } from "@/lib/mvp/boutique";
 import {
   MESO_SELL_KEEP,
@@ -44,8 +45,7 @@ const man = (won: number) => `${(Math.round(won / 1000) / 10).toLocaleString("ko
 const won = (v: number) => `${koreanUnits(v, Infinity)}원`;
 const num = (v: number) => koreanUnits(v, Infinity);
 const md = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
-const DOW = ["일", "월", "화", "수", "목", "금", "토"];
-const mdw = (day: string) => `${md(day)}(${DOW[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
+const mdw = (day: string) => `${md(day)}(${weekdayLetter(day)})`;
 
 /** price = auction price in 억, or one 부티크 티켓 in 만 on the opened 부티크 기프트 row. */
 type Item = { id: string; name: string; cash: string; price: string };

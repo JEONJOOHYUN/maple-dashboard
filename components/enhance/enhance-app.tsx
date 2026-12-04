@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Check, ChevronDown } from "lucide-react";
 import { Segment } from "@/components/ev/ui";
 import {
@@ -13,9 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { KeyGate, useKeyNames, type Connected } from "@/components/enhance/key-gate";
-import { PotentialBoard } from "@/components/enhance/potential-board";
-import { StarforceBoard } from "@/components/enhance/starforce-board";
 import { PageHeader } from "@/components/page-header";
+import { Spinner } from "@/components/ui/spinner";
 import { askNexon, enhanceAccounts } from "@/app/enhance/member-actions";
 import { isMemberMarked } from "@/lib/auth/member-hint";
 import { forgetPace } from "@/lib/enhance/client";
@@ -24,6 +24,16 @@ import { MEMBER_PREFIX, registerMemberSender } from "@/lib/enhance/member-api";
 import { clearAccount, clearEverything } from "@/lib/enhance/sync";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
+
+// Only the board on show is downloaded, after the page: one kind of record is shown at a time (2026-12-05 build:
+// first load 1,079,792 → 905,079 bytes, the starforce board about 150KB after it; the other board is not fetched).
+const boardWait = () => (
+  <div className="grid min-h-60 place-items-center text-muted-foreground">
+    <Spinner />
+  </div>
+);
+const StarforceBoard = dynamic(() => import("@/components/enhance/starforce-board").then((m) => m.StarforceBoard), { ssr: false, loading: boardWait });
+const PotentialBoard = dynamic(() => import("@/components/enhance/potential-board").then((m) => m.PotentialBoard), { ssr: false, loading: boardWait });
 
 // A member's kept keys are asked through the server (lib/enhance/member-api.ts): the page hands it the Server Action.
 registerMemberSender(askNexon);

@@ -20,7 +20,8 @@ import type { MemberRevenue } from "@/lib/revenue/server";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
-import { ACCOUNT_COLORS, focus, lineTile } from "@/components/revenue/styles";
+import { ACCOUNT_COLORS, focus, lineTile } from "@/components/revenue/styles";import { isMemberMarked } from "@/lib/auth/member-hint";
+
 
 const ERRORS: Record<Problem, string> = {
   badKey: "API 키가 올바르지 않음 → 빼고 다시 추가",
@@ -31,7 +32,6 @@ const ERRORS: Record<Problem, string> = {
 
 const TITLE = "보스 수익";
 const noChange = () => () => {};
-const isMarked = () => !!document.documentElement.dataset.member;
 const TO_ME = "shrink-0 rounded-lg px-2.5 font-bold hover:underline";
 
 /** One red line above the page's content, with what to do about it on the right. */
@@ -65,7 +65,7 @@ export function RevenueApp() {
   const now = useNow();
   // The mark the header shows the sign-in with (lib/auth/member-hint.ts, on <html> before the first paint): a
   // browser without it is a visitor's and nobody is asked. null = not known yet (server render, hydration).
-  const marked = useSyncExternalStore(noChange, isMarked, () => null);
+  const marked = useSyncExternalStore(noChange, isMemberMarked, () => null);
   // "failed" = our server answered that it could not read the account; "lost" = the call itself did not come back:
   // the server was away for a moment, or a new version went out while this page was open (its calls belong to the old
   // one), so only loading the page again helps (user 2026-12-02, a failure seen right after a restart).

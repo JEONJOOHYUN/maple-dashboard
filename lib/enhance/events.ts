@@ -1,5 +1,6 @@
 // Event rounds for the 모아보기 event pick (user, 2026-11-14: "회차별" — one Sunday's 샤타포스, a three-day sale …).
 import type { SfRow } from "./parse.ts";
+import { weekdayLetter } from "../days.ts";
 import { addDays, kstDate } from "./kst.ts";
 
 /** One round: the KST days it ran on (the days something was done in it), and what it was. */
@@ -20,12 +21,11 @@ export function starEventKind(row: Pick<SfRow, "set" | "sr" | "plus">): string {
 }
 
 const ORDER = ["샤타포스", "30% 할인", "파괴 30% 감소", "100% 성공", "1+1", "미라클 타임"];
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 const md = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 
 /** "11월 9일(일)" for one day, "10월 3일 ~ 5일" · "10월 31일 ~ 11월 2일" for more. */
 export function roundDates(from: string, to: string): string {
-  if (from === to) return `${md(from)}(${WEEKDAY[new Date(`${from}T00:00:00Z`).getUTCDay()]})`;
+  if (from === to) return `${md(from)}(${weekdayLetter(from)})`;
   return from.slice(0, 7) === to.slice(0, 7) ? `${md(from)} ~ ${Number(to.slice(8, 10))}일` : `${md(from)} ~ ${md(to)}`;
 }
 

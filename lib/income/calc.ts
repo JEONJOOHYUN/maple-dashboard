@@ -2,6 +2,7 @@
 // A day's hunting starts from nothing (the meso and the shards are moved away first), so what the character holds
 // when it ends is the day's take. A record keeps the prices of its day: changing the price settings later does not
 // move a past day. Boss money comes dated from the boss records (lib/income/boss.ts), already worked out.
+import { monthLead, monthLength, weekdayOf } from "../days.ts";
 import { addDays, dayStart, weekId } from "../enhance/kst.ts";
 
 /** Auction fee taken off the shards, percent (spec §4-5: price × 0.97). */
@@ -88,11 +89,10 @@ export const monthOf = (day: string): string => day.slice(0, 7);
 export const yearOf = (day: string): number => Number(day.slice(0, 4));
 /** The last day of a month ("2026-11" → "2026-11-30"). */
 export function monthLast(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  return `${month}-${String(monthLength(month)).padStart(2, "0")}`;
 }
 /** 0 = Sunday … 6 = Saturday of a date. */
-export const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay();
+export { weekdayOf };
 
 /**
  * The cells of a month's calendar, weeks starting on Sunday (every calendar of the site does): null before the 1st
@@ -100,9 +100,8 @@ export const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).g
  */
 export function monthCells(month: string): (string | null)[] {
   const first = `${month}-01`;
-  const days = Number(monthLast(month).slice(8));
-  const cells: (string | null)[] = Array<null>(weekdayOf(first)).fill(null);
-  for (let i = 0; i < days; i++) cells.push(addDays(first, i));
+  const cells: (string | null)[] = Array<null>(monthLead(month)).fill(null);
+  for (let i = 0; i < monthLength(month); i++) cells.push(addDays(first, i));
   while (cells.length % 7) cells.push(null);
   return cells;
 }

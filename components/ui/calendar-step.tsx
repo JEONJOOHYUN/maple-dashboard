@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 // What the site's calendars share (강화 기록 · 내 수익): weeks start on Sunday, months are stepped with one button.
 
-export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+export { WEEKDAYS } from "@/lib/days";
 
 /** "2026-11" moved by `n` months. */
 export const addMonths = (ym: string, n: number) => {

@@ -9,7 +9,8 @@ import { Pager, usePage } from "@/components/pager";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { ItemOverrides } from "@/lib/enhance/items";
 import { starAfter } from "@/lib/enhance/judge";
-import { dayStart, kstFull, kstShort, kstWeekday } from "@/lib/enhance/kst";
+import { monthLead, monthLength } from "@/lib/days";
+import { kstFull, kstShort } from "@/lib/enhance/kst";
 import { eventGroups, roundsPerCard, splitGroup, starEventKind, type EventGroup, type EventScope } from "@/lib/enhance/events";
 import { buildStats, entryKey, reachedFloor, type Entry, type ItemStat, type Stats, type Tally } from "@/lib/enhance/stats";
 import { FLOOR_STAR } from "@/lib/ev/starforce";
@@ -550,9 +551,7 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
   const canNext = mode === "month" ? ym < last : year < Number(last.slice(0, 4));
   const move = (n: number) => setPicked(clamp(addMonths(ym, n * step)));
 
-  const lead = kstWeekday(dayStart(`${ym}-01`));
-  const length = new Date(Date.UTC(year, mon, 0)).getUTCDate();
-  const cells: (number | null)[] = [...Array<null>(lead).fill(null), ...Array.from({ length }, (_, i) => i + 1)];
+  const cells: (number | null)[] = [...Array<null>(monthLead(ym)).fill(null), ...Array.from({ length: monthLength(ym) }, (_, i) => i + 1)];
   const scope = mode === "month" ? ym : `${year}-`;
   const lucky = [...stats.days.values()]
     .filter((d) => d.delta > 0 && d.date.startsWith(scope))

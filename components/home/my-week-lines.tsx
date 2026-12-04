@@ -6,6 +6,7 @@ import { IntentLink } from "@/components/intent-link";
 import { syncMemberHint } from "@/lib/auth/member-hint";
 import { cn } from "@/lib/utils";
 import { LABEL, LIST, NUM, ROW, ROW_LEAD, ROW_PLAIN, UNIT } from "./my-week-style";
+import { isMemberMarked } from "@/lib/auth/member-hint";
 
 /** A member's lines are links: what a pointer or the keyboard adds to a line. */
 const LINK = "outline-none focus-visible:ring-3 focus-visible:ring-focus";
@@ -18,7 +19,7 @@ export function MyWeekLines() {
   const [homework, setHomework] = useState<MyHomework | null>();
   useEffect(() => {
     // The header's mark of a sign-in (lib/auth/member-hint.ts): a visitor without it is not asked about.
-    if (!document.documentElement.dataset.member) return;
+    if (!isMemberMarked()) return;
     let live = true;
     (async () => {
       const kept = await myWeek().catch(() => "failed" as const);
