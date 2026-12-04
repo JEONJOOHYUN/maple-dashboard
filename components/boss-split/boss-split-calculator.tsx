@@ -13,6 +13,7 @@ import { handleMesoInput } from "@/lib/meso-input";
 import { copyImage as copyImageBlob } from "@/lib/canvas-image";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const COUNT_OPTIONS = [2, 3, 4, 5, 6] as const;
 const MAX_MEMBERS = 6;
@@ -454,7 +455,7 @@ export function BossSplitCalculator() {
         </p>
 
         <div className="flex flex-col items-center gap-1.5 border-t border-border pt-3.5">
-          <button
+          <SoftButton
             type="button"
             onClick={copyImage}
             disabled={!hasResult || imageState === "working"}
@@ -479,7 +480,7 @@ export function BossSplitCalculator() {
                 </span>
               ))}
             </span>
-          </button>
+          </SoftButton>
           <span className="text-xs text-pretty text-muted-foreground">결과를 그림으로 복사 → 디스코드 · 카톡에 붙여 넣기</span>
         </div>
       </section>

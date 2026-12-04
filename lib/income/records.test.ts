@@ -60,15 +60,18 @@ test("a kept meso comes back as the text that reads the same", () => {
 });
 
 test("what the two fields hold, and when it is too much", () => {
-  assert.deepEqual(heldOf("1.8", "20"), { meso: 180_000_000, shards: 20, over: false });
+  assert.deepEqual(heldOf("1.8", "20"), { meso: 180_000_000, shards: 20, over: false, overMeso: false, overShards: false });
   assert.equal(heldOf("10000.1", "0").over, true);
   assert.equal(heldOf("1", "100,001").over, true);
+  // Which field is over, for the field the save button sends the focus to.
+  assert.deepEqual([heldOf("10000.1", "0").overMeso, heldOf("10000.1", "0").overShards], [true, false]);
+  assert.deepEqual([heldOf("1", "100,001").overMeso, heldOf("1", "100,001").overShards], [false, true]);
 });
 
 test("a whole number above what a record holds is told as too much, not cut short", () => {
   // The field keeps fifteen characters (components/income/parts.tsx): 1조 is thirteen digits.
   const typed = (text: string) => cleanNumberText(text, true, 15);
-  assert.deepEqual(heldOf(typed("1,000,000,000,000"), "0"), { meso: 1_000_000_000_000, shards: 0, over: false });
+  assert.deepEqual(heldOf(typed("1,000,000,000,000"), "0"), { meso: 1_000_000_000_000, shards: 0, over: false, overMeso: false, overShards: false });
   assert.equal(heldOf(typed("1,000,000,000,001"), "0").over, true);
   assert.equal(heldOf(typed("99,999,999,999,999,999,999"), "0").over, true);
 });

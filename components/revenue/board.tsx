@@ -46,6 +46,7 @@ import { useSiteValues } from "@/components/site-values";
 import { DIFF_STYLE, chip, focus, hoverRing, lineTile, openRing, pickedRing, problemLine, sheetPanel } from "@/components/revenue/styles";
 import type { Char } from "@/components/revenue/use-data";
 import type { RevenueSettings } from "@/components/revenue/use-settings";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const won = (meso: number) => koreanUnits(meso);
 /** A difficulty in its in-game banner colours. */
@@ -348,9 +349,9 @@ export function Board({
           ) : (
             time && `${time} 조회`
           )}
-          <button type="button" aria-label="새로 고침" onClick={onRefresh} disabled={waiting > 0} className={cn("grid size-8 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
+          <SoftButton type="button" aria-label="새로 고침" onClick={onRefresh} disabled={waiting > 0} className={cn("grid size-8 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
             <RotateCw className="size-4" aria-hidden="true" />
-          </button>
+          </SoftButton>
         </div>
       </div>
       {failed > 0 && <p className={problemLine}>{failed}명의 스케줄러를 못 받음 → 새로 고침</p>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Digits } from "@/components/ui/digits";
@@ -160,9 +160,12 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
   const { busy, failed, send } = useSend<"save" | "remove">();
   // Taking a day out cannot be undone: the button asks once more.
   const [sure, setSure] = useState(false);
-  const { meso, shards, over } = heldOf(mesoText, shardText);
+  const { meso, shards, over, overMeso, overShards } = heldOf(mesoText, shardText);
   const total = huntMeso({ ...d, meso, shards });
+  const [mesoId, shardsId, overId] = [useId(), useId(), useId()];
   const run = async (what: "save" | "remove") => {
+    // Over a limit, "저장" stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
+    if (what === "save" && over) return document.getElementById(overMeso ? mesoId : shardsId)?.focus();
     if (await send(() => (what === "save" ? onSave({ day: d.day, meso, shards }) : onRemove(d.day)), what)) onClose();
   };
   return (
@@ -179,14 +182,14 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
             메소
             <MarkText mark={marks.meso} />
           </span>
-          <MesoField value={mesoText} onChange={(text) => (setMesoText(text), setMarks((m) => ({ ...m, meso: undefined })))} mark={marks.meso} />
+          <MesoField id={mesoId} value={mesoText} onChange={(text) => (setMesoText(text), setMarks((m) => ({ ...m, meso: undefined })))} mark={marks.meso} invalid={overMeso} describedBy={overMeso ? overId : undefined} />
         </label>
         <label className={CELL}>
           <span>
             조각
             <MarkText mark={marks.shards} />
           </span>
-          <ShardField value={shardText} onChange={(text) => (setShardText(text), setMarks((m) => ({ ...m, shards: undefined })))} mark={marks.shards} />
+          <ShardField id={shardsId} value={shardText} onChange={(text) => (setShardText(text), setMarks((m) => ({ ...m, shards: undefined })))} mark={marks.shards} invalid={overShards} describedBy={overShards ? overId : undefined} />
         </label>
         <div className={CELL}>
           사냥 수익
@@ -194,7 +197,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
         </div>
       </div>
       {nothingRead(shot) && <Problem>캡처에서 숫자를 못 읽었어요</Problem>}
-      {over && <Problem>{OVER_HELD}</Problem>}
+      {over && <Problem id={overId}>{OVER_HELD}</Problem>}
       {failed && <Problem>{NOT_SAVED}</Problem>}
       <div className="flex items-center justify-between gap-2">
         <button
@@ -210,7 +213,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
           <Button variant="outline" disabled={busy !== null} onClick={onClose}>
             취소
           </Button>
-          <Button className="min-w-14 font-bold" disabled={busy !== null || over || (meso === d.meso && shards === d.shards)} onClick={() => run("save")}>
+          <Button className="min-w-14 font-bold" disabled={busy !== null || (meso === d.meso && shards === d.shards)} onClick={() => run("save")}>
             {busy === "save" ? <Spinner /> : "저장"}
           </Button>
         </div>

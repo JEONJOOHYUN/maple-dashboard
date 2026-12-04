@@ -21,6 +21,7 @@ import { GROUP_LABEL, WORLD_GROUPS, type GroupTally, type WorldGroup } from "@/l
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 type PeriodId = "7d" | "30d" | "1y" | "all" | "custom";
 // `short` = what the button says: the row also holds the "계산 기준" button.
@@ -110,10 +111,10 @@ export function PeriodBar({
         {lead}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {!loading && status}
-          <button type="button" onClick={onRefresh} disabled={loading} className={cn(plainButton, "inline-flex items-center gap-1.5 pl-2 disabled:opacity-50")}>
+          <SoftButton type="button" onClick={onRefresh} disabled={loading} className={cn(plainButton, "inline-flex items-center gap-1.5 pl-2 disabled:opacity-50")}>
             <SwapIcon on={loading} from={<RefreshCw className="size-3.5" aria-hidden="true" />} to={<Spinner size={14} />} />
             새로 고침
-          </button>
+          </SoftButton>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">

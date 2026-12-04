@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { koreanUnits } from "@/lib/format";
 import { copyImage, type ImageCopyResult } from "@/lib/canvas-image";
 import type { QuoteImageData } from "@/lib/ev/quote-image";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const EVENTS: { id: StarEvent; label: string }[] = [
   { id: "none", label: "기본" },
@@ -1004,7 +1005,7 @@ export function StarforceTab() {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button
+            <SoftButton
               type="button"
               disabled={cart.length === 0}
               onClick={copySum}
@@ -1032,8 +1033,8 @@ export function StarforceTab() {
                   )
                 }
               />
-            </button>
-            <button
+            </SoftButton>
+            <SoftButton
               type="button"
               disabled={cart.length === 0 || imageBusy}
               onClick={copyPicture}
@@ -1066,7 +1067,7 @@ export function StarforceTab() {
                   )
                 }
               />
-            </button>
+            </SoftButton>
           </div>
         </div>
       </div>

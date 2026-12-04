@@ -15,7 +15,8 @@ const INPUT = "h-11 w-0 flex-1 text-lg";
 /** How a field's number came off a capture: read, or not found there (look again). */
 export type Mark = "read" | "check";
 export type Marks = { meso?: Mark; shards?: Mark };
-type Field = { value: string; onChange: (text: string) => void; disabled?: boolean; id?: string; mark?: Mark };
+/** `invalid` + `describedBy`: over its limit, with the id of the red line that says so (a11y audit 2026-12-05 #5). */
+type Field = { value: string; onChange: (text: string) => void; disabled?: boolean; id?: string; mark?: Mark; invalid?: boolean; describedBy?: string };
 const input = (mark?: Mark) => cn(INPUT, mark === "check" && "border-amber-400");
 
 /** "· 읽음" / "· 확인" after a field's name. */
@@ -39,21 +40,21 @@ export function fromCapture(read: CaptureRead, fields: { meso: string; shards: s
 const MESO_CHARS = 15;
 
 /** Meso held: 억, or the whole number pasted from the game (the unit after the field says which it is read as). */
-export function MesoField({ value, onChange, disabled, id, mark }: Field) {
+export function MesoField({ value, onChange, disabled, id, mark, invalid, describedBy }: Field) {
   const whole = mesoIsWhole(value);
-  return <NumberField id={id} value={value} onChange={onChange} disabled={disabled} most={MESO_CHARS} label={whole ? "메소" : "메소, 억"} suffix={whole ? "메소" : "억"} decimal placeholder="0" className={FIELD} inputClassName={input(mark)} />;
+  return <NumberField id={id} value={value} onChange={onChange} disabled={disabled} most={MESO_CHARS} label={whole ? "메소" : "메소, 억"} suffix={whole ? "메소" : "억"} decimal placeholder="0" className={FIELD} inputClassName={input(mark)} invalid={invalid} describedBy={describedBy} />;
 }
 
-export function ShardField({ value, onChange, disabled, mark }: Field) {
-  return <NumberField value={value} onChange={onChange} disabled={disabled} label="솔 에르다 조각, 개" suffix="개" placeholder="0" className={FIELD} inputClassName={input(mark)} />;
+export function ShardField({ value, onChange, disabled, id, mark, invalid, describedBy }: Field) {
+  return <NumberField id={id} value={value} onChange={onChange} disabled={disabled} label="솔 에르다 조각, 개" suffix="개" placeholder="0" className={FIELD} inputClassName={input(mark)} invalid={invalid} describedBy={describedBy} />;
 }
 
 export const OVER_HELD = "메소는 1조, 조각은 10만 개까지 적을 수 있어요";
 export const NOT_SAVED = "저장 못 함 · 잠시 뒤 다시";
 
-/** One red line under the fields. */
-export function Problem({ children }: { children: ReactNode }) {
-  return <p className="flex items-center justify-between gap-2 text-[13px] font-semibold text-destructive">{children}</p>;
+/** One red line under the fields (`id`: the fields it is about point at it with aria-describedby). */
+export function Problem({ children, id }: { children: ReactNode; id?: string }) {
+  return <p id={id} className="flex items-center justify-between gap-2 text-[13px] font-semibold text-destructive">{children}</p>;
 }
 
 /**

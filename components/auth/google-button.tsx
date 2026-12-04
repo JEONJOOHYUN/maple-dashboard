@@ -3,6 +3,7 @@
 import { useFormStatus } from "react-dom";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon } from "@/components/ui/swap-icon";
+import { SoftButton } from "@/components/ui/soft-button";
 
 /**
  * Submit button of the Google sign-in form. Colours and the mark follow Google's own button (white, #747775 edge,
@@ -11,7 +12,7 @@ import { SwapIcon } from "@/components/ui/swap-icon";
 export function GoogleButton() {
   const { pending } = useFormStatus();
   return (
-    <button
+    <SoftButton
       type="submit"
       disabled={pending}
       className="inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white text-[15px] font-semibold text-[#1f1f1f] transition-[background-color,scale] outline-none hover:bg-[#f2f2f2] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.98] disabled:opacity-70"
@@ -29,6 +30,6 @@ export function GoogleButton() {
         to={<Spinner size={18} />}
       />
       Google 계정으로 로그인
-    </button>
+    </SoftButton>
   );
 }

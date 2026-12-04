@@ -48,6 +48,7 @@ import { useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useRowGlide } from "@/components/ui/glide";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 /** count = characters; users = accounts (the in-game member count), null when NEXON gives none. */
 /** asOf = the day the member list is of, when NEXON was under maintenance. */
@@ -554,7 +555,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
               {" · "}
               {/* Inside a sentence: the words stay at the left of the box the two states share (underline per state: it
                   does not pass into the stacked boxes by itself). */}
-              <button
+              <SoftButton
                 type="button"
                 onClick={() => startRetry(() => router.refresh())}
                 disabled={retrying}
@@ -571,7 +572,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
                   }
                   className="[&>span]:justify-start [&>span]:gap-1"
                 />
-              </button>
+              </SoftButton>
             </>
           )}
         </p>
@@ -640,7 +641,7 @@ export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
             </span>
           )}
         </label>
-        <button
+        <SoftButton
           type="submit"
           disabled={pending}
           className="flex h-[50px] shrink-0 items-center justify-center rounded-lg bg-primary px-[22px] text-[15px] font-bold text-primary-foreground disabled:opacity-50"
@@ -655,7 +656,7 @@ export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
               </>
             }
           />
-        </button>
+        </SoftButton>
       </form>
 
       {recentList.length > 0 && (
@@ -665,7 +666,7 @@ export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
             const on = g.name === foundName && g.world === foundWorld;
             return (
               <span key={`${g.name}@${g.world}`} className={cn(RECENT_PILL, on ? RECENT_PILL_ON : RECENT_PILL_OFF)}>
-                <button
+                <SoftButton
                   type="button"
                   onClick={() => {
                     setText(g.name);
@@ -676,7 +677,7 @@ export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
                 >
                   {g.name}
                   <span className="font-normal opacity-70"> · {g.world}</span>
-                </button>
+                </SoftButton>
                 <button
                   type="button"
                   onClick={() => setRecent((prev) => (Array.isArray(prev) ? prev.filter(isRecent) : []).filter((x) => x.name !== g.name || x.world !== g.world))}

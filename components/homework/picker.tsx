@@ -7,6 +7,7 @@ import { ACCOUNT_COLORS, focus } from "@/components/revenue/styles";
 import type { PickData } from "@/lib/homework/server";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 /**
  * Whose homework the page shows: every character of the member's accounts, the ones on show already picked. The
@@ -75,9 +76,9 @@ export function Picker({ data, onDone }: { data: PickData; onDone: () => void })
           </div>
           {/* On a phone the two take the whole line, the way out that saves being the wide one. */}
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-            <button type="button" onClick={onDone} disabled={saving} className={cn("h-11 rounded-[10px] px-3.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
+            <SoftButton type="button" onClick={onDone} disabled={saving} className={cn("h-11 rounded-[10px] px-3.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
               취소
-            </button>
+            </SoftButton>
             <GoButton busy={saving} disabled={saving || !!blocked} onClick={save} className="flex-1 justify-center sm:flex-none">
               숙제 현황 보기
             </GoButton>

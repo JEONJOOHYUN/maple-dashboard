@@ -39,15 +39,19 @@ const buttonVariants = cva(
   }
 )
 
+// Kept focusable when off by default (aria-disabled, presses ignored): a native disabled on the button just pressed
+// ("저장" turning "저장됨", a request in flight) drops the focus to the page (a11y audit 2026-12-05).
 function Button({
   className,
   variant = "default",
   size = "default",
+  focusableWhenDisabled = true,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
+      focusableWhenDisabled={focusableWhenDisabled}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

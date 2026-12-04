@@ -21,6 +21,7 @@ import type { AccountBoard, AccountProblem, BoardData, Card, PickData, Sum } fro
 import { useStored } from "@/lib/use-stored";
 import { KEPT_KEY_PROBLEMS } from "@/lib/auth/key-problems";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const NONE: RefreshState = {};
 const PROBLEMS: Record<AccountProblem, string> = {
@@ -78,14 +79,14 @@ function Head({ time, pick }: { time?: string; pick?: { count: number; busy: boo
             ) : (
               time && <span className="whitespace-nowrap">{time} 기준</span>
             )}
-            <button type="submit" aria-label="새로 고침" disabled={pending} className={cn("grid size-10 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
+            <SoftButton type="submit" aria-label="새로 고침" disabled={pending} className={cn("grid size-10 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
               {pending ? <Spinner /> : <RotateCw className="size-4" aria-hidden="true" />}
-            </button>
+            </SoftButton>
             {pick && (
-              <button type="button" onClick={pick.onOpen} disabled={pick.busy} className={cn("ml-1 inline-flex h-9 items-center gap-1.5 tile-sm px-3.5 text-[13px] font-bold text-foreground hover:bg-muted disabled:opacity-50", focus)}>
+              <SoftButton type="button" onClick={pick.onOpen} disabled={pick.busy} className={cn("ml-1 inline-flex h-9 items-center gap-1.5 tile-sm px-3.5 text-[13px] font-bold text-foreground hover:bg-muted disabled:opacity-50", focus)}>
                 {pick.busy ? <Spinner size={15} /> : <Users className="size-[15px]" aria-hidden="true" />}
                 캐릭터 <span className="font-num">{pick.count}</span>명
-              </button>
+              </SoftButton>
             )}
           </form>
         )

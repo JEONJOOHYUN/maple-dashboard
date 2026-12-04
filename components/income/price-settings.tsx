@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { NumberField, parseNum } from "@/components/ev/ui";
 import { Button } from "@/components/ui/button";
@@ -34,9 +34,13 @@ export function PriceSettings({ prices, onSave }: { prices: PricesNow; onSave: (
     setOpen(next);
   };
   const input: PriceInput = { shardPrice: shard.trim() ? Math.round(parseNum(shard) * MAN) : null, wonPerEok: won.trim() ? Math.round(parseNum(won)) : null };
-  const over = (input.shardPrice ?? 0) > MAX_SHARD_PRICE || (input.wonPerEok ?? 0) > MAX_WON_PER_EOK;
+  const overShard = (input.shardPrice ?? 0) > MAX_SHARD_PRICE;
+  const overWon = (input.wonPerEok ?? 0) > MAX_WON_PER_EOK;
+  const [shardId, wonId, overId] = [useId(), useId(), useId()];
   const same = input.shardPrice === prices.own.shardPrice && input.wonPerEok === prices.own.wonPerEok;
   const save = async () => {
+    // Over a limit, "저장" stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
+    if (overShard || overWon) return document.getElementById(overShard ? shardId : wonId)?.focus();
     if (await send(() => onSave(input))) setOpen(false);
   };
   return (
@@ -51,16 +55,16 @@ export function PriceSettings({ prices, onSave }: { prices: PricesNow; onSave: (
       <PopoverContent align="end" aria-label="가격 설정" className="w-72 gap-3.5 p-3.5">
         <label className="flex items-center justify-between gap-3 text-[13px]">
           <span>조각 1개</span>
-          <NumberField value={shard} onChange={setShard} label="솔 에르다 조각 1개, 만 메소" suffix="만" decimal placeholder={formatNumber(prices.site.shardPrice / MAN)} className="w-32" />
+          <NumberField id={shardId} invalid={overShard} describedBy={overShard ? overId : undefined} value={shard} onChange={setShard} label="솔 에르다 조각 1개, 만 메소" suffix="만" decimal placeholder={formatNumber(prices.site.shardPrice / MAN)} className="w-32" />
         </label>
         <label className="flex items-center justify-between gap-3 text-[13px]">
           <span>1억 메소</span>
-          <NumberField value={won} onChange={setWon} label="1억 메소, 원" suffix="원" placeholder={formatNumber(prices.site.wonPerEok)} className="w-32" />
+          <NumberField id={wonId} invalid={overWon} describedBy={overWon ? overId : undefined} value={won} onChange={setWon} label="1억 메소, 원" suffix="원" placeholder={formatNumber(prices.site.wonPerEok)} className="w-32" />
         </label>
         <p className="text-xs text-pretty text-muted-foreground">비워 두면 사이트 기본값 · 이미 남긴 기록은 그대로</p>
-        {over && <Problem>조각은 10억 메소, 1억당은 10만 원까지</Problem>}
+        {(overShard || overWon) && <Problem id={overId}>조각은 10억 메소, 1억당은 10만 원까지</Problem>}
         {failed && <Problem>{NOT_SAVED}</Problem>}
-        <Button className="font-bold" disabled={!!busy || over || same} onClick={save}>
+        <Button className="font-bold" disabled={!!busy || same} onClick={save}>
           {busy ? <Spinner /> : "저장"}
         </Button>
       </PopoverContent>

@@ -187,6 +187,8 @@ export function NumberField({
   disabled,
   id,
   most,
+  invalid,
+  describedBy,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -201,6 +203,9 @@ export function NumberField({
   disabled?: boolean;
   /** How many characters the field keeps (12 when not given): more for a number that is checked against a limit of its own. */
   most?: number;
+  /** Over its limit: aria-invalid (red edge), with the id of the line that says why. */
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   // Digits typed before the caret, waiting until the grouped text is on screen.
@@ -221,6 +226,8 @@ export function NumberField({
         ref={ref}
         id={id}
         aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         inputMode={decimal ? "decimal" : "numeric"}
         disabled={disabled}
         value={groupDigits(String(value ?? ""))}
@@ -237,7 +244,7 @@ export function NumberField({
         }}
         className={cn(
           // 16px on a phone whatever size the caller asks for: under that, iOS zooms the page in when the field is tapped.
-          "h-9 w-20 min-w-0 rounded-lg border border-control bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-focus max-sm:text-base",
+          "h-9 w-20 min-w-0 rounded-lg border border-control bg-background px-2 text-right font-num text-[15px] font-bold text-foreground transition-[border-color,box-shadow] duration-150 ease-out outline-none focus:border-ring focus:ring-3 focus:ring-focus aria-invalid:border-destructive max-sm:text-base",
           inputClassName
         )}
       />

@@ -51,8 +51,10 @@ export const textOfMeso = (meso: number): string => {
 };
 
 /** What the two fields say, and whether it is more than a record holds. */
-export function heldOf(mesoText: string, shardText: string): { meso: number; shards: number; over: boolean } {
+export function heldOf(mesoText: string, shardText: string): { meso: number; shards: number; over: boolean; overMeso: boolean; overShards: boolean } {
   const meso = mesoOfText(mesoText);
   const shards = Math.round(parseNum(shardText));
-  return { meso, shards, over: meso > MAX_MESO || shards > MAX_SHARDS };
+  const overMeso = meso > MAX_MESO;
+  const overShards = shards > MAX_SHARDS;
+  return { meso, shards, over: overMeso || overShards, overMeso, overShards };
 }

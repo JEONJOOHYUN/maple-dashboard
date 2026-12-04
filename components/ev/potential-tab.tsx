@@ -46,6 +46,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
 import { koreanUnits } from "@/lib/format";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const GROUPS = [
   { id: "wpn", label: "무기" },
@@ -611,7 +612,7 @@ export function PotentialTab() {
                   {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <button
+                  <SoftButton
                     type="button"
                     aria-label={`${label} 줄이기`}
                     disabled={min[k] <= 0}
@@ -619,11 +620,11 @@ export function PotentialTab() {
                     className={smallStep}
                   >
                     <Minus size={14} aria-hidden="true" />
-                  </button>
+                  </SoftButton>
                   <b className="w-6 text-center font-num">
                     <Digits>{min[k]}</Digits>
                   </b>
-                  <button
+                  <SoftButton
                     type="button"
                     aria-label={`${label} 늘리기`}
                     disabled={min[k] >= 3}
@@ -631,7 +632,7 @@ export function PotentialTab() {
                     className={smallStep}
                   >
                     <Plus size={14} aria-hidden="true" />
-                  </button>
+                  </SoftButton>
                 </span>
               </div>
             ))}
@@ -721,7 +722,7 @@ export function PotentialTab() {
                       <span className="text-[11px] text-muted-foreground">{note}</span>
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <button
+                      <SoftButton
                         type="button"
                         aria-label={`${label} 줄이기`}
                         disabled={!comboFits(comboWith(k, (k === "lines" ? special : combo.stat) - 1))}
@@ -729,11 +730,11 @@ export function PotentialTab() {
                         className={smallStep}
                       >
                         <Minus size={14} aria-hidden="true" />
-                      </button>
+                      </SoftButton>
                       <b className={cn("text-center font-num", k === "lines" && bySeconds ? "w-10" : "w-6")}>
                         <Digits>{k === "lines" ? (bySeconds ? `${special}초` : special) : combo.stat}</Digits>
                       </b>
-                      <button
+                      <SoftButton
                         type="button"
                         aria-label={`${label} 늘리기`}
                         disabled={!comboFits(comboWith(k, (k === "lines" ? special : combo.stat) + 1))}
@@ -741,7 +742,7 @@ export function PotentialTab() {
                         className={smallStep}
                       >
                         <Plus size={14} aria-hidden="true" />
-                      </button>
+                      </SoftButton>
                     </span>
                   </div>
                 ))}

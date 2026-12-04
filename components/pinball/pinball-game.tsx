@@ -12,6 +12,7 @@ import { useFocusAfter } from "@/components/ui/focus-after";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 /** id = the person's own mark in the list, whatever the name becomes and whoever leaves before them. */
 type Entry = { id: string; name: string; count: number };
@@ -311,9 +312,9 @@ export function PinballGame() {
                       // Round like the pill around it (18 = 14 + the 4px between). 16px on a phone: smaller, and iOS zooms in.
                       className="h-7 w-20 min-w-0 rounded-full border border-primary/40 bg-card px-2 text-base font-bold outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-[13px]"
                     />
-                    <button type="button" disabled={running || e.count <= 1} onClick={() => setCount(i, String(e.count - 1))} aria-label={`${e.name} 구슬 하나 빼기`} className="flex size-7 items-center justify-center rounded-full hover:bg-card disabled:opacity-50">
+                    <SoftButton type="button" disabled={running || e.count <= 1} onClick={() => setCount(i, String(e.count - 1))} aria-label={`${e.name} 구슬 하나 빼기`} className="flex size-7 items-center justify-center rounded-full hover:bg-card disabled:opacity-50">
                       <Minus className="size-3.5" aria-hidden="true" />
-                    </button>
+                    </SoftButton>
                     {/* Typed straight in (user, 2026-11-19), saved on Enter or when the box is left.
                         While nobody is typing in it, the number is drawn over the box with digits of one width: the
                         number font's digits are not, and under the − / + buttons the centred number shook. */}
@@ -338,9 +339,9 @@ export function PinballGame() {
                         <Digits>{/^\d+$/.test(countDraft) ? Number(countDraft).toLocaleString("ko-KR") : countDraft}</Digits>
                       </span>
                     </span>
-                    <button type="button" disabled={running || e.count >= roomFor(i)} onClick={() => setCount(i, String(e.count + 1))} aria-label={`${e.name} 구슬 하나 더하기`} className="flex size-7 items-center justify-center rounded-full hover:bg-card disabled:opacity-50">
+                    <SoftButton type="button" disabled={running || e.count >= roomFor(i)} onClick={() => setCount(i, String(e.count + 1))} aria-label={`${e.name} 구슬 하나 더하기`} className="flex size-7 items-center justify-center rounded-full hover:bg-card disabled:opacity-50">
                       <Plus className="size-3.5" aria-hidden="true" />
-                    </button>
+                    </SoftButton>
                     <button
                       type="button"
                       disabled={running}
@@ -393,9 +394,9 @@ export function PinballGame() {
                 placeholder={full ? `구슬 최대 ${MAX_TOTAL}개` : "이름 추가 (쉼표로 여러 명, 이름*3)"}
                 className="h-10 min-w-0 flex-1 rounded-lg border border-control bg-background px-3 text-base outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 sm:text-sm"
               />
-              <button type="button" onClick={addDraft} disabled={running || full} className="h-10 rounded-lg tile-edge px-4 text-[13px] font-semibold disabled:opacity-50">
+              <SoftButton type="button" onClick={addDraft} disabled={running || full} className="h-10 rounded-lg tile-edge px-4 text-[13px] font-semibold disabled:opacity-50">
                 추가
-              </button>
+              </SoftButton>
             </div>
           </section>
 
@@ -417,7 +418,7 @@ export function PinballGame() {
             </div>
             {/* Two buttons (user, 2026-11-13): back to the start without running, and start. */}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5">
-              <button
+              <SoftButton
                 type="button"
                 onClick={reset}
                 disabled={status !== "running" && status !== "done"}
@@ -425,8 +426,8 @@ export function PinballGame() {
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
                 기본으로 돌리기
-              </button>
-              <button
+              </SoftButton>
+              <SoftButton
                 type="button"
                 onClick={start}
                 disabled={status === "loading" || status === "error" || people.length === 0}
@@ -442,7 +443,7 @@ export function PinballGame() {
                     </>
                   }
                 />
-              </button>
+              </SoftButton>
             </div>
             {(status === "error") && (
               <div className="text-xs text-destructive">

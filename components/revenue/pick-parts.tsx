@@ -6,6 +6,7 @@ import { chip, focus, hoverRing, pickedRing } from "@/components/revenue/styles"
 import { pickWithArrows, tabStop } from "@/components/ui/roving";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 // The pieces of a "pick your characters" screen, shared by boss revenue and homework. Nothing here knows about
 // bosses or prices, so a screen that uses it does not load them.
@@ -54,10 +55,10 @@ export function NameSearch({ value, onChange }: { value: string; onChange: (q: s
 /** The way out of a picker: on to the page the characters were picked for. `busy` = the pick is being saved. */
 export function GoButton({ busy, className, children, ...rest }: ComponentProps<"button"> & { busy?: boolean }) {
   return (
-    <button type="button" {...rest} className={cn("inline-flex h-11 items-center gap-2 rounded-[10px] bg-primary px-[18px] text-sm font-bold text-primary-foreground hover:bg-primary/85 disabled:opacity-50", focus, className)}>
+    <SoftButton type="button" {...rest} className={cn("inline-flex h-11 items-center gap-2 rounded-[10px] bg-primary px-[18px] text-sm font-bold text-primary-foreground hover:bg-primary/85 disabled:opacity-50", focus, className)}>
       {children}
       {busy ? <Spinner /> : <ArrowRight className="size-4" strokeWidth={2.2} aria-hidden="true" />}
-    </button>
+    </SoftButton>
   );
 }
 

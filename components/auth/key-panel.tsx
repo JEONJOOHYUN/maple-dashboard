@@ -9,6 +9,7 @@ import { SwapLabel } from "@/components/ui/swap-icon";
 import { keyLabel, withKey, type SavedKey } from "@/lib/enhance/keys";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 export type NexonAccount = { id: number; name: string; world: string; added: string };
 
@@ -87,12 +88,12 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
           <DotLine className="text-xs text-muted-foreground" parts={[account.world, `${account.added} 등록`]} />
         </div>
         <div className="ml-auto flex shrink-0 gap-1.5">
-          <button type="button" disabled={busy} aria-expanded={swapping} onClick={() => setSwapping((v) => !v)} className={cn(SMALL, "text-foreground")}>
+          <SoftButton type="button" disabled={busy} aria-expanded={swapping} onClick={() => setSwapping((v) => !v)} className={cn(SMALL, "text-foreground")}>
             키 교체
-          </button>
+          </SoftButton>
           <form action={remove} className="flex">
             <input type="hidden" name="row" value={account.id} />
-            <button
+            <SoftButton
               type="submit"
               disabled={busy}
               onClick={(e) => askFirst(e, sure, setSure)}
@@ -100,7 +101,7 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
               className={cn(SMALL, "text-destructive")}
             >
               <SwapLabel on={sure} from="삭제" to="한 번 더" />
-            </button>
+            </SoftButton>
           </form>
         </div>
       </div>
@@ -108,13 +109,13 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
         <form action={save} className="flex gap-2">
           <input type="hidden" name="row" value={account.id} />
           <KeyField invalid={!!saved.error} small />
-          <button
+          <SoftButton
             type="submit"
             disabled={busy}
             className="h-10 shrink-0 rounded-lg bg-primary px-4 text-[13px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50"
           >
             <SwapLabel on={saving} from="교체" to={<Spinner size={14} />} />
-          </button>
+          </SoftButton>
         </form>
       )}
       <Result state={removed.error ? removed : saved} />
@@ -139,7 +140,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
           <span className="text-[13px] text-muted-foreground">이 브라우저에 저장된 키 → 누르면 등록</span>
           <div className="flex flex-wrap gap-2">
             {here.map((k) => (
-              <button
+              <SoftButton
                 key={k.account}
                 type="button"
                 disabled={pending}
@@ -152,7 +153,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
               >
                 <KeyRound className="size-3.5 text-primary-text" aria-hidden="true" />
                 {k.label}
-              </button>
+              </SoftButton>
             ))}
           </div>
         </div>
@@ -164,13 +165,13 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
         </label>
         <div className="flex gap-2">
           <KeyField id="member-key" invalid={!!state.error} />
-          <button
+          <SoftButton
             type="submit"
             disabled={pending}
             className="h-[46px] shrink-0 rounded-lg bg-primary px-5 text-[15px] font-bold whitespace-nowrap text-primary-foreground outline-none transition-[background-color,scale] focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96] disabled:opacity-50"
           >
             <SwapLabel on={pending} from="등록" to={<Spinner />} />
-          </button>
+          </SoftButton>
         </div>
       </form>
       <Result state={state} />
@@ -207,7 +208,7 @@ export function LeaveLink() {
   const [state, action, pending] = useActionState(leave, NONE);
   return (
     <form action={action} className="mt-1 flex flex-col items-start gap-1.5 pl-5 lg:pl-7">
-      <button
+      <SoftButton
         type="submit"
         disabled={pending}
         onClick={(e) => askFirst(e, sure, setSure)}
@@ -218,7 +219,7 @@ export function LeaveLink() {
         )}
       >
         {sure ? "한 번 더 누르면 탈퇴 · 등록한 키 모두 삭제" : "회원 탈퇴"}
-      </button>
+      </SoftButton>
       <Result state={state} />
     </form>
   );

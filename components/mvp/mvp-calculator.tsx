@@ -38,6 +38,7 @@ import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
 import { koreanUnits } from "@/lib/format";
+import { SoftButton } from "@/components/ui/soft-button";
 
 const man = (won: number) => `${(Math.round(won / 1000) / 10).toLocaleString("ko-KR")}만`;
 const won = (v: number) => `${koreanUnits(v, Infinity)}원`;
@@ -605,7 +606,7 @@ export function MvpCalculator() {
           />
           <NumberField label="추가할 아이템 캐시 가격" value={draft.cash} onChange={(t) => setDraft({ ...draft, cash: t })} suffix="캐시" inputClassName="w-20" />
           <NumberField label="추가할 아이템 경매장 가격 (억)" value={draft.price} onChange={(t) => setDraft({ ...draft, price: t })} decimal suffix="억" inputClassName="w-16" />
-          <button
+          <SoftButton
             type="button"
             disabled={!draft.name.trim()}
             onClick={() => {
@@ -615,7 +616,7 @@ export function MvpCalculator() {
             className="inline-flex h-9 items-center gap-1 rounded-lg bg-primary px-3 text-[13px] font-bold text-primary-foreground disabled:opacity-50"
           >
             추가
-          </button>
+          </SoftButton>
           {cash.filter((p) => !s.items.some((it) => it.id === p.id)).map((p) => (
             <button
               key={p.id}
@@ -708,7 +709,7 @@ export function MvpCalculator() {
               />
               <NumberField label="추가할 물건 크레딧" value={shopDraft.credit} onChange={(t) => setShopDraft({ ...shopDraft, credit: t })} suffix="크레딧" inputClassName="w-20" />
               <NumberField label="추가할 물건 경매장 가격 (억)" value={shopDraft.price} onChange={(t) => setShopDraft({ ...shopDraft, price: t })} decimal suffix="억" inputClassName="w-16" />
-              <button
+              <SoftButton
                 type="button"
                 disabled={!shopDraft.name.trim()}
                 onClick={() => {
@@ -718,7 +719,7 @@ export function MvpCalculator() {
                 className="inline-flex h-9 items-center gap-1 rounded-lg bg-primary px-3 text-[13px] font-bold text-primary-foreground disabled:opacity-50"
               >
                 추가
-              </button>
+              </SoftButton>
             </div>
           </>
           )}

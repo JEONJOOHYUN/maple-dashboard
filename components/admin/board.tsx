@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addSiteAdmin, applySiteValues, removeSiteAdmin } from "@/app/admin/actions";
@@ -22,6 +22,7 @@ import type { AdminRow, Change, HistoryRow } from "@/lib/site-values/server";
 import { starItems, type SiteValues } from "@/lib/site-values/values";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
+import { SoftButton } from "@/components/ui/soft-button";
 
 // The admin page: every default value on one sheet, top to bottom. A changed cell turns orange and joins the bar
 // at the bottom, which says what changes and applies all of it at once (app/admin/actions.ts).
@@ -378,6 +379,23 @@ export function AdminBoard({
   const last = history[0];
   const SUMMARY = 3;
   const waiting = changes.length + marks.length;
+  // While the save bar floats at the bottom, the page keeps its height clear: a field reached with Tab is scrolled
+  // above the bar, not under it (WCAG 2.4.11 — a11y audit 2026-12-05 #6).
+  const bar = useRef<HTMLDivElement>(null);
+  const barShown = waiting > 0 || !!problem || !!done;
+  useEffect(() => {
+    const el = bar.current;
+    if (!barShown || !el) return;
+    const root = document.documentElement;
+    const fit = () => (root.style.scrollPaddingBottom = `${el.offsetHeight + 24}px`);
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      root.style.scrollPaddingBottom = "";
+    };
+  }, [barShown]);
 
   const bossRow = (b: (typeof BOSSES)[number], index: number) => (
     <div key={b.boss} className={cn(CRYSTAL_COLS, "items-center gap-2 rounded-[10px] px-2.5 py-1.5", index % 2 === 1 && "bg-background")}>
@@ -552,9 +570,9 @@ export function AdminBoard({
         />
       </section>
 
-      {(waiting > 0 || problem || done) && (
+      {barShown && (
         // Only "n개 반영됨" to say: a small pill in the middle instead of the whole bar.
-        <div className={cn("sticky bottom-4 z-20 mt-2 flex flex-col gap-2.5 rounded-2xl bg-popover px-4 py-3 text-popover-foreground shadow-lift sm:px-5", waiting === 0 && !problem && "w-fit self-center")}>
+        <div ref={bar} className={cn("sticky bottom-4 z-20 mt-2 flex flex-col gap-2.5 rounded-2xl bg-popover px-4 py-3 text-popover-foreground shadow-lift sm:px-5", waiting === 0 && !problem && "w-fit self-center")}>
           {waiting > 0 ? (
             <>
               <p className="text-[13px] leading-relaxed text-pretty">
@@ -574,13 +592,13 @@ export function AdminBoard({
                   // 16px on a phone: a smaller input makes iOS zoom the page in on focus.
                   className={cn(textInput, "h-11 flex-1 basis-56 rounded-xl")}
                 />
-                <button type="button" onClick={reset} disabled={sending} className="h-11 rounded-xl px-4 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
+                <SoftButton type="button" onClick={reset} disabled={sending} className="h-11 rounded-xl px-4 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
                   되돌리기
-                </button>
-                <button type="button" onClick={apply} disabled={sending} className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold whitespace-nowrap text-primary-foreground disabled:opacity-60">
+                </SoftButton>
+                <SoftButton type="button" onClick={apply} disabled={sending} className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold whitespace-nowrap text-primary-foreground disabled:opacity-60">
                   {sending && <Spinner />}
                   {waiting}개 반영하기
-                </button>
+                </SoftButton>
               </div>
             </>
           ) : (
@@ -685,7 +703,7 @@ function AdminList({ admins, me }: { admins: AdminRow[]; me: { id: string; owner
               </span>
             </span>
             {me.owner && a.role !== "owner" && (
-              <button
+              <SoftButton
                 type="button"
                 disabled={busy}
                 onClick={() => (asking === a.id ? remove(a.id, a.name) : setAsking(a.id))}
@@ -693,7 +711,7 @@ function AdminList({ admins, me }: { admins: AdminRow[]; me: { id: string; owner
                 className={cn("h-8 shrink-0 rounded-lg px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-50", asking === a.id ? "bg-destructive/15 text-destructive" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
               >
                 {asking === a.id ? "한 번 더 누르면 뺌" : "빼기"}
-              </button>
+              </SoftButton>
             )}
           </li>
         ))}
@@ -710,10 +728,10 @@ function AdminList({ admins, me }: { admins: AdminRow[]; me: { id: string; owner
           <input aria-label="추가할 사람의 구글 이메일" type="email" required placeholder="구글 이메일 (한 번 로그인한 사람)" value={email} onChange={(e) => setEmail(e.target.value)} className={textInput} />
           <div className="flex gap-2">
             <input aria-label="기록에 남을 이름" required maxLength={40} placeholder="기록에 남을 이름" value={name} onChange={(e) => setName(e.target.value)} className={cn(textInput, "flex-1")} />
-            <button type="submit" disabled={busy} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold whitespace-nowrap text-primary-foreground disabled:opacity-60">
+            <SoftButton type="submit" disabled={busy} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold whitespace-nowrap text-primary-foreground disabled:opacity-60">
               {busy && <Spinner />}
               추가
-            </button>
+            </SoftButton>
           </div>
           <span className="text-xs text-pretty text-muted-foreground">추가한 사람 = 편집(값 고치기 · 반영). 관리자를 넣고 빼는 것은 주인만</span>
         </form>

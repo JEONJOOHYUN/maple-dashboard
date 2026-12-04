@@ -29,6 +29,7 @@ import artPet from "@/public/icons/spec/pet.svg";
 import artPetGear from "@/public/icons/spec/pet-gear.svg";
 import artPropensity from "@/public/icons/spec/propensity.svg";
 import artTitle from "@/public/icons/spec/title.svg";
+import { SoftButton } from "@/components/ui/soft-button";
 
 export type SpecView =
   | { kind: "empty" }
@@ -505,7 +506,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
               </span>
               {asOf && <span className="text-xs font-semibold text-primary-text">{asOfLabel(asOf)}</span>}
             </div>
-            <button
+            <SoftButton
               type="button"
               onClick={onRefresh}
               disabled={refreshing}
@@ -517,7 +518,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
             >
               <SwapIcon on={refreshing} from={<RotateCw className="size-3.5" aria-hidden="true" />} to={<Spinner size={14} />} />
               <span className="hidden @sm:inline">다시 조회</span>
-            </button>
+            </SoftButton>
           </div>
 
           {/* A button only while there is a list to open: with nothing missed it is a plain badge, out of the tab order. */}
@@ -678,7 +679,7 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
             </span>
           )}
         </label>
-        <button
+        <SoftButton
           type="submit"
           disabled={pending}
           className="flex h-[50px] shrink-0 items-center justify-center rounded-lg bg-primary px-[22px] text-[15px] font-bold text-primary-foreground disabled:opacity-50"
@@ -694,7 +695,7 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
               </>
             }
           />
-        </button>
+        </SoftButton>
       </form>
 
       {/* The browser's list is not known to the server, so the row is there only after the page loads. It just shows:
@@ -704,9 +705,9 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
           <span className="mr-0.5 text-xs text-muted-foreground">최근 검색</span>
           {recentList.map((n) => (
             <span key={n} className={cn(RECENT_PILL, n === found ? RECENT_PILL_ON : RECENT_PILL_OFF)}>
-              <button type="button" onClick={() => pick(n)} disabled={pending} className={RECENT_NAME}>
+              <SoftButton type="button" onClick={() => pick(n)} disabled={pending} className={RECENT_NAME}>
                 {n}
-              </button>
+              </SoftButton>
               <button
                 type="button"
                 onClick={() => setRecent((prev) => (Array.isArray(prev) ? prev : []).filter((x) => x !== n))}

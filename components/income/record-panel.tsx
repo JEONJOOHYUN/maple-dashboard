@@ -44,6 +44,8 @@ export function RecordPanel({
 }) {
   const [day, setDay] = useState(today);
   const mesoId = useId();
+  const shardsId = useId();
+  const overId = useId();
   const kept = days.get(day);
   const year = yearOf(day);
   const ready = known(day);
@@ -71,11 +73,13 @@ export function RecordPanel({
   }, day);
   const wasRead = marks.meso === "read" || marks.shards === "read";
 
-  const { meso, shards, over } = heldOf(fields.meso, fields.shards);
+  const { meso, shards, over, overMeso, overShards } = heldOf(fields.meso, fields.shards);
   const empty = !fields.meso.trim() && !fields.shards.trim();
   const total = huntMeso({ meso, shards, shardPrice: prices.shardPrice, fee: SHARD_FEE });
   const same = !!kept && kept.meso === meso && kept.shards === shards && kept.shardPrice === prices.shardPrice && kept.wonPerEok === prices.wonPerEok;
   const save = async () => {
+    // Over a limit: the button stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
+    if (over) return document.getElementById(overMeso ? mesoId : shardsId)?.focus();
     // The record is what the fields start from now.
     if (!(await send(() => onSave({ day, meso, shards })))) return;
     setTyped((t) => Object.fromEntries(Object.entries(t).filter(([d]) => d !== day)));
@@ -139,14 +143,14 @@ export function RecordPanel({
             메소
             <MarkText mark={marks.meso} />
           </span>
-          <MesoField id={mesoId} value={fields.meso} onChange={setField("meso")} disabled={!ready} mark={marks.meso} />
+          <MesoField id={mesoId} value={fields.meso} onChange={setField("meso")} disabled={!ready} mark={marks.meso} invalid={overMeso} describedBy={overMeso ? overId : undefined} />
         </label>
         <label className={ROW}>
           <span className="text-sm font-semibold">
             조각
             <MarkText mark={marks.shards} />
           </span>
-          <ShardField value={fields.shards} onChange={setField("shards")} disabled={!ready} mark={marks.shards} />
+          <ShardField id={shardsId} value={fields.shards} onChange={setField("shards")} disabled={!ready} mark={marks.shards} invalid={overShards} describedBy={overShards ? overId : undefined} />
         </label>
         <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3.5">
           <span className="text-xs font-semibold text-muted-foreground">{day === today ? "오늘" : dayLabel(day, false)} 사냥 수익</span>
@@ -160,7 +164,7 @@ export function RecordPanel({
             </span>
           </span>
         </div>
-        {over && <Problem>{OVER_HELD}</Problem>}
+        {over && <Problem id={overId}>{OVER_HELD}</Problem>}
         {failed && <Problem>{NOT_SAVED}</Problem>}
         {stuck && (
           <Problem>
@@ -170,7 +174,7 @@ export function RecordPanel({
             </Button>
           </Problem>
         )}
-        <Button size="lg" className="h-11 text-[15px] font-bold" disabled={!!busy || !ready || empty || over || same} onClick={save}>
+        <Button size="lg" className="h-11 text-[15px] font-bold" disabled={!!busy || !ready || empty || same} onClick={save}>
           {busy || (!ready && !stuck) ? <Spinner /> : same ? "저장됨" : wasRead ? "확인하고 저장" : kept ? "다시 저장" : "저장"}
         </Button>
       </div>

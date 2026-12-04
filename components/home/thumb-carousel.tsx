@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { MoreLink } from "@/components/home/more-link";
 import type { NewsSlide } from "@/lib/home/news-parse";
+import { useStored } from "@/lib/use-stored";
 
 /** Seconds a page of pictures stays before the next one comes (user, 2026-11-13: "몇 초마다 옆 이미지로"). */
 const EVERY_MS = 4500;
@@ -13,7 +14,9 @@ const EVERY_MS = 4500;
  * the same for events and the cash shop, which sit side by side (user, 2026-11-13). Every picture is shown in one
  * frame shape (14 : 5) so the two rows are the same height: event pictures (285 × 120) lose a little off the top and
  * bottom, cash shop pictures (443 × 130) a little off the sides. The row is a scroll area with snap points, so a
- * swipe or the arrows move it too. It stands still while the pointer or the focus is on it, and for people who asked for less motion.
+ * swipe or the arrows move it too. It stands still while the pointer or the focus is on it, for people who asked for less motion,
+ * and once the pause button by the title is pressed (WCAG 2.2.2: a touch screen had no way to stop it — a11y audit
+ * 2026-12-05); that choice is kept for both rows.
  * The pictures are NEXON's own addresses from the Open API, shown as they are (never stored or resized by us).
  */
 export function ThumbCarousel({ title, more, slides, empty }: { title: string; more: string; slides: NewsSlide[]; empty: string }) {
@@ -22,7 +25,8 @@ export function ThumbCarousel({ title, more, slides, empty }: { title: string; m
   // pointer leaving started it again under a focused arrow button (Codex review, 2026-11-13).
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
-  const held = hover || focus;
+  const [paused, setPaused] = useStored("home:slidesPaused", false);
+  const held = hover || focus || paused;
   const step = useCallback((dir: 1 | -1) => {
     const el = track.current;
     if (!el) return;
@@ -57,7 +61,20 @@ export function ThumbCarousel({ title, more, slides, empty }: { title: string; m
     >
       <div className="flex min-h-7 items-center justify-between gap-2">
         <h2 className="text-[15px] font-bold whitespace-nowrap">{title}</h2>
-        <MoreLink href={more} />
+        <span className="flex items-center gap-1">
+          {slides.length > 1 && (
+            <button
+              type="button"
+              aria-label={`${title} 자동 넘김 멈춤`}
+              aria-pressed={paused}
+              onClick={() => setPaused(!paused)}
+              className="flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus"
+            >
+              {paused ? <Play className="size-3.5" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
+            </button>
+          )}
+          <MoreLink href={more} />
+        </span>
       </div>
       {slides.length === 0 ? (
         <p className="rounded-lg bg-muted px-4 py-8 text-center text-[13px] text-muted-foreground">{empty}</p>

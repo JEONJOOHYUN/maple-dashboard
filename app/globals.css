@@ -4,6 +4,9 @@
 /* next-themes toggles a `.dark` class on <html>, so tell Tailwind v4 to key
    the `dark:` variant off that class instead of `prefers-color-scheme`. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* "Off" is also a button kept focusable while off (Base UI focusableWhenDisabled sets data-disabled, not :disabled):
+   components/ui/soft-button.tsx and the shadcn Button, so every disabled: style still applies (a11y audit 2026-12-05). */
+@custom-variant disabled (&:is(:disabled, [data-disabled]));
 
 /* Tokens follow the confirmed redesign mock (C: tiles on the page, warm black + orange).
    The frame is the earlier one (user, 2026-11-22): the side menu fixed to the left edge, the page full width.

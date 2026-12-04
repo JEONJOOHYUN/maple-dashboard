@@ -10,6 +10,7 @@ import { ApiError, accountId, createApi, fetchMainCharacter, type ApiErrorKind }
 import { keyLabel, type SavedKey } from "@/lib/enhance/keys";
 import { kstDate } from "@/lib/enhance/kst";
 import { hasRecords } from "@/lib/enhance/sync";
+import { SoftButton } from "@/components/ui/soft-button";
 
 export type Connected = { key: string; account: string };
 
@@ -132,7 +133,7 @@ export function KeyGate({
             <span className="text-[13px] text-muted-foreground">{savedHint}</span>
             <div className="flex flex-wrap gap-2">
               {saved.map((k, i) => (
-                <button
+                <SoftButton
                   key={k.account}
                   type="button"
                   // Not while a new key is being checked: its answer would land after this choice and undo it.
@@ -142,7 +143,7 @@ export function KeyGate({
                 >
                   <KeyRound className="size-3.5 text-primary-text" aria-hidden="true" />
                   {keyLabel(k, i)}
-                </button>
+                </SoftButton>
               ))}
             </div>
           </div>
@@ -173,7 +174,7 @@ export function KeyGate({
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-primary" />
           이 브라우저에 키 기억
         </label>
-        <button
+        <SoftButton
           type="submit"
           disabled={busy}
           className="inline-flex h-12 items-center justify-center rounded-lg bg-primary text-[15px] font-bold text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50"
@@ -183,7 +184,7 @@ export function KeyGate({
             <SwapIcon className="absolute top-1/2 right-full mr-2 -translate-y-1/2" on={busy} from={<span className="size-4" />} to={<Spinner />} />
             {action}
           </span>
-        </button>
+        </SoftButton>
         {!!error && (
           <div>
           <p role="alert" className="text-[13px] font-semibold text-destructive">
@@ -202,7 +203,7 @@ export function KeyGate({
           </li>
         </ul>
         {onForgetAll && (saved.length > 0 || left) && (
-          <button
+          <SoftButton
             type="button"
             // Nor a wipe: the key being checked would be saved again right after it.
             disabled={busy}
@@ -215,7 +216,7 @@ export function KeyGate({
             className={`relative self-start text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 ${sure ? "font-semibold text-destructive" : "text-muted-foreground hover:text-foreground"}`}
           >
             {sure ? "한 번 더 누르면 모두 삭제" : "이 브라우저의 키 · 기록 모두 지우기"}
-          </button>
+          </SoftButton>
         )}
       </form>
 
