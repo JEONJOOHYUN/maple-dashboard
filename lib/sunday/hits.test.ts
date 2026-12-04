@@ -105,3 +105,17 @@ test("the chip text: '-' before a last week, '유지' when the same, '▲ 2%' / 
   assert.deepEqual(hitChangeLabel(-2), { text: "▼ 2%", tone: "down", spoken: "지난주보다 2% 내림" });
   assert.equal(hitChangeLabel(1).text, "▲ 1%");
 });
+
+test("the rows' card numbers agree with the counts: 1 ~ 3 among them = a top-3 hit, any = a five hit", () => {
+  const rows = Object.entries(base.cards);
+  assert.equal(rows.length, base.weeks + 1, "the window and the Sunday before it");
+  for (const m of base.marks) {
+    const cards = base.cards[m.date];
+    assert.equal(cards.some((c) => c <= 3), m.top3, m.date);
+    assert.equal(cards.length > 0, m.five, m.date);
+    assert.ok(cards.every((c, i) => c >= 1 && c <= 5 && (i === 0 || c > cards[i - 1])), m.date);
+  }
+  const last = Object.keys(base.cards).slice(-base.weeks);
+  assert.equal(last.filter((d) => base.cards[d].some((c) => c <= 3)).length, base.top3);
+  assert.equal(last.filter((d) => base.cards[d].length > 0).length, base.five);
+});

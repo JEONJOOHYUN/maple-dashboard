@@ -1,10 +1,10 @@
-import { ExternalLink, Sparkles, Star, Sun, Swords, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Check, ExternalLink, Sparkles, Star, Sun, Swords, TriangleAlert, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { NoticeImage } from "@/components/sunday/notice-image";
 import { THEMES, type ThemeId } from "@/lib/sunday/bundles";
 import { dateLabel } from "@/lib/sunday/history";
 import { hitChange, hitChangeLabel, hitRate, type HitKey, type WeekHit } from "@/lib/sunday/hits";
-import type { OddsView, SundayPageData, WeekView } from "@/lib/sunday/view";
+import type { OddsView, RecentWeekView, SundayPageData, WeekView } from "@/lib/sunday/view";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
 
@@ -412,11 +412,11 @@ function NoticeLink({ href }: { href: string }) {
   );
 }
 
-function RecentRow({ week, current, wideOnly }: { week: WeekView; current: boolean; wideOnly: boolean }) {
+function RecentRow({ week, current, wideOnly }: { week: RecentWeekView; current: boolean; wideOnly: boolean }) {
   return (
     <li
       className={cn(
-        "grid-cols-[68px_minmax(0,1fr)] items-baseline gap-2.5 border-t border-border px-[18px] py-2.5 text-[13px]",
+        "grid-cols-[68px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 gap-y-1 border-t border-border px-[18px] py-2.5 text-[13px]",
         wideOnly ? "hidden lg:grid" : "grid",
         current && "bg-primary-soft",
       )}
@@ -425,13 +425,33 @@ function RecentRow({ week, current, wideOnly }: { week: WeekView; current: boole
       <span className="font-num font-bold whitespace-nowrap text-muted-foreground">
         <Digits>{week.label.replace(/\(.\)$/, "")}</Digits>
       </span>
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <b>{week.title}</b>
-          {week.special && <span className="rounded-md tile-edge px-1.5 text-[11px] text-muted-foreground">스페셜</span>}
-        </span>
-        <span className="text-xs leading-normal text-pretty text-muted-foreground">{week.detail || "이벤트 연계 혜택만"}</span>
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {/* "+" is held to the next word (no-break space), so a wrap never leaves it at a line end ("옵션 강화 / + 사냥데이"). */}
+        <b>{week.title.split(" + ").join(" +\u00a0")}</b>
+        {week.special && <span className="rounded-md tile-edge px-1.5 text-[11px] text-muted-foreground">스페셜</span>}
       </span>
+      {week.hitCards && <HitChip cards={week.hitCards} />}
+      {/* Under the title and the chip both: the chip column takes no width from the benefits. */}
+      <span className="col-span-2 col-start-2 text-xs leading-normal text-pretty text-muted-foreground">{week.detail || "이벤트 연계 혜택만"}</span>
     </li>
+  );
+}
+
+/**
+ * How the prediction for a past Sunday did (user 2026-12-04, mock-up A): the card numbers whose benefit came, or a quiet
+ * "예측 빗나감". At the right end of the title line so the chips line up down the list whatever the title's length.
+ */
+function HitChip({ cards }: { cards: number[] }) {
+  const chip = "inline-flex h-5 items-center gap-1 justify-self-end whitespace-nowrap rounded-full px-2 pt-0.5 text-[11px]";
+  // Under 360px the title column gets too narrow for the full words: "예측" is then only read aloud (Codex review 2026-12-04).
+  const word = <span className="max-[359px]:sr-only">예측 </span>;
+  if (!cards.length) return <span className={cn(chip, "tile-edge text-muted-foreground")}><span>{word}빗나감</span></span>;
+  return (
+    <span className={cn(chip, "bg-primary-soft font-bold text-[color-mix(in_oklab,var(--primary-text)_86%,black)] dark:text-primary-text")}>
+      <Check className="-mt-0.5 size-3" strokeWidth={3} aria-hidden="true" />
+      <span>
+        {cards.join(" · ")}번 {word}적중
+      </span>
+    </span>
   );
 }

@@ -27,6 +27,11 @@ export type HitRecord = Counts & {
   prev: Counts | null;
   /** The last HIT_MARKS recorded Sundays of the window, oldest first. */
   marks: WeekHit[];
+  /**
+   * Per recorded Sunday of the window (and the one before it): the card numbers (1 ~ 5, page order) whose benefit came,
+   * empty = all five missed. The "최근 썬데이" rows show it (user 2026-12-04), so they agree with the rates and dots.
+   */
+  cards: Record<string, number[]>;
 };
 
 export function recentHits(weeks: SundayWeek[], mlRows: MlScores[], n = HIT_WEEKS, patches: SeasonPatch[] = SEASON_PATCHES): HitRecord {
@@ -40,12 +45,8 @@ export function recentHits(weeks: SundayWeek[], mlRows: MlScores[], n = HIT_WEEK
     const stats = predictSunday(weeks, w.date, TRAIN_START, patches);
     const s = scores.get(w.date);
     const picks = shownPicks(s ? blendPrediction(stats, s) : stats);
-    return {
-      date: w.date,
-      ml: s !== undefined,
-      top3: picks.slice(0, 3).some((id) => w.bundles.has(id)),
-      five: picks.some((id) => w.bundles.has(id)),
-    };
+    const cards = picks.flatMap((id, i) => (w.bundles.has(id) ? [i + 1] : []));
+    return { date: w.date, ml: s !== undefined, top3: cards.some((c) => c <= 3), five: cards.length > 0, cards };
   });
   const count = (xs: typeof rows): Counts => ({
     weeks: xs.length,
@@ -58,6 +59,7 @@ export function recentHits(weeks: SundayWeek[], mlRows: MlScores[], n = HIT_WEEK
     ml: now.filter((x) => x.ml).length,
     prev: rows.length > n ? count(rows.slice(0, n)) : null,
     marks: now.slice(-HIT_MARKS).map(({ date, top3, five }) => ({ date, top3, five })),
+    cards: Object.fromEntries(rows.map((x) => [x.date, x.cards])),
   };
 }
 

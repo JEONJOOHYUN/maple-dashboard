@@ -36,6 +36,9 @@ export type WeekView = {
   images: string[];
 };
 
+/** A row of "최근 썬데이": the week and its prediction's cards that came (hits.ts cards; [] = all missed, null = none). */
+export type RecentWeekView = WeekView & { hitCards: number[] | null };
+
 export type OddsView = BundleOdds & { label: string; theme: ThemeId | null; kind: BundleKind };
 
 /** "다음 샤이닝 스타포스 타임 2 ~ 4주 후": the usual gap added to the last time it came. */
@@ -71,7 +74,7 @@ export type SundayPageData = {
     /** How often cards 1 ~ 3 / the 5 picks held a real benefit over the last 52 recorded Sundays (hits.ts, live). */
     hits: HitRecord;
   };
-  recent: WeekView[];
+  recent: RecentWeekView[];
   dataEnd: string;
 };
 
@@ -148,6 +151,7 @@ export function getSundayPageData(
   const top = [...themes].sort((a, b) => b.p - a.p)[0];
   // 16 weeks: phones show the first 8, wide screens fill the height of the odds card next to it and scroll the rest.
   const recent = weeks.filter((w) => w.date < sunday || w === recordedWeek).slice(-16).reverse();
+  const hits = recentHits(weeks, mlRows, HIT_WEEKS, patches);
 
   return {
     thisWeek: {
@@ -185,9 +189,9 @@ export function getSundayPageData(
       }),
       missingWeeks: p.missingWeeks,
       ml: ml !== null,
-      hits: recentHits(weeks, mlRows, HIT_WEEKS, patches),
+      hits,
     },
-    recent: recent.map(weekView),
+    recent: recent.map((w) => ({ ...weekView(w), hitCards: hits.cards[w.date] ?? null })),
     dataEnd: weeks.at(-1)?.date ?? "",
   };
 }
