@@ -835,3 +835,23 @@ test("stat lines of another job are not the item's main stat; a Xenon's stat lin
   assert.deepEqual(statRules({ item: "마력이 깃든 안대", part: "눈장식" }, false), [{}]);
   assert.deepEqual(statRules({ item: "마력이 깃든 안대", part: "눈장식" }, true), [{}, { stats: ["str", "dex", "luk"], xenon: true }]);
 });
+
+test("stats: below legendary an option is worth at most going up a grade, so a unique item gains less than a legendary one", () => {
+  const at = (n: number) => `2026-11-09T22:00:${String(n).padStart(2, "0")}.000+09:00`;
+  const rare = opt("INT +9%", "INT +9%", "INT +9%");
+  const junk = opt("방어력 +7%", "이동속도 +9", "점프력 +9");
+  // Five rolls at unique ending on three INT 9 % lines (a rare unique option): its own odds would make it worth more
+  // rolls than going up to legendary takes.
+  const list: PotRow[] = [];
+  for (let i = 0; i < 5; i++) list.push(row({ potential_option_grade: "유니크", before_potential_option: junk, after_potential_option: i === 4 ? rare : junk, date_create: at(i) }));
+  const piece = buildPotStats(potEntries(list, trackPieces(list)), NO_CONV).pieces[0];
+  const up = upChance(list[0], "unique")!;
+  const toUp = rollsToUp(up.p, up.cap);
+  assert.ok(piece.goalRolls! > toUp, "the option alone is rarer than a grade-up");
+  near(piece.phases[0].expected!, toUp, 1e-9, "worth = the rolls to legendary");
+  // At legendary nothing is above it: the option's own odds count.
+  const top: PotRow[] = [];
+  for (let i = 0; i < 5; i++) top.push(row({ before_potential_option: junk, after_potential_option: i === 4 ? opt("INT +13%", "INT +13%", "INT +13%") : junk, date_create: at(20 + i) }));
+  const legendary = buildPotStats(potEntries(top, trackPieces(top)), NO_CONV).pieces[0];
+  near(legendary.phases[0].expected!, legendary.goalRolls!, 1e-9, "legendary not capped");
+});

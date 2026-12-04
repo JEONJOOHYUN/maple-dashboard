@@ -182,7 +182,14 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
       // The stretch is judged at the average chance of its rolls (all in miracle time = exactly double). The guarantee
       // only counts when every roll shared it: rolls of different cubes do not fill one counter.
       if (phase.up) phase.expected = phase.blind ? null : rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0);
-      else if (phase === phases[phases.length - 1]) phase.expected = final.chance ? 1 / final.chance : null;
+      else if (phase === phases[phases.length - 1]) {
+        phase.expected = final.chance ? 1 / final.chance : null;
+        // Below legendary, an option is worth at most going up a grade (user 2026-12-05: a unique item's options are
+        // lower than a legendary's, so is what it gained): the meso a rare unique option would take buys the grade
+        // up, where even an ordinary legendary option is better. The grade-up is judged as the stretch's own rolls.
+        if (phase.expected !== null && phase.chance > 0 && !phase.blind)
+          phase.expected = Math.min(phase.expected, rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0));
+      }
       // Priced only where the rolls cost meso.
       if (phase.expected !== null && phase.meso > 0) expected = (expected ?? 0) + phase.expected * (phase.meso / phase.rolls);
     }
