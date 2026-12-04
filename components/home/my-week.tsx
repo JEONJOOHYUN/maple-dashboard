@@ -1,12 +1,10 @@
 import Image from "next/image";
 import bossArt from "@/public/home/boss-art.webp";
 import { Badge } from "@/components/ui/badge";
+import { MyWeekLines } from "./my-week-lines";
 import { cn } from "@/lib/utils";
 
-/**
- * What the three lines will hold once the member features ship (`members` branch). Until then these are made-up
- * numbers, and the badge says so.
- */
+/** What a visitor who is not signed in sees: made-up numbers, and the badge says so. A member sees their own (MyWeekLines). */
 const SAMPLE = [
   { label: "숙제 남은 캐릭터", value: "13", unit: "/ 14명", lead: true },
   { label: "사냥 수익", value: "+12.7", unit: "억" },
@@ -37,11 +35,14 @@ export function MyWeek() {
       <div aria-hidden="true" className="absolute inset-0 bg-linear-to-r from-[oklch(0.17_0.03_25_/_0.94)] via-[oklch(0.17_0.03_25_/_0.72)] via-45% to-transparent to-80%" />
       <div className="relative flex min-h-7 items-center gap-2">
         <h2 className="text-[15px] font-bold whitespace-nowrap">이번 주 내 메이플</h2>
-        <Badge variant="secondary" className="h-[18px] bg-black/45 px-[7px] text-[10px] font-medium whitespace-nowrap text-muted-foreground">
-          준비 중 · 예시 숫자
+        <Badge variant="secondary" className="when-guest h-[18px] bg-black/45 px-[7px] text-[10px] font-medium whitespace-nowrap text-muted-foreground">
+          예시 숫자
         </Badge>
       </div>
-      <ul aria-hidden="true" className="relative flex w-[58%] max-w-[260px] min-w-[200px] flex-col gap-1.5">
+      <div className="when-member relative">
+        <MyWeekLines />
+      </div>
+      <ul aria-hidden="true" className="when-guest relative flex w-[58%] max-w-[260px] min-w-[200px] flex-col gap-1.5">
         {SAMPLE.map((row) => (
           <li
             key={row.label}
@@ -58,7 +59,8 @@ export function MyWeek() {
           </li>
         ))}
       </ul>
-      <p className="relative text-xs text-muted-foreground">로그인하면 내 숫자로 바뀜</p>
+      <p className="when-guest relative text-xs text-muted-foreground">로그인하면 내 숫자로 바뀜</p>
+      <p className="when-member relative text-xs text-muted-foreground">이번 주 · 목 ~ 수</p>
     </section>
   );
 }

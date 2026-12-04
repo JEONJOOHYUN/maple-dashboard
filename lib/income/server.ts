@@ -6,7 +6,7 @@ import { addDays, kstDate } from "@/lib/enhance/kst";
 import { siteValues } from "@/lib/site-values/server";
 import { market } from "@/lib/site-values/values";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { SHARD_FEE, type BossSum, type HuntDay } from "./calc";
+import { SHARD_FEE, bossOf, dayTable, huntOf, rangeSum, weekOf, type BossSum, type HuntDay, type Money } from "./calc";
 import type { DayInput, PriceInput } from "./records";
 
 /** What the page opens with reaches this far back: the year's graph, and the game week that began last year. */
@@ -54,6 +54,18 @@ export async function readRange(memberId: string, from: string, to: string): Pro
   ]);
   if (days.error || !boss) return null;
   return { from, to, days: (days.data as DayRow[]).map(dayOf), boss };
+}
+
+/**
+ * The member's game week so far (its Thursday to today): the hunting take and the boss money, added up the way the
+ * 내 수익 page adds its own "이번 주" (the home page shows the same two numbers). null = not readable.
+ */
+export async function memberWeek(memberId: string, now = Date.now()): Promise<{ hunt: Money; boss: Money } | null> {
+  const today = kstDate(now);
+  const range = await readRange(memberId, weekOf(today), today);
+  if (!range) return null;
+  const { parts } = rangeSum(dayTable(range.days, range.boss), range.days, range.from, range.to);
+  return { hunt: huntOf(parts), boss: bossOf(parts) };
 }
 
 /** The boss money by day from `from` to `to` (both included). null = not readable. */
