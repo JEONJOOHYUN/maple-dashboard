@@ -614,7 +614,8 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
                       {d}
                       {day?.event && <span className="size-[5px] rounded-full bg-primary">{EVENT_WORD}</span>}
                     </span>
-                    {day && <span className={cn("font-num text-[10px] font-semibold whitespace-nowrap", tone(day.delta))}>{signedShort(day.delta)}</span>}
+                    {/* Light theme: the wash says which way it went and the number is written dark (the tone on its own wash is under 4:1 there). */}
+                    {day && <span className={cn("font-num text-[10px] font-semibold whitespace-nowrap text-foreground", day.delta >= 0 ? "dark:text-gain" : "dark:text-loss")}>{signedShort(day.delta)}</span>}
                   </div>
                 );
               })}

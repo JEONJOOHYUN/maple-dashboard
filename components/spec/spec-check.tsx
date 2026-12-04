@@ -137,7 +137,7 @@ export const whatText = (what: string) =>
 
 // How much a line takes to fill (user, 2026-11-17): the chip on every line. The list comes already in this order.
 const TIER: Record<Tier, { label: string; className: string }> = {
-  urgent: { label: "기간 임박", className: "bg-[oklch(0.63_0.182_24.3_/_0.14)] text-[oklch(0.63_0.182_24.3)]" },
+  urgent: { label: "기간 임박", className: "bg-[oklch(0.63_0.182_24.3_/_0.14)] text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]" },
   now: { label: "바로 됨", className: "bg-primary-soft text-primary-text" },
   quest: { label: "조금만", className: "bg-secondary text-foreground" },
   long: { label: "시간 · 메소", className: "tile-edge text-muted-foreground" },
@@ -427,13 +427,13 @@ function Periods({ result }: { result: SpecResult }) {
         <div key={g.title} className="flex flex-col gap-1.5 px-3.5 py-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <b className="text-[13px]">{g.title}</b>
-            {g.value && <b className={cn("text-[13px]", g.warn ? "text-[oklch(0.63_0.182_24.3)]" : "text-foreground")}>{g.value}</b>}
+            {g.value && <b className={cn("text-[13px]", g.warn ? "text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]" : "text-foreground")}>{g.value}</b>}
           </div>
           {g.rows.map((r) => (
             <div key={`${r.what}-${r.date}`} className="grid grid-cols-[minmax(0,1fr)_auto_3.25rem] items-baseline gap-x-3">
               <DetailLine text={r.what} />
               <span className="font-num text-[13px] font-bold text-muted-foreground tabular-nums"><Digits>{r.date}</Digits></span>
-              <b className={cn("text-right font-num text-[13px] tabular-nums", r.warn && "text-[oklch(0.63_0.182_24.3)]")}><Digits>{r.days}</Digits></b>
+              <b className={cn("text-right font-num text-[13px] tabular-nums", r.warn && "text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]")}><Digits>{r.days}</Digits></b>
             </div>
           ))}
           {g.notes.map((n) => (
@@ -526,7 +526,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
               type="button"
               onClick={() => setOpen((o) => !o)}
               aria-expanded={open}
-              className="press-static flex w-full items-center gap-2.5 rounded-lg border border-[oklch(0.63_0.182_24.3_/_0.5)] bg-[oklch(0.63_0.182_24.3_/_0.12)] px-3.5 py-3 text-left text-[oklch(0.63_0.182_24.3)] hover:bg-[oklch(0.63_0.182_24.3_/_0.2)]"
+              className="press-static flex w-full items-center gap-2.5 rounded-lg border border-[oklch(0.63_0.182_24.3_/_0.5)] bg-[oklch(0.63_0.182_24.3_/_0.12)] px-3.5 py-3 text-left text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)] hover:bg-[oklch(0.63_0.182_24.3_/_0.2)]"
             >
               <ShieldAlert className="size-[22px] shrink-0" aria-hidden="true" />
               <span className="flex flex-col gap-0.5">
@@ -536,7 +536,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
               <SwapLabel on={open} from="목록 보기" to="목록 닫기" className="ml-auto shrink-0 text-xs font-bold" />
             </button>
           ) : (
-            <div className="flex w-full items-center gap-2.5 rounded-lg border border-[oklch(0.678_0.134_152.4_/_0.5)] bg-[oklch(0.678_0.134_152.4_/_0.12)] px-3.5 py-3 text-[oklch(0.651_0.137_152.5)]">
+            <div className="flex w-full items-center gap-2.5 rounded-lg border border-[oklch(0.678_0.134_152.4_/_0.5)] bg-[oklch(0.678_0.134_152.4_/_0.12)] px-3.5 py-3 text-[oklch(0.4_0.137_152.5)] dark:text-[oklch(0.72_0.137_152.5)]">
               <ShieldCheck className="size-[22px] shrink-0" aria-hidden="true" />
               <span className="flex flex-col gap-0.5">
                 <b className="text-[15px]">빠진 것 없음</b>
@@ -550,7 +550,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
           <div className="flex flex-col gap-1 text-xs text-muted-foreground">
             {presetText && <span>보스 프리셋: {presetText}</span>}
             {!!refreshNote && (
-              <div className="text-[oklch(0.63_0.182_24.3)]">
+              <div className="text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]">
               {refreshNote}
             </div>
             )}
@@ -585,7 +585,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
         )}
         {n === 0 && (
           <div className="flex flex-col items-center gap-2 tile px-4 py-9 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-[oklch(0.678_0.134_152.4_/_0.16)] text-[oklch(0.651_0.137_152.5)]">
+            <span className="flex size-12 items-center justify-center rounded-full bg-[oklch(0.678_0.134_152.4_/_0.16)] text-[oklch(0.4_0.137_152.5)] dark:text-[oklch(0.72_0.137_152.5)]">
               <Check className="size-6" aria-hidden="true" />
             </span>
             <b className="text-base text-balance">빠진 것 없음</b>
