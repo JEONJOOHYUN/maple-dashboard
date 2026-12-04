@@ -28,19 +28,22 @@ const shapeOf = (table: Readonly<Record<string, string>>, ch: string): string[] 
  * The coin at (ox, oy) and what is written beside it, ending as the game ends it: `tail` columns of white after the
  * last glyph, a column of the pill's round edge, a column of its shadow, then the panel.
  */
-function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number = MESO_LINE.tail) {
+function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number = MESO_LINE.tail, storage = false) {
   const glyphs = [...text].map((ch) => shapeOf(MESO_GLYPHS, ch));
   const from = ox + MESO_LINE.left + 20;
   const end = from + glyphs.reduce((w, rows) => w + rows[0].length + 1, -1) + tail;
+  // The storage window: a round edge of three columns, the coin in a grey button, the line a row lower.
+  const edge = storage ? [[0xfcfcfc, 0xffffff], [0xe9ebec, 0xcacfd1], [0xdadddf, 0xcfd2d4]] : [[0xfbfcfc, 0xdce0e1], [0xd0d3d5, 0xd0d3d5]];
   for (let y = oy; y < oy + 22; y++) {
     for (let x = ox; x < end; x++) put(img, x, y, MESO_LINE.paper);
-    put(img, end, y, y % 2 ? 0xfbfcfc : 0xdce0e1);
-    put(img, end + 1, y, 0xd0d3d5);
+    edge.forEach(([odd, even], i) => put(img, end + i, y, y % 2 ? odd : even));
+    if (storage) for (let x = ox + 16; x < ox + MESO_LINE.left + 6; x++) put(img, x, y, 0x9ba5ad);
   }
+  const top = MESO_LINE.tops[storage ? 1 : 0];
   icon(img, COIN, ox, oy);
   let x = from;
   for (const rows of glyphs) {
-    rows.forEach((row, r) => [...row].forEach((c, i) => c === "#" && put(img, x + i, oy + MESO_LINE.top + r, MESO_LINE.ink)));
+    rows.forEach((row, r) => [...row].forEach((c, i) => c === "#" && put(img, x + i, oy + top + r, MESO_LINE.ink)));
     x += rows[0].length + 1;
   }
 }
@@ -192,6 +195,21 @@ test("the end of the line is known by its shape: a last digit that is narrow mov
   const img = inventory("424억4559만1283", []);
   for (let y = 150; y < 190; y++) for (let x = 58 + 7 * 3 + MESO_LINE.tail; x < 400; x++) put(img, x, y, GREY);
   assert.equal(readCapture(img).meso, null);
+});
+
+test("the storage window's line is read too: after its button, a row lower, a wider edge", () => {
+  const read = (text: string, cutAt?: number) => {
+    const img = blank(400, 200);
+    mesoAt(img, 20, 160, text, MESO_LINE.tail, true);
+    if (cutAt === undefined) return readCapture(img).meso;
+    const cut = blank(cutAt, img.h);
+    for (let y = 0; y < img.h; y++) cut.data.set(img.data.subarray(y * img.w * 4, (y * img.w + cutAt) * 4), y * cutAt * 4);
+    return readCapture(cut).meso;
+  };
+  assert.equal(read("5만"), 50_000);
+  assert.equal(read("50억5만"), 5_000_050_000);
+  assert.equal(read("609억1787만4971"), 60_917_874_971);
+  assert.equal(read("50억5만", 58 + 7 * 2 + 12), null, "cut after 50억");
 });
 
 test("the line's text as a number", () => {

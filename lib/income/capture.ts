@@ -72,17 +72,29 @@ function runsOf(ink: (x: number, y: number) => boolean, x0: number, x1: number, 
   return runs;
 }
 
-// The meso: one colour on white, right of the coin, ten rows tall. The white ends in the pill's round edge: nine
-// columns after a digit of full width (ten after a 1, which is narrower), then one column of the edge's own
-// shades, and two columns on the panel's grey. Offsets are from the coin's box.
-export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, top: 5, rows: 10, left: 18, tail: 9, slack: 3, beyond: 0xd1d4d6 };
+// The meso: one colour on white, right of the coin, ten rows tall. Two windows draw it. The inventory: the white
+// starts right after the coin. The storage: the coin sits in a grey button, so the white starts after that, the
+// line is a row lower, and the pill's round edge is a column wider. In both the white ends in that edge: nine
+// columns after a digit of full width (ten after a 1, which is narrower), the edge's own shades, then the panel's
+// grey. Offsets are from the coin's box.
+export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, tops: [5, 6], rows: 10, left: 18, skip: 12, tail: 9, slack: 3, edge: 3, beyond: 0xd1d4d6 };
 
-function mesoLine(img: Pixels, [ox, oy]: [number, number]): { meso: number | null; box: Box } {
-  const rows = Array.from({ length: MESO_LINE.rows }, (_, i) => oy + MESO_LINE.top + i);
-  const x0 = ox + MESO_LINE.left;
+/** The line beside the coin, read at each height it is drawn at: the first that gives a number. */
+function mesoLine(img: Pixels, coin: [number, number]): { meso: number | null; box: Box } {
+  const tries = MESO_LINE.tops.map((top) => lineAt(img, coin, top));
+  return tries.find((t) => t.meso !== null) ?? tries[0];
+}
+
+function lineAt(img: Pixels, [ox, oy]: [number, number], top: number): { meso: number | null; box: Box } {
+  const rows = Array.from({ length: MESO_LINE.rows }, (_, i) => oy + top + i);
+  const written = (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.ink || at(img, x, y) === MESO_LINE.paper);
+  const panel = (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.beyond);
+  // Past what stands between the coin and the white (the storage's button).
+  let x0 = ox + MESO_LINE.left;
+  while (x0 < ox + MESO_LINE.left + MESO_LINE.skip && !written(x0)) x0++;
   // The line ends where the white it is written on does.
   let x1 = x0;
-  while (x1 < img.w && rows.every((y) => at(img, x1, y) === MESO_LINE.ink || at(img, x1, y) === MESO_LINE.paper)) x1++;
+  while (x1 < img.w && written(x1)) x1++;
   const runs = runsOf((x, y) => at(img, x, y) === MESO_LINE.ink, x0, x1 - 1, rows);
   const from = runs[0]?.x ?? x0;
   const last = runs.at(-1);
@@ -90,15 +102,12 @@ function mesoLine(img: Pixels, [ox, oy]: [number, number]): { meso: number | nul
   const box = { x: from - 3, y: rows[0] - 3, w: to - from + 6, h: MESO_LINE.rows + 6 };
   // The number is whole only when the line runs to the pill's own end: one that stops at the picture's edge, or
   // at something lying over it, would be read as its first digits. The end is known by its shape, not by one
-  // distance (the last glyph's own width moves it): room after the last glyph, a column that is the round edge
-  // (not flat grey: that is something grey lying over the line), then the panel.
+  // distance (the last glyph's own width moves it): room after the last glyph, a column or more of the round edge
+  // (not flat grey at once: that is something grey lying over the line), then the panel.
   const room = x1 - to;
-  const whole =
-    !!last &&
-    room >= MESO_LINE.tail - 1 &&
-    room <= MESO_LINE.tail + MESO_LINE.slack &&
-    rows.some((y) => at(img, x1, y) !== MESO_LINE.beyond) &&
-    rows.every((y) => at(img, x1 + 2, y) === MESO_LINE.beyond);
+  let edge = 1;
+  while (edge <= MESO_LINE.edge && !panel(x1 + edge)) edge++;
+  const whole = !!last && room >= MESO_LINE.tail - 1 && room <= MESO_LINE.tail + MESO_LINE.slack && !panel(x1) && edge <= MESO_LINE.edge;
   const text = runs.map((r) => MESO_GLYPHS[r.shape] ?? "?").join("");
   return { meso: whole && !text.includes("?") ? mesoOfLine(text) : null, box };
 }
