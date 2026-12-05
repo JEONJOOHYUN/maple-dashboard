@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatKoreanMeso, koreanUnits } from "./format.ts";
+import { eok, formatKoreanMeso, koreanUnits } from "./format.ts";
+
+test("eok: 만 under 1억, 억 with two decimals under 1,000억, whole 억 under 1조, then 조 and 억", () => {
+  assert.equal(eok(0), "0");
+  assert.equal(eok(9_999), "9,999");
+  assert.equal(eok(63_410_000), "6,341만");
+  assert.equal(eok(915_000_000), "9.15억");
+  assert.equal(eok(506_200_000_000), "5,062억");
+  assert.equal(eok(21_510_700_000_000), "21조 5,107억");
+  assert.equal(eok(-915_000_000), "-9.15억");
+  assert.equal(eok(Number.NaN), "—");
+});
 
 test("korean units change every 10,000 (만 · 억 · 조 · 경)", () => {
   assert.equal(koreanUnits(0), "0");

@@ -10,7 +10,8 @@ import { FIRST_DAY, SHARD_FEE, dayHunt, pricesOfDay, yearOf, type HuntDay } from
 import { heldOf, overHeld, textOfMeso, type DayInput } from "@/lib/income/records";
 import type { PricesNow } from "@/lib/income/server";
 import { cn } from "@/lib/utils";
-import { dayLabel, mesoShort, money, type Unit } from "./format";
+import { dayLabel, money, type Unit } from "./format";
+import { eok } from "@/lib/format";
 import { PickCapture, ShotView, nothingRead, useCapture } from "./capture";
 import { DayPicker } from "./day-picker";
 import { MarkText, MesoField, NOT_READ, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCapture, useSend, type Marks } from "./parts";
@@ -240,7 +241,7 @@ export function RecordPanel({
             <span className={BIG}>{money(here, unit)}</span>
             <span className="flex flex-col text-xs text-muted-foreground">
               <span>
-                {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {mesoShort(use.shardPrice)} × {(100 - use.fee) / 100}
+                {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {eok(use.shardPrice)} × {(100 - use.fee) / 100}
               </span>
               <span>
                 = {koreanUnits(here.meso)} 메소 × 1억당 {formatNumber(use.wonPerEok)}원

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { LUCK_LEVELS, triesAt } from "@/lib/ev/luck";
-import { formatNumber, koreanUnits } from "@/lib/format";
+import { koreanUnits } from "@/lib/format";
 import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore } from "@/lib/number-text";
 import { Digits } from "@/components/ui/digits";
 import { pickWithArrows, tabStop } from "@/components/ui/roving";
@@ -327,21 +327,8 @@ export function pct(x: number): string {
   return `${v < 0.1 ? v.toFixed(4) : v.toFixed(2)}%`;
 }
 
-/**
- * Meso label in Korean units (만 · 억 · 조 · 경 change every 10,000):
- * under 1억 "6,341만", under 1조 "9.15억" / "5,062억", from 1조 "21조 5,107억".
- */
-export function eok(meso: number): string {
-  if (!Number.isFinite(meso)) return "—";
-  if (meso === 0) return "0";
-  const abs = Math.abs(meso);
-  if (abs < 1e4) return formatNumber(meso);
-  if (abs < 9999.5e4) return `${Math.round(meso / 1e4).toLocaleString("ko-KR")}만`;
-  const e = meso / 1e8;
-  if (abs < 999.995e8) return `${(Math.round(e * 100) / 100).toLocaleString("ko-KR")}억`;
-  if (abs < 9999.5e8) return `${Math.round(e).toLocaleString("ko-KR")}억`;
-  return koreanUnits(meso);
-}
+// Meso in Korean units: one function for the whole site (lib/format.ts), kept importable from here.
+export { eok } from "@/lib/format";
 
 /** Averages in tables (destroys · tries): fixed decimals with commas, Korean units from 10,000. */
 export function avg(n: number, digits: number): string {

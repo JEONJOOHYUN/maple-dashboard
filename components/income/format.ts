@@ -2,10 +2,10 @@
 import { formatNumber, koreanUnits } from "@/lib/format";
 import { weekdayLetter } from "@/lib/days";
 import type { Money } from "@/lib/income/calc";
-import { mesoShort } from "@/lib/income/format";
+import { eok } from "@/lib/format";
 
 // The 억 forms live in lib/ (the home page's server action uses them too); re-exported so the page imports one file.
-export { eokCell, eokLine, eokTiny, mesoShort } from "@/lib/income/format";
+export { eokCell, eokLine, eokTiny } from "@/lib/income/format";
 
 export type Unit = "won" | "meso";
 
@@ -13,7 +13,7 @@ export type Unit = "won" | "meso";
 export const money = (m: Money, unit: Unit): string => (unit === "won" ? `${formatNumber(m.won)}원` : `${koreanUnits(m.meso)} 메소`);
 
 /** A number inside a sentence that names what it is: no unit in 원 (the page's switch says it), the short form in 메소. */
-export const short = (m: Money, unit: Unit): string => (unit === "won" ? formatNumber(m.won) : mesoShort(m.meso));
+export const short = (m: Money, unit: Unit): string => (unit === "won" ? formatNumber(m.won) : eok(m.meso));
 
 /** The day of the month, and the weekday's letter, of "2026-11-25". */
 export const dateOf = (day: string): number => Number(day.slice(8));

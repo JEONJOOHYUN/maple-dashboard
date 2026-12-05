@@ -30,6 +30,22 @@ export function koreanUnits(value: number, keep = 2): string {
   return sign + parts.join(" ");
 }
 
+/**
+ * Meso label in Korean units (만 · 억 · 조 · 경 change every 10,000), the site's one short form:
+ * under 1억 "6,341만", under 1조 "9.15억" / "5,062억", from 1조 "21조 5,107억".
+ */
+export function eok(meso: number): string {
+  if (!Number.isFinite(meso)) return "—";
+  if (meso === 0) return "0";
+  const abs = Math.abs(meso);
+  if (abs < 1e4) return formatNumber(meso);
+  if (abs < 9999.5e4) return `${Math.round(meso / 1e4).toLocaleString("ko-KR")}만`;
+  const e = meso / 1e8;
+  if (abs < 999.995e8) return `${(Math.round(e * 100) / 100).toLocaleString("ko-KR")}억`;
+  if (abs < 9999.5e8) return `${Math.round(e).toLocaleString("ko-KR")}억`;
+  return koreanUnits(meso);
+}
+
 // 입력값 확인용으로 "5억 메소", "1조 2,345억 4,750만 메소"처럼 만 · 억 · 조 · 경 단위로 풀어 씁니다.
 export function formatKoreanMeso(value: number, { spaced = false } = {}): string {
   const rounded = Math.round(value);

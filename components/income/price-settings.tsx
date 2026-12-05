@@ -10,7 +10,7 @@ import { formatNumber } from "@/lib/format";
 import { MAX_SHARD_PRICE, MAX_WON_PER_EOK } from "@/lib/income/calc";
 import type { PriceInput } from "@/lib/income/records";
 import type { PricesNow } from "@/lib/income/server";
-import { mesoShort } from "./format";
+import { eok } from "@/lib/format";
 import { NOT_SAVED, Problem, useSend } from "./parts";
 
 const MAN = 10_000;
@@ -49,7 +49,7 @@ export function PriceSettings({ prices, onSave }: { prices: PricesNow; onSave: (
         <SlidersHorizontal className="size-3.5" aria-hidden="true" />
         가격 설정
         <span className="font-num text-muted-foreground max-sm:hidden">
-          조각 {mesoShort(prices.shardPrice)} · 1억당 {formatNumber(prices.wonPerEok)}원
+          조각 {eok(prices.shardPrice)} · 1억당 {formatNumber(prices.wonPerEok)}원
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="가격 설정" className="w-72 gap-3.5 p-3.5">
