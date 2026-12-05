@@ -71,10 +71,17 @@ const HOMEWORK = [
   { key: "bosses", label: "주간 보스", unit: "마리 남음", done: "다 잡음" },
 ] as const;
 
-/** The three homework lines, as the homework page counts them at its top (lib/homework/model.ts homeworkLeft). */
+const quiet = (text: string) => <span className="text-xs font-semibold text-muted-foreground">{text}</span>;
+
+/**
+ * The three homework lines, as the homework page counts them at its top (lib/homework/model.ts homeworkLeft). While
+ * NEXON has not filled today's dailies, the daily line says so in place of a number that is not real yet.
+ */
 export const homeworkLines = (left: HomeworkLeft, href?: string): Line[] =>
   HOMEWORK.map(({ key, label, unit, done }) =>
-    left[key] > 0
-      ? { label, value: amount(String(left[key]), unit, true), lead: true, href }
-      : { label, value: <span className="text-xs font-semibold text-muted-foreground">{done}</span>, href }
+    key === "today" && left.behind
+      ? { label, value: quiet("넥슨 갱신 전"), href }
+      : left[key] > 0
+        ? { label, value: amount(String(left[key]), unit, true), lead: true, href }
+        : { label, value: quiet(done), href }
   );

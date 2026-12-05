@@ -131,7 +131,8 @@ export function summarize(chars: CharHomework[], accounts: AccountHomework[]): {
 }
 
 /** What is left of the homework the homework page counts at its top: today, this week's contents, the weekly bosses. */
-export type HomeworkLeft = { today: number; week: number; bosses: number };
+/** `behind` = NEXON has not filled today's daily homework yet (the homework page's BehindLine): today's number is not real yet. */
+export type HomeworkLeft = { today: number; week: number; bosses: number; behind: boolean };
 
 /**
  * The home tile's homework lines: the same three numbers the homework page shows at its top (summarize), so the two
@@ -144,9 +145,10 @@ export function homeworkLeft(board: {
   cards: unknown[];
   accounts: { problem?: string; failed: number }[];
   sum: { today: Tally; week: Tally; bosses: Tally };
+  behind: boolean;
 }): HomeworkLeft | null {
   if (!board.settled || board.cards.length === 0 || board.accounts.some((a) => a.problem || a.failed > 0)) return null;
-  return { today: board.sum.today.left, week: board.sum.week.left, bosses: board.sum.bosses.left };
+  return { today: board.sum.today.left, week: board.sum.week.left, bosses: board.sum.bosses.left, behind: board.behind };
 }
 
 /** What is left on a card, in a few words: counts for the long lists, names for the short ones. */

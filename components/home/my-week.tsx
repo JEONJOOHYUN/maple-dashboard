@@ -6,7 +6,7 @@ import { Lines, amount, homeworkLines } from "./my-week-rows";
 import { WeekTabs } from "./week-tabs";
 
 /** What a visitor who is not signed in sees: made-up numbers, and the badge says so. A member sees their own (MyWeekLines). */
-const SAMPLE_HOMEWORK = homeworkLines({ today: 0, week: 5, bosses: 12 });
+const SAMPLE_HOMEWORK = homeworkLines({ today: 0, week: 5, bosses: 12, behind: false });
 const SAMPLE_MONEY = [
   { label: "사냥 수익", value: amount("+12.7", "억") },
   { label: "보스 수익", value: amount("+134", "억") },

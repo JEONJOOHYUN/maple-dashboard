@@ -160,8 +160,10 @@ test("the home page says the homework page's own top numbers, and only when they
   const fine = { failed: 0 };
   // The tallies the homework page shows at its top (summarize), so the two pages say the same.
   const sum = summarize([charHomework(main), charHomework(idle)], [accountHomework([main])]);
-  const board = { settled: true, cards: [{}, {}], accounts: [fine], sum };
-  assert.deepEqual(homeworkLeft(board), { today: sum.today.left, week: sum.week.left, bosses: sum.bosses.left });
+  const board = { settled: true, cards: [{}, {}], accounts: [fine], sum, behind: false };
+  assert.deepEqual(homeworkLeft(board), { today: sum.today.left, week: sum.week.left, bosses: sum.bosses.left, behind: false });
+  // NEXON not caught up with the reset: said so, as the homework page does.
+  assert.equal(homeworkLeft({ ...board, behind: true })?.behind, true);
   // Nothing on show: no number.
   assert.equal(homeworkLeft({ ...board, cards: [] }), null);
   // The pick is not kept with the account yet: the homework page may show the characters of an old cookie.
