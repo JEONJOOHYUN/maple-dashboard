@@ -28,6 +28,7 @@ import {
 } from "@/lib/mvp/mvp";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
+import { fullOf, isSparse, sparseOf } from "@/lib/mvp/saved";
 import { ZEBRA_HEAD, ZEBRA_ROW, ZEBRA_SCROLL, ZEBRA_TABLE } from "@/components/ui/zebra";
 import { Reveal, useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useSelfGlide } from "@/components/ui/glide";
@@ -50,7 +51,7 @@ const mdw = (day: string) => `${md(day)}(${weekdayLetter(day)})`;
 type Item = { id: string; name: string; cash: string; price: string };
 type ShopItem = { id: string; name: string; credit: string; price: string };
 type Settings = {
-  /** 2 = 부티크 기프트 rows (2026-11-17). Older saves are upgraded on read, see `upgrade`. */
+  /** 2 = 부티크 기프트 rows (2026-11-17). Older full saves are upgraded on read, see `upgrade`; saves since 2026-12-05 keep only the changed fields (lib/mvp/saved). */
   v?: number;
   /** "이미 깐 것": gifts opened and tickets received. */
   opened: { n: string; t: string };
@@ -76,8 +77,8 @@ type Settings = {
 const SETTINGS_V = 2;
 const itemOf = (i: (typeof MVP_ITEMS)[number]): Item => ({ id: i.id, name: i.name, cash: String(i.cash), price: String(i.ticketMan ?? i.auctionEok) });
 /**
- * What the page starts from: the items and rates the site has now (the admin page changes them). They reach someone
- * who has not saved anything yet; a save keeps its whole item list, so later changes do not reach it.
+ * What the page starts from: the items and rates the site has now (the admin page changes them). A save keeps only
+ * what the person changed, so a later admin change reaches every field they did not touch.
  */
 const defaultSettings = (items: typeof MVP_ITEMS, shop: typeof CREDIT_SHOP, rates: Rates): Settings => ({
   v: SETTINGS_V,
@@ -114,6 +115,12 @@ function upgrade(raw: Partial<Settings>, defaults: Settings, cash: typeof MVP_IT
     items.splice(at < 0 ? items.length : at + 1, 0, itemOf(cash.find((i) => i.id === BOUTIQUE_OPEN_ID)!));
   }
   return { ...s, items, v: SETTINGS_V };
+}
+/** What is stored: the changed fields only (since 2026-12-05), or a whole Settings from before; nothing = the defaults. */
+function settingsOf(raw: unknown, defaults: Settings, cash: typeof MVP_ITEMS): Settings {
+  if (isSparse(raw)) return fullOf(raw, defaults);
+  if (raw && typeof raw === "object" && Object.keys(raw).length > 0) return upgrade(raw as Partial<Settings>, defaults, cash);
+  return defaults;
 }
 /** Tickets from ten opens the opened row counts on: the average without the 500+ jackpots (user, 2026-11-17: 30.6). */
 const TICKETS_PER_10 = ticketsPer10();
@@ -232,13 +239,13 @@ export function MvpCalculator() {
   const cash = mvpItems(values);
   const rates = marketNow(values);
   const defaults = useMemo(() => defaultSettings(cash, creditShop(values), rates), [cash, values, rates]);
-  const [settings, setSettings] = useStored<Settings>("mvp:settings2", defaults);
+  const [stored, setStored] = useStored<unknown>("mvp:settings2", null);
   const [chargeOpen, setChargeOpen] = useState(false);
   const [draft, setDraft] = useState({ name: "", cash: "", price: "" });
   const [shopDraft, setShopDraft] = useState({ name: "", credit: "", price: "" });
 
   // Kept between renders (the stored text and the defaults are), so the sale below is worked out only when they change.
-  const s = useMemo(() => upgrade(settings, defaults, cash), [settings, defaults, cash]);
+  const s = useMemo(() => settingsOf(stored, defaults, cash), [stored, defaults, cash]);
   // Not before the clock is known: the server render and the first paint show only the placeholder below.
   const ready = now !== 0;
   const sale = useMemo(() => (ready ? saleOf(s, rates) : null), [ready, s, rates]);
@@ -246,7 +253,7 @@ export function MvpCalculator() {
   // A row cannot be given a height: the box inside its one cell is, and the row follows it.
   const boutiqueBox = useRef<HTMLDivElement>(null);
   useSelfGlide(boutiqueBox, s.boutiqueShow);
-  const update = (patch: Partial<Settings>) => setSettings((prev) => ({ ...upgrade(prev, defaults, cash), ...patch }));
+  const update = (patch: Partial<Settings>) => setStored((prev: unknown) => sparseOf({ ...settingsOf(prev, defaults, cash), ...patch }, defaults));
 
   if (now === 0) {
     return (
