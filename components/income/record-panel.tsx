@@ -2,11 +2,12 @@
 
 import { useEffect, useId, useState } from "react";
 import { Info } from "lucide-react";
+import { Segment } from "@/components/ev/ui";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { formatNumber, koreanUnits } from "@/lib/format";
 import { FIRST_DAY, SHARD_FEE, huntMeso, wonOf, yearOf, type HuntDay } from "@/lib/income/calc";
-import { heldOf, textOfMeso, type DayInput } from "@/lib/income/records";
+import { heldOf, overHeld, textOfMeso, type DayInput } from "@/lib/income/records";
 import type { PricesNow } from "@/lib/income/server";
 import { cn } from "@/lib/utils";
 import { dayLabel, mesoShort, money, type Unit } from "./format";
@@ -17,6 +18,12 @@ import { MarkText, MesoField, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCap
 const STEPS = ["메소 · 조각 비우기", "사냥", "끝나고 캡처"];
 const LAST_STEP = STEPS.length - 1;
 const ROW = "grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2.5";
+/** A day already kept is added to (a second hunt) or corrected; a day with nothing kept is simply recorded. */
+type Mode = "add" | "fix";
+const MODES: { id: Mode; label: string }[] = [
+  { id: "add", label: "더하기" },
+  { id: "fix", label: "고치기" },
+];
 
 /** The top of the page: one day's record (today unless another day is chosen). */
 export function RecordPanel({
@@ -28,6 +35,7 @@ export function RecordPanel({
   missed,
   onNeed,
   onSave,
+  onAdd,
 }: {
   today: string;
   prices: PricesNow;
@@ -41,6 +49,8 @@ export function RecordPanel({
   /** A day of this year was chosen: its records are brought when they are not here. */
   onNeed: (year: number) => void;
   onSave: (input: DayInput) => Promise<boolean>;
+  /** A second hunt of the day, added to what it keeps ("over" = the sum is more than a record holds). */
+  onAdd: (input: DayInput) => Promise<boolean | "over">;
 }) {
   const [day, setDay] = useState(today);
   const mesoId = useId();
@@ -52,39 +62,80 @@ export function RecordPanel({
   const stuck = !ready && missed.has(year);
   useEffect(() => onNeed(year), [year, onNeed]);
 
-  // What was typed for a day stays with that day; a kept day starts from its record. Nothing is typed before the
-  // day's year is read: what was typed would stand in for the record that comes, and be saved over it.
+  // A kept day opens on 더하기: a second capture of the day is far more often a second hunt than a correction.
+  const [modes, setModes] = useState<Record<string, Mode>>({});
+  // The server found the day's sum over what a record holds (another device added meanwhile).
+  const [tooMuch, setTooMuch] = useState(false);
+  const mode: Mode = kept ? (modes[day] ?? "add") : "fix";
+  const adding = mode === "add";
+  // What was typed stays with its day and tab; 고치기 starts from the record, 더하기 from nothing. Nothing is typed
+  // before the day's year is read: what was typed would stand in for the record that comes, and be saved over it.
+  const slot = `${day}|${mode}`;
   const [typed, setTyped] = useState<Record<string, { meso: string; shards: string }>>({});
-  const fields = typed[day] ?? { meso: kept ? textOfMeso(kept.meso) : "", shards: kept ? String(kept.shards) : "" };
-  // Which of the two came off a capture, for the day on show: typing in a field makes it the person's own again.
-  const [marked, setMarked] = useState<{ day: string; marks: Marks }>({ day, marks: {} });
-  const marks = marked.day === day ? marked.marks : {};
+  const fields = typed[slot] ?? { meso: kept && !adding ? textOfMeso(kept.meso) : "", shards: kept && !adding ? String(kept.shards) : "" };
+  // Which of the two came off a capture, for the day and tab on show: typing in a field makes it the person's own again.
+  const [marked, setMarked] = useState<{ slot: string; marks: Marks }>({ slot, marks: {} });
+  const marks = marked.slot === slot ? marked.marks : {};
   const setField = (name: "meso" | "shards") => (text: string) => {
-    setTyped((t) => ({ ...t, [day]: { ...fields, [name]: text } }));
-    setMarked({ day, marks: { ...marks, [name]: undefined } });
+    setTyped((t) => ({ ...t, [slot]: { ...fields, [name]: text } }));
+    setMarked({ slot, marks: { ...marks, [name]: undefined } });
+    setTooMuch(false);
   };
-  const { busy, failed, send } = useSend();
-  // A capture fills the fields once the day's own record is known (before that they are locked).
+  const { busy, failed, send, clear } = useSend();
+  // A capture fills the fields once the day's own record is known (before that they are locked). It belongs to the day
+  // and tab it was taken on: a read still running when either changes is dropped, not poured into the other tab.
   const { shot, take } = useCapture((read) => {
     if (!ready) return;
     const next = fromCapture(read, fields);
-    setTyped((t) => ({ ...t, [day]: next.fields }));
-    setMarked({ day, marks: next.marks });
-  }, day);
+    setTyped((t) => ({ ...t, [slot]: next.fields }));
+    setMarked({ slot, marks: next.marks });
+    setTooMuch(false);
+  }, slot);
   const wasRead = marks.meso === "read" || marks.shards === "read";
 
-  const { meso, shards, over, overMeso, overShards } = heldOf(fields.meso, fields.shards);
+  const held = heldOf(fields.meso, fields.shards);
+  const { meso, shards } = held;
+  // 더하기: the limits are on the day's sum.
+  const keptMeso = kept?.meso ?? 0;
+  const keptShards = kept?.shards ?? 0;
+  const sumOver = overHeld(keptMeso + meso, keptShards + shards);
+  const overMeso = held.overMeso || (adding && sumOver.overMeso);
+  const overShards = held.overShards || (adding && sumOver.overShards);
+  const over = overMeso || overShards || tooMuch;
   const empty = !fields.meso.trim() && !fields.shards.trim();
-  const total = huntMeso({ meso, shards, shardPrice: prices.shardPrice, fee: SHARD_FEE });
-  const same = !!kept && kept.meso === meso && kept.shards === shards && kept.shardPrice === prices.shardPrice && kept.wonPerEok === prices.wonPerEok;
+  const priced = (m: number, s: number) => {
+    const total = huntMeso({ meso: m, shards: s, shardPrice: prices.shardPrice, fee: SHARD_FEE });
+    return { meso: total, won: wonOf(total, prices.wonPerEok) };
+  };
+  const here = priced(meso, shards);
+  // 더하기 shows the day at the prices in force now, as it will be kept.
+  const before = priced(keptMeso, keptShards);
+  const after = priced(keptMeso + meso, keptShards + shards);
+  // What the day gains: the difference, so the three lines add up (원 is rounded on the sum, not on each part).
+  const gain = { meso: after.meso - before.meso, won: after.won - before.won };
+  const same = !adding && !!kept && kept.meso === meso && kept.shards === shards && kept.shardPrice === prices.shardPrice && kept.wonPerEok === prices.wonPerEok;
+  const nothing = adding && meso === 0 && shards === 0;
+  const pick = (next: Mode) => {
+    setModes((m) => ({ ...m, [day]: next }));
+    setTooMuch(false);
+    clear();
+  };
   const save = async () => {
     // Over a limit: the button stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
-    if (over) return document.getElementById(overMeso ? mesoId : shardsId)?.focus();
-    // The record is what the fields start from now.
-    if (!(await send(() => onSave({ day, meso, shards })))) return;
-    setTyped((t) => Object.fromEntries(Object.entries(t).filter(([d]) => d !== day)));
-    setMarked({ day, marks: {} });
+    if (overMeso || overShards) return document.getElementById(overMeso ? mesoId : shardsId)?.focus();
+    const input = { day, meso, shards };
+    const ok = await send(async () => {
+      if (!adding) return onSave(input);
+      const got = await onAdd(input);
+      setTooMuch(got === "over");
+      return got === true;
+    });
+    if (!ok) return;
+    // The record is what the fields start from now; 더하기 starts empty again for the next hunt.
+    setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith(`${day}|`))));
+    setMarked({ slot, marks: {} });
   };
+  const dayWord = day === today ? "오늘" : dayLabel(day, false);
 
   return (
     <section className="grid gap-2 tile p-2 md:grid-cols-2" aria-labelledby="income-record">
@@ -135,8 +186,9 @@ export function RecordPanel({
       </div>
 
       <div className="flex min-w-0 flex-col gap-3.5 rounded-xl bg-muted p-5">
+        {kept && <Segment label="기록 방식" value={mode} onChange={pick} options={MODES} />}
         <div className="flex min-h-8 items-center">
-          <span className="text-xs font-semibold text-muted-foreground">{wasRead ? "읽은 값" : "끝나고 들고 있는 것"}</span>
+          <span className="text-xs font-semibold text-muted-foreground">{adding ? (wasRead ? "이번 사냥 · 읽은 값" : "이번 사냥 끝나고 들고 있는 것") : wasRead ? "읽은 값" : "끝나고 들고 있는 것"}</span>
         </div>
         <label className={ROW}>
           <span className="text-sm font-semibold">
@@ -153,19 +205,33 @@ export function RecordPanel({
           <ShardField id={shardsId} value={fields.shards} onChange={setField("shards")} disabled={!ready} mark={marks.shards} invalid={overShards} describedBy={overShards ? overId : undefined} />
         </label>
         <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3.5">
-          <span className="text-xs font-semibold text-muted-foreground">{day === today ? "오늘" : dayLabel(day, false)} 사냥 수익</span>
-          <span className="font-num text-[34px] leading-[1.1] whitespace-nowrap text-primary-text sm:text-[40px]">{money({ meso: total, won: wonOf(total, prices.wonPerEok) }, unit)}</span>
-          <span className="flex flex-col text-xs text-muted-foreground">
-            <span>
-              {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {mesoShort(prices.shardPrice)} × {(100 - SHARD_FEE) / 100}
+          {adding && (
+            <dl className="mb-1.5 flex flex-col gap-1 text-[13px] text-muted-foreground">
+              <div className="flex justify-between gap-3">
+                <dt>{dayWord} 지금까지</dt>
+                <dd className="font-num">{money(before, unit)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>이번 사냥</dt>
+                <dd className="font-num">+ {money(gain, unit)}</dd>
+              </div>
+            </dl>
+          )}
+          <span className="text-xs font-semibold text-muted-foreground">{adding ? `더하면 ${dayWord} 사냥 수익` : `${dayWord} 사냥 수익`}</span>
+          <span className="font-num text-[34px] leading-[1.1] whitespace-nowrap text-primary-text sm:text-[40px]">{money(adding ? after : here, unit)}</span>
+          {!adding && (
+            <span className="flex flex-col text-xs text-muted-foreground">
+              <span>
+                {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {mesoShort(prices.shardPrice)} × {(100 - SHARD_FEE) / 100}
+              </span>
+              <span>
+                = {koreanUnits(here.meso)} 메소 × 1억당 {formatNumber(prices.wonPerEok)}원
+              </span>
             </span>
-            <span>
-              = {koreanUnits(total)} 메소 × 1억당 {formatNumber(prices.wonPerEok)}원
-            </span>
-          </span>
+          )}
         </div>
         {over && <Problem id={overId}>{OVER_HELD}</Problem>}
-        {failed && <Problem>{NOT_SAVED}</Problem>}
+        {failed && !tooMuch && <Problem>{NOT_SAVED}</Problem>}
         {stuck && (
           <Problem>
             {year}년 기록을 못 불러옴
@@ -174,8 +240,8 @@ export function RecordPanel({
             </Button>
           </Problem>
         )}
-        <Button size="lg" className="h-11 text-[15px] font-bold" disabled={!!busy || !ready || empty || same} onClick={save}>
-          {busy || (!ready && !stuck) ? <Spinner /> : same ? "저장됨" : wasRead ? "확인하고 저장" : kept ? "다시 저장" : "저장"}
+        <Button size="lg" className="h-11 text-[15px] font-bold" disabled={!!busy || !ready || empty || same || nothing} onClick={save}>
+          {busy || (!ready && !stuck) ? <Spinner /> : adding ? `${dayWord} 기록에 더하기` : same ? "저장됨" : kept ? "고친 값으로 저장" : wasRead ? "확인하고 저장" : "저장"}
         </Button>
       </div>
     </section>

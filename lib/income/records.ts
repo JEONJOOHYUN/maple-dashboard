@@ -50,11 +50,13 @@ export const textOfMeso = (meso: number): string => {
   return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
 };
 
+/** Which of the two is more than a record holds (a day's sum too, when a hunt is added: page and server alike). */
+export const overHeld = (meso: number, shards: number) => ({ overMeso: meso > MAX_MESO, overShards: shards > MAX_SHARDS });
+
 /** What the two fields say, and whether it is more than a record holds. */
 export function heldOf(mesoText: string, shardText: string): { meso: number; shards: number; over: boolean; overMeso: boolean; overShards: boolean } {
   const meso = mesoOfText(mesoText);
   const shards = Math.round(parseNum(shardText));
-  const overMeso = meso > MAX_MESO;
-  const overShards = shards > MAX_SHARDS;
+  const { overMeso, overShards } = overHeld(meso, shards);
   return { meso, shards, over: overMeso || overShards, overMeso, overShards };
 }

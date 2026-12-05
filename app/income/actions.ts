@@ -5,7 +5,7 @@ import { addDays, kstDate } from "@/lib/enhance/kst";
 import { syncBoss } from "@/lib/income/boss";
 import type { HuntDay } from "@/lib/income/calc";
 import { cleanDate, cleanDay, cleanPrices, cleanYear } from "@/lib/income/records";
-import { OPEN_DAYS, readBossDays, readRange, removeDay, saveDay, savePrices, type PricesNow, type Range } from "@/lib/income/server";
+import { OPEN_DAYS, addToDay, readBossDays, readRange, removeDay, saveDay, savePrices, type PricesNow, type Range } from "@/lib/income/server";
 import { allowAttempt } from "@/lib/rate-limit";
 
 // 내 수익 is a member page: every call checks the session again (a call without one is answered "guest", the
@@ -21,6 +21,15 @@ export async function saveIncomeDay(raw: unknown, keepPrices: boolean): Promise<
   const input = cleanDay(raw, kstDate(Date.now()));
   if (!input || !(await allowed("save", member.id, 120))) return "failed";
   return (await saveDay(member.id, input, keepPrices === true)) ?? "failed";
+}
+
+/** Adds a second hunt to the day's record ("over" = the sum is more than a record holds). */
+export async function addIncomeDay(raw: unknown): Promise<HuntDay | "over" | "guest" | "failed"> {
+  const member = await getMember();
+  if (!member) return "guest";
+  const input = cleanDay(raw, kstDate(Date.now()));
+  if (!input || !(await allowed("save", member.id, 120))) return "failed";
+  return (await addToDay(member.id, input)) ?? "failed";
 }
 
 export async function removeIncomeDay(day: unknown): Promise<"ok" | "guest" | "failed"> {

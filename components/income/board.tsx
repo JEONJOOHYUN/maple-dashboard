@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { readIncomeYear, removeIncomeDay, saveIncomeDay, saveIncomePrices, syncIncomeBoss } from "@/app/income/actions";
+import { addIncomeDay, readIncomeYear, removeIncomeDay, saveIncomeDay, saveIncomePrices, syncIncomeBoss } from "@/app/income/actions";
 import { Segment } from "@/components/ev/ui";
 import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
@@ -127,6 +127,11 @@ export function Board({ data }: { data: IncomeOpen }) {
 
   const putDay = (day: string, next: HuntDay[]) => setHunt((list) => withRange(list, day, day, next));
   const save = (keepPrices: boolean) => (input: DayInput) => answer(saveIncomeDay(input, keepPrices), (got) => putDay(got.day, [got]));
+  const add = async (input: DayInput) => {
+    let over = false;
+    const ok = await answer(addIncomeDay(input), (got) => (got === "over" ? (over = true) : putDay(got.day, [got])));
+    return over ? ("over" as const) : ok;
+  };
   const remove = (day: string) => answer(removeIncomeDay(day), () => putDay(day, []));
   const keepPrices = (input: PriceInput) => answer(saveIncomePrices(input), setPrices);
 
@@ -155,7 +160,7 @@ export function Board({ data }: { data: IncomeOpen }) {
           </div>
         }
       />
-      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={save(false)} />
+      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={save(false)} onAdd={add} />
       <div className="grid gap-2 sm:grid-cols-3">
         <section className={STAT}>
           <Stat title="이번 주 · 목 ~ 수" value={money(huntOf(inWeek.parts), unit)}>

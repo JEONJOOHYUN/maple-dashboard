@@ -7,7 +7,7 @@ import { siteValues } from "@/lib/site-values/server";
 import { market } from "@/lib/site-values/values";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { SHARD_FEE, bossOf, dayTable, huntOf, rangeSum, weekOf, type BossSum, type HuntDay, type Money } from "./calc";
-import type { DayInput, PriceInput } from "./records";
+import { overHeld, type DayInput, type PriceInput } from "./records";
 
 /** What the page opens with reaches this far back: the year's graph, and the game week that began last year. */
 export const OPEN_DAYS = 370;
@@ -108,6 +108,14 @@ export async function memberIncome(memberId: string, now = Date.now()): Promise<
   return { ...range, today, prices: await pricesNow(settings), connected: !accounts.error && (accounts.count ?? 0) > 0, first, firstHunt: hunt };
 }
 
+/** The prices a record made now is kept with (the member's own, else the site's). null = they could not be read. */
+async function pricesToKeep(memberId: string) {
+  const settings = await readIncomeSettings(memberId);
+  if (!settings) return null;
+  const prices = await pricesNow(settings);
+  return { shard_price: prices.shardPrice, fee: SHARD_FEE, won_per_eok: prices.wonPerEok };
+}
+
 /**
  * Keeps one day's record. A day recorded from the top of the page takes the prices in force now (recording today
  * again after a price change follows it); a day corrected in its row (`keepPrices`) keeps the prices it was made
@@ -121,15 +129,55 @@ export async function saveDay(memberId: string, input: DayInput, keepPrices: boo
     if (changed.error) return null;
     if (changed.data.length) return dayOf(changed.data[0] as DayRow);
   }
-  const settings = await readIncomeSettings(memberId);
-  if (!settings) return null;
-  const prices = await pricesNow(settings);
+  const prices = await pricesToKeep(memberId);
+  if (!prices) return null;
   const made = await db
     .from("income_days")
-    .upsert({ user_id: memberId, day: input.day, meso: input.meso, shards: input.shards, shard_price: prices.shardPrice, fee: SHARD_FEE, won_per_eok: prices.wonPerEok, updated_at: now }, { onConflict: "user_id,day" })
+    .upsert({ user_id: memberId, day: input.day, meso: input.meso, shards: input.shards, ...prices, updated_at: now }, { onConflict: "user_id,day" })
     .select(DAY_COLUMNS)
     .single();
   return made.error ? null : dayOf(made.data as DayRow);
+}
+
+/**
+ * A second hunt of the day: what it brought is added to what the day keeps now, read here rather than taken from the
+ * page (another device may have added since the page was opened), at the prices in force now. "over" = the sum is
+ * more than a record holds. null = it could not be kept.
+ *
+ * Two adds at once must not both start from the same sum (one hunt would be lost): the sum is written only while the
+ * row still holds what was read (or, for a new day, only if no row has appeared), and read again otherwise.
+ */
+export async function addToDay(memberId: string, input: DayInput): Promise<HuntDay | "over" | null> {
+  const db = supabaseAdmin();
+  const prices = await pricesToKeep(memberId);
+  if (!prices) return null;
+  // Each lost race means another add went in, so n adds at once need at most n tries.
+  for (let tries = 0; tries < 8; tries++) {
+    const kept = await db.from("income_days").select("meso, shards").eq("user_id", memberId).eq("day", input.day).maybeSingle();
+    if (kept.error) return null;
+    const meso = Number(kept.data?.meso ?? 0) + input.meso;
+    const shards = Number(kept.data?.shards ?? 0) + input.shards;
+    const over = overHeld(meso, shards);
+    if (over.overMeso || over.overShards) return "over";
+    const row = { meso, shards, ...prices, updated_at: new Date().toISOString() };
+    if (!kept.data) {
+      const made = await db.from("income_days").insert({ user_id: memberId, day: input.day, ...row }).select(DAY_COLUMNS).single();
+      if (!made.error) return dayOf(made.data as DayRow);
+      if (made.error.code !== "23505") return null; // 23505 = another add made the row first: read it again
+      continue;
+    }
+    const changed = await db
+      .from("income_days")
+      .update(row)
+      .eq("user_id", memberId)
+      .eq("day", input.day)
+      .eq("meso", kept.data.meso)
+      .eq("shards", kept.data.shards)
+      .select(DAY_COLUMNS);
+    if (changed.error) return null;
+    if (changed.data.length) return dayOf(changed.data[0] as DayRow);
+  }
+  return null;
 }
 
 /** Takes one day's record out (true also when there was none). */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanNumberText } from "../number-text.ts";
-import { cleanDate, cleanDay, cleanPrices, cleanYear, heldOf, mesoIsWhole, mesoOfText, textOfMeso } from "./records.ts";
+import { cleanDate, cleanDay, cleanPrices, cleanYear, heldOf, mesoIsWhole, mesoOfText, overHeld, textOfMeso } from "./records.ts";
 
 const TODAY = "2026-12-04";
 
@@ -66,6 +66,9 @@ test("what the two fields hold, and when it is too much", () => {
   // Which field is over, for the field the save button sends the focus to.
   assert.deepEqual([heldOf("10000.1", "0").overMeso, heldOf("10000.1", "0").overShards], [true, false]);
   assert.deepEqual([heldOf("1", "100,001").overMeso, heldOf("1", "100,001").overShards], [false, true]);
+  // A hunt added to the day: the limits are on the sum (a record holds 1조 and 10만 pieces at most).
+  assert.deepEqual(overHeld(600_000_000_000 + 400_000_000_000, 50_000 + 50_000), { overMeso: false, overShards: false });
+  assert.deepEqual(overHeld(600_000_000_000 + 400_000_000_001, 50_000 + 50_001), { overMeso: true, overShards: true });
 });
 
 test("a whole number above what a record holds is told as too much, not cut short", () => {
