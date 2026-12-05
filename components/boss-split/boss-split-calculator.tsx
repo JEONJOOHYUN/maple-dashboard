@@ -16,6 +16,7 @@ import { SteadyText } from "@/components/ui/steady-text";
 import { SoftButton } from "@/components/ui/soft-button";
 import { NumberField, parseNum } from "@/components/ev/ui";
 import { useStored } from "@/lib/use-stored";
+import { useDropFocus } from "@/components/ui/focus-after";
 
 const COUNT_OPTIONS = [2, 3, 4, 5, 6] as const;
 const MAX_MEMBERS = 6;
@@ -92,6 +93,7 @@ export function BossSplitCalculator() {
   const [items, setItems] = useState<Item[]>(() => [createItem()]);
   const [stored, setStored] = useStored<Settings>("bossSplit:settings", DEFAULT_SETTINGS);
   const settings = useMemo(() => cleanSettings(stored), [stored]);
+  const dropFocus = useDropFocus();
   const { count, mode, percents, fee: feePercent } = settings;
   const update = (patch: Partial<Settings>) => setStored((prev) => ({ ...cleanSettings(prev), ...patch }));
   const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
@@ -218,6 +220,7 @@ export function BossSplitCalculator() {
           <h2 className="text-base font-bold">판매가</h2>
           <button
             type="button"
+            data-add-row="split-items"
             onClick={() => setItems((prev) => [...prev, createItem()])}
             className="relative inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-dashed border-border pr-3 pl-2.5 text-[13px] text-muted-foreground transition-[color,background-color,border-color,scale] after:absolute after:-inset-1 hover:border-primary hover:text-primary-text"
           >
@@ -248,7 +251,12 @@ export function BossSplitCalculator() {
                 <div className="mt-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}
+                  data-drop-row="split-items"
+                  onClick={(e) => {
+                    // One item left has no 빼기: "아이템 추가" takes the focus.
+                    dropFocus(e.currentTarget, () => document.querySelector<HTMLElement>('[data-add-row="split-items"]'));
+                    setItems((prev) => prev.filter((x) => x.id !== item.id));
+                  }}
                   aria-label={`아이템 ${index + 1} 빼기`}
                   className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
                 >

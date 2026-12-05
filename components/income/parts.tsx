@@ -52,9 +52,16 @@ export function ShardField({ value, onChange, disabled, id, mark, invalid, descr
 export const OVER_HELD = "메소는 1조, 조각은 10만 개까지 적을 수 있어요";
 export const NOT_SAVED = "저장 못 함 · 잠시 뒤 다시";
 
-/** One red line under the fields (`id`: the fields it is about point at it with aria-describedby). */
+/**
+ * One red line under the fields. With `id` it is about fields, which point at it with aria-describedby; without one
+ * (a save, a read or a load that failed) it is an alert, read out when it shows up, as failures are on other pages.
+ */
 export function Problem({ children, id }: { children: ReactNode; id?: string }) {
-  return <p id={id} className="flex items-center justify-between gap-2 text-[13px] font-semibold text-destructive">{children}</p>;
+  return (
+    <p id={id} role={id ? undefined : "alert"} className="flex items-center justify-between gap-2 text-[13px] font-semibold text-destructive">
+      {children}
+    </p>
+  );
 }
 
 /**

@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { Face } from "@/components/revenue/face";
 import { SheetHead } from "@/components/revenue/sheet-head";
 import { ACCOUNT_COLORS, DIFF_STYLE, chip, focus, problemLine, sheetPanel } from "@/components/revenue/styles";
+import { MissedLine } from "@/components/revenue/missed-line";
 import { buttonVariants } from "@/components/ui/button";
 import { Digits } from "@/components/ui/digits";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -461,7 +462,7 @@ export function Board({ data }: { data: BoardData | null }) {
             </p>
           )
       )}
-      {failed > 0 && <p className={problemLine}>{failed}명의 스케줄러를 못 받음 → 새로 고침</p>}
+      <MissedLine failed={failed} />
 
       {nothing ? (
         <Message title="게임 스케줄러에 등록한 숙제 없음" sub="게임에서 등록하면 여기에 보임 · 다른 캐릭터는 위의 캐릭터 버튼으로" />

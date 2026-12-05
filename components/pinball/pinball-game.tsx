@@ -457,7 +457,7 @@ export function PinballGame() {
               </SoftButton>
             </div>
             {(status === "error") && (
-              <div className="text-xs text-destructive">
+              <div role="alert" className="text-xs text-destructive">
               물리 엔진 불러오기 실패 · 새로고침
             </div>
             )}

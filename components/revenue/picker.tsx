@@ -10,6 +10,7 @@ import { MAX_PICKED, SCAN_MIN_LEVEL } from "@/lib/revenue/data";
 import { cn } from "@/lib/utils";
 import { CharCard, GoButton, NameSearch, Tabs, charGrid, headBtn, pickCard as card } from "@/components/revenue/pick-parts";
 import { focus } from "@/components/revenue/styles";
+import { useDropFocus } from "@/components/ui/focus-after";
 import type { Char } from "@/components/revenue/use-data";
 
 /** A NEXON account in use: its key's name, its colour dot and how its character list came back. */
@@ -55,6 +56,7 @@ export function Picker({
   const [acc, setAcc] = useState("all");
   const [world, setWorld] = useState("all");
   const [restOpen, setRestOpen] = useState(false);
+  const dropFocus = useDropFocus();
   const colorOf = (account: string) => (accounts.length > 1 ? accounts.find((a) => a.account === account)?.color : undefined);
   const counts = new Map(all.map((c) => [c.ocid, bossRows(states[c.ocid]).filter((r) => !r.monthly).length]));
   const bossCount = (c: Char) => counts.get(c.ocid) ?? 0;
@@ -101,7 +103,16 @@ export function Picker({
                 </button>
               )}
               {!registered && (
-                <button type="button" onClick={() => onRemove(a.account)} className={cn(cardBtn, "font-semibold text-muted-foreground hover:text-foreground")}>
+                <button
+                  type="button"
+                  aria-label={`${a.label} 빼기`}
+                  data-drop-row="accounts"
+                  onClick={(e) => {
+                    dropFocus(e.currentTarget, () => document.querySelector<HTMLElement>('[data-add-row="accounts"]'));
+                    onRemove(a.account);
+                  }}
+                  className={cn(cardBtn, "font-semibold text-muted-foreground hover:text-foreground")}
+                >
                   빼기
                 </button>
               )}
@@ -113,7 +124,7 @@ export function Picker({
               내 정보에서 추가 · 삭제
             </IntentLink>
           ) : (
-            <button type="button" onClick={onAdd} className={addTile}>
+            <button type="button" data-add-row="accounts" onClick={onAdd} className={addTile}>
               {plus}
               API 키 추가
             </button>

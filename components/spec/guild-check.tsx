@@ -409,7 +409,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
 
       {asOf && <p className="px-0.5 text-xs font-semibold text-primary-text">{asOfLabel(asOf)}</p>}
 
-      {got.broken && <Message title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}
+      {got.broken && <Message live="alert" title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}
 
       {/* It fades out before it leaves, so the table under it does not jump the moment the last member arrives. */}
       {loading && (
@@ -625,12 +625,12 @@ export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
         {view.kind === "guild" && <GuildResult guild={view.guild} pieces={view.pieces} others={view.others} />}
         {view.kind === "pick" && <WorldPick name={view.name} guilds={view.guilds} />}
         {view.kind === "empty" && <Message title="길드 검색" sub="길드원마다 놓친 0차 스킬 · 연합의 의지 · 하이퍼 패시브 · 링크 · 펫 버프를 표 하나로" />}
-        {view.kind === "notFound" && <Message title={`“${view.name}” 길드 없음`} sub="길드 이름 확인 · 영문은 대소문자까지 같아야 함" />}
-        {view.kind === "limit" && <Message title="길드 검색 잠시 멈춤" sub="짧은 시간에 너무 많이 검색 → 1시간 안에 다시 됨" />}
-        {view.kind === "busy" && <Message title="오늘 길드 검색 한도 다 씀" sub="넥슨 API 하루 한도 보호 → 내일 다시 · 개인 검색은 그대로 됨" />}
-        {view.kind === "quota" && <Message title="오늘 조회 한도 다 씀" sub="넥슨 API 하루 한도 → 내일 다시" />}
-        {view.kind === "maintenance" && <Message title="넥슨 점검 중" sub="점검이 끝나면 다시 검색" />}
-        {view.kind === "failed" && <Message title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}
+        {view.kind === "notFound" && <Message live="status" title={`“${view.name}” 길드 없음`} sub="길드 이름 확인 · 영문은 대소문자까지 같아야 함" />}
+        {view.kind === "limit" && <Message live="alert" title="길드 검색 잠시 멈춤" sub="짧은 시간에 너무 많이 검색 → 1시간 안에 다시 됨" />}
+        {view.kind === "busy" && <Message live="alert" title="오늘 길드 검색 한도 다 씀" sub="넥슨 API 하루 한도 보호 → 내일 다시 · 개인 검색은 그대로 됨" />}
+        {view.kind === "quota" && <Message live="alert" title="오늘 조회 한도 다 씀" sub="넥슨 API 하루 한도 → 내일 다시" />}
+        {view.kind === "maintenance" && <Message live="alert" title="넥슨 점검 중" sub="점검이 끝나면 다시 검색" />}
+        {view.kind === "failed" && <Message live="alert" title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}
       </div>
 
       <div className="flex flex-col gap-1 text-xs leading-relaxed text-muted-foreground">

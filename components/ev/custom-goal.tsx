@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus, X } from "lucide-react";
 import { arrowTurn, dashedHover, pct, stepButton } from "@/components/ev/ui";
 import { ALL_STAT_CATS, OPTION_GROUPS, type CustomCond, type SlotOption } from "@/lib/ev/potential";
-import { useFocusAfter } from "@/components/ui/focus-after";
+import { useDropFocus } from "@/components/ui/focus-after";
 import { Reveal } from "@/components/ui/reveal";
 import { Digits } from "@/components/ui/digits";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -63,7 +63,7 @@ export function CustomGoal({
   const inSet = (si: number, selector: string) => root.current?.querySelector<HTMLElement>(`[data-set="${si}"] ${selector}`) ?? null;
   // The row whose button takes the focus when a list closes on a pick (null = the control just above the list).
   const back = useRef<number | null>(null);
-  const focusAfter = useFocusAfter();
+  const dropFocus = useDropFocus();
 
   const setConds = (si: number, conds: CustomCond[]) => onChange(sets.map((s, i) => (i === si ? conds : s)));
   const pick = (si: number, row: number, option: SlotOption) => {
@@ -108,7 +108,10 @@ export function CustomGoal({
                   <button
                     type="button"
                     aria-label={`세트 ${si + 1} 지우기`}
-                    onClick={() => {
+                    data-drop-row="goal-sets"
+                    onClick={(e) => {
+                      // One set left has no 지우기: "+ 세트 추가" takes the focus, or that set's first control.
+                      dropFocus(e.currentTarget, () => root.current?.querySelector<HTMLElement>("[data-add-set]") ?? inSet(0, "button"));
                       onChange(sets.filter((_, i) => i !== si));
                       setPicking(null);
                     }}
@@ -160,12 +163,11 @@ export function CustomGoal({
                       </Step>
                       <button
                         type="button"
-                        data-drop={ri}
+                        data-drop-row={`goal-${si}`}
                         aria-label={`${option.label} 빼기`}
-                        onClick={() => {
-                          // The row leaves with the focus on it: the 빼기 of the row that takes its place gets it, else
-                          // the row before, else the first option of the list an emptied set opens.
-                          focusAfter(() => inSet(si, `[data-drop="${Math.min(ri, conds.length - 2)}"]`) ?? inSet(si, ".reveal button:enabled"));
+                        onClick={(e) => {
+                          // An emptied set opens its list: its first option takes the focus.
+                          dropFocus(e.currentTarget, () => inSet(si, ".reveal button:enabled"));
                           setConds(si, conds.filter((_, i) => i !== ri));
                           setPicking(null);
                         }}
@@ -250,6 +252,7 @@ export function CustomGoal({
       {sets.length < MAX_SETS && sets.every((s) => s.length > 0) && (
         <button
           type="button"
+          data-add-set
           onClick={() => {
             onChange([...sets, []]);
             setPicking(null);

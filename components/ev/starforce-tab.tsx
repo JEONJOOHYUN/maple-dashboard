@@ -45,6 +45,7 @@ import { koreanUnits } from "@/lib/format";
 import { copyImage, type ImageCopyResult } from "@/lib/canvas-image";
 import type { QuoteImageData } from "@/lib/ev/quote-image";
 import { SoftButton } from "@/components/ui/soft-button";
+import { useDropFocus } from "@/components/ui/focus-after";
 
 const EVENTS: { id: StarEvent; label: string }[] = [
   { id: "none", label: "기본" },
@@ -96,6 +97,7 @@ function AddButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
+      data-add-row="cart"
       onClick={onClick}
       // The transparent border is the edge where shadows are not drawn (forced colours); the padding gives its 1px back.
       className="relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-background pr-[9px] pl-[7px] text-xs whitespace-nowrap text-muted-foreground shadow-tile transition-[box-shadow,color,scale] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-primary-text hover:shadow-tile-hover active:scale-[0.96]"
@@ -279,7 +281,12 @@ export function StarforceTab() {
     { meso: 0, destroys: 0, tries: 0 },
   );
 
-  const removeFromCart = (id: string) => setCart((prev) => prev.filter((x) => x.id !== id));
+  const dropFocus = useDropFocus();
+  // The emptied cart leaves the first 담기 of the table to go on from.
+  const removeFromCart = (id: string, pressed: HTMLElement) => {
+    dropFocus(pressed, () => document.querySelector<HTMLElement>('[data-add-row="cart"]'));
+    setCart((prev) => prev.filter((x) => x.id !== id));
+  };
   // The quote's last lines, on the page and in the picture alike.
   const finalTitle = `최종 견적 (×${mult})`;
   const beforeMult = `배율 전 ${eok(sum.meso)} 메소 · ${won(sum.meso)}`;
@@ -866,7 +873,8 @@ export function StarforceTab() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => removeFromCart(c.id)}
+                              data-drop-row="cart-list"
+                              onClick={(e) => removeFromCart(c.id, e.currentTarget)}
                               aria-label={`${c.item} ${c.from} → ${c.to}성 빼기`}
                               className="relative h-7 shrink-0 rounded-md tile-edge px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out after:absolute after:-inset-1.5 hover:text-destructive active:scale-[0.96]"
                             >
@@ -931,7 +939,8 @@ export function StarforceTab() {
                       <td className="py-1 text-right">
                         <button
                           type="button"
-                          onClick={() => removeFromCart(c.id)}
+                          data-drop-row="cart-table"
+                          onClick={(e) => removeFromCart(c.id, e.currentTarget)}
                           aria-label={`${c.item} 빼기`}
                           // 28px to look at, 40px to press (the row is 52px tall).
                           className="relative inline-flex size-7 items-center justify-center rounded-md text-muted-foreground after:absolute after:-inset-1.5 hover:bg-muted hover:text-destructive"

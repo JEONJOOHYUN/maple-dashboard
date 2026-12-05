@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
 import { formatNumber, koreanUnits } from "@/lib/format";
 import { SoftButton } from "@/components/ui/soft-button";
+import { useDropFocus } from "@/components/ui/focus-after";
 
 const man = (won: number) => `${(Math.round(won / 1000) / 10).toLocaleString("ko-KR")}만`;
 const won = (v: number) => `${koreanUnits(v, Infinity)}원`;
@@ -253,6 +254,7 @@ export function MvpCalculator() {
   // A row cannot be given a height: the box inside its one cell is, and the row follows it.
   const boutiqueBox = useRef<HTMLDivElement>(null);
   useSelfGlide(boutiqueBox, s.boutiqueShow);
+  const dropFocus = useDropFocus();
   const update = (patch: Partial<Settings>) => setStored((prev: unknown) => sparseOf({ ...settingsOf(prev, defaults, cash), ...patch }, defaults));
 
   if (now === 0) {
@@ -566,7 +568,11 @@ export function MvpCalculator() {
                         <button
                           type="button"
                           aria-label={`${r.item!.name} 빼기`}
-                          onClick={() => update({ items: s.items.filter((x) => x.id !== r.id) })}
+                          data-drop-row="mvp-items"
+                          onClick={(e) => {
+                            dropFocus(e.currentTarget, () => document.querySelector<HTMLElement>('[data-add-row="mvp-items"]'));
+                            update({ items: s.items.filter((x) => x.id !== r.id) });
+                          }}
                           // The `after` box widens it to the finger upwards and sideways: under it may be the fold button.
                           className="relative inline-flex size-8 items-center justify-center rounded-md text-muted-foreground after:absolute after:-inset-x-2 after:-top-2 after:bottom-0 hover:text-destructive"
                         >
@@ -619,6 +625,7 @@ export function MvpCalculator() {
           <span className="text-xs text-muted-foreground">아이템 추가</span>
           <input
             aria-label="추가할 아이템 이름"
+            data-add-row="mvp-items"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value.slice(0, 30) })}
             placeholder="플래티넘 애플"
@@ -707,7 +714,11 @@ export function MvpCalculator() {
                           <button
                             type="button"
                             aria-label={`${it.name} 빼기`}
-                            onClick={() => update({ shop: s.shop.filter((x) => x.id !== it.id) })}
+                            data-drop-row="mvp-shop"
+                            onClick={(e) => {
+                              dropFocus(e.currentTarget, () => document.querySelector<HTMLElement>('[data-add-row="mvp-shop"]'));
+                              update({ shop: s.shop.filter((x) => x.id !== it.id) });
+                            }}
                             className="relative inline-flex size-8 items-center justify-center rounded-md text-muted-foreground after:absolute after:-inset-2 hover:text-destructive"
                           >
                             <X className="size-3.5" aria-hidden="true" />
@@ -723,6 +734,7 @@ export function MvpCalculator() {
               <span className="text-xs text-muted-foreground">크레딧샵 물건 추가</span>
               <input
                 aria-label="추가할 크레딧샵 물건 이름"
+                data-add-row="mvp-shop"
                 value={shopDraft.name}
                 onChange={(e) => setShopDraft({ ...shopDraft, name: e.target.value.slice(0, 30) })}
                 placeholder="물건 이름"

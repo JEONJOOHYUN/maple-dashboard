@@ -45,7 +45,8 @@ import { ItemImg } from "@/components/revenue/item-img";
 import { Loot, type LootLine } from "@/components/revenue/loot";
 import { SheetHead } from "@/components/revenue/sheet-head";
 import { useSiteValues } from "@/components/site-values";
-import { DIFF_STYLE, chip, focus, hoverRing, lineTile, openRing, pickedRing, problemLine, sheetPanel } from "@/components/revenue/styles";
+import { DIFF_STYLE, chip, focus, hoverRing, lineTile, openRing, pickedRing, sheetPanel } from "@/components/revenue/styles";
+import { MissedLine } from "@/components/revenue/missed-line";
 import type { Char } from "@/components/revenue/use-data";
 import type { RevenueSettings } from "@/components/revenue/use-settings";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -362,7 +363,7 @@ export function Board({
           </SoftButton>
         </div>
       </div>
-      {failed > 0 && <p className={problemLine}>{failed}명의 스케줄러를 못 받음 → 새로 고침</p>}
+      <MissedLine failed={failed} />
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-[1.4fr_1fr_1fr]">
         <div className={cn(stat, "col-span-2 lg:col-span-1")}>

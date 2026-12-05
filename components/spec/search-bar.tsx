@@ -10,6 +10,7 @@ import { SwapLabel } from "@/components/ui/swap-icon";
 import { SoftButton } from "@/components/ui/soft-button";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
+import { useDropFocus } from "@/components/ui/focus-after";
 
 /** One line for both tabs, so switching tabs never moves the tab row. */
 export const SPEC_DESCRIPTION = "닉네임 · 길드 → 돈 거의 안 들이고 채울 수 있는데 놓친 스펙 찾기";
@@ -94,6 +95,7 @@ export function SearchBar<T>({
   // The button stays on with an empty field: pressing it says what is missing, in the field itself (no line pushed in).
   const [empty, setEmpty] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const dropFocus = useDropFocus();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const q = text.trim();
@@ -166,7 +168,17 @@ export function SearchBar<T>({
               >
                 {recent.nameOf(item)}
               </SoftButton>
-              <button type="button" onClick={() => recent.drop(item)} aria-label={recent.dropLabel(item)} className={RECENT_DROP}>
+              <button
+                type="button"
+                data-drop-row={`recent-${label}`}
+                onClick={(e) => {
+                  // The last one gone takes the list away: the search field goes on.
+                  dropFocus(e.currentTarget, () => field.current);
+                  recent.drop(item);
+                }}
+                aria-label={recent.dropLabel(item)}
+                className={RECENT_DROP}
+              >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
             </span>
