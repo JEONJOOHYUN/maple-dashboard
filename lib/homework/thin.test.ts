@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { charHomework, type HomeworkState } from "./model.ts";
-import { fillThin, isThin, latestFull, registrationsOf } from "./thin.ts";
+import { dailyBehind, dailyPending, fillThin, isThin, latestFull, needsFill, registrationsOf } from "./thin.ts";
 import { bossRows } from "../revenue/calc.ts";
 
 const boss = (content_name: string, difficulty: string, registered: boolean, cleared: boolean, cycle = "bossWeekly") => ({
@@ -55,6 +55,42 @@ test("thin answer, filled: the registered bosses and dailies are back and not do
 test("thin answer: a full answer, or nothing to fill from, is left as it came", () => {
   assert.equal(fillThin(full, registrationsOf(full)), full);
   assert.equal(fillThin(thin, null), thin);
+});
+
+// Right after the daily reset NEXON can answer a full day with no daily homework registered yet (00:13 on 2026-12-06:
+// no daily rows, or every row unflagged), the date already today's.
+const dailyEmpty: HomeworkState = { ...full, daily_contents: [] };
+const dailyUnflagged: HomeworkState = {
+  ...full,
+  daily_contents: (full.daily_contents ?? []).map((r) => ({ ...r, registration_flag: "false", now_count: 0, quest_state: r.type === "quest" ? "0" : r.quest_state })),
+};
+
+test("daily list not filled yet: told apart, filled from the latest full day as not done, and said to be behind", () => {
+  assert.equal(dailyPending(dailyEmpty), true);
+  assert.equal(dailyPending(dailyUnflagged), true);
+  assert.equal(dailyPending(full), false);
+  assert.equal(isThin(dailyEmpty), false);
+  assert.equal(needsFill(dailyEmpty), true);
+  const reg = registrationsOf(full);
+  for (const today of [dailyEmpty, dailyUnflagged]) {
+    const hw = charHomework(fillThin(today, reg));
+    // The 일일 퀘스트 row is account-wide (counted on the account, not the character): one daily of its own.
+    assert.deepEqual([hw.today.done, hw.today.total], [0, 1]);
+    assert.equal(dailyBehind(today, reg), true);
+  }
+  // A character with no daily homework at all: nothing comes back, and it is not behind.
+  assert.equal(dailyBehind(dailyEmpty, registrationsOf(dailyEmpty)), false);
+  assert.equal(dailyBehind(full, reg), false);
+  // Not in since the reset is not NEXON being behind: waiting would not change it.
+  assert.equal(dailyBehind(thin, reg), false);
+});
+
+test("daily list not filled yet: only the dailies come back, today's own boss list stands", () => {
+  // 카오스 벨룸 taken off the in-game scheduler since the full day: it must stay off.
+  const today: HomeworkState = { ...dailyEmpty, boss_contents: (full.boss_contents ?? []).map((b) => (b.content_name === "카오스 벨룸" ? { ...b, registration_flag: "false", complete_flag: "false" } : b)) };
+  const filled = fillThin(today, registrationsOf(full));
+  assert.equal(filled.boss_contents, today.boss_contents);
+  assert.deepEqual(charHomework(filled).bosses.items.map((b) => b.name), ["하드 루시드"]);
 });
 
 const NOW = Date.parse("2026-11-26T00:30:00+09:00");

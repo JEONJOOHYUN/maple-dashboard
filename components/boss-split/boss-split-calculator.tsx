@@ -404,7 +404,7 @@ export function BossSplitCalculator() {
                         </button>
                       ))}
                     </div>
-                    <span className="text-xs text-pretty text-muted-foreground">{card.cross ? `메소마켓으로 보내요 · 수수료 ${MARKET_PCT}%` : "같은 서버에서 바로 건네요"}</span>
+                    <span className="text-xs text-pretty text-muted-foreground">{card.cross ? `메소마켓으로 보냄 · 수수료 ${MARKET_PCT}%` : "같은 서버에서 바로 건넴"}</span>
                   </>
                 ) : (
                   <>

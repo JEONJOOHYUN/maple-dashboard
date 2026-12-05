@@ -5,6 +5,9 @@
 // weekly rows come whole either way). The registrations are taken from the character's latest full answer of the
 // last 14 days (what NEXON keeps); whether a row is done still comes from today's answer — a row it leaves out has
 // not been done since the reset. Shared by the homework server, the member's boss revenue and a browser key's.
+// Right after the daily reset even a full answer has no daily homework registered for a while (00:13 on 2026-12-06,
+// all six characters: no daily rows, or 18 with none flagged; the date already today's): its daily list is filled
+// the same way, and the page says NEXON has not caught up.
 import { addDays, kstDate } from "../kst.ts";
 import type { HomeworkState, SchedulerContent } from "./model.ts";
 import type { SchedulerBoss } from "../revenue/calc.ts";
@@ -25,6 +28,15 @@ export const isThin = (s: HomeworkState | null | undefined): boolean => !!s && (
  */
 export type Registrations = Pick<HomeworkState, "boss_contents" | "daily_contents" | "weekly_boss_clear_limit_count">;
 const onSchedule = (row: { registration_flag?: string }) => row.registration_flag === "true";
+/** No daily homework registered in this answer: NEXON has not filled the day's list yet, or none is on the scheduler. */
+export const dailyPending = (s: HomeworkState): boolean => !(s.daily_contents ?? []).some(onSchedule);
+/** An answer that takes its registrations from the latest full one. */
+export const needsFill = (s: HomeworkState): boolean => isThin(s) || dailyPending(s);
+/**
+ * NEXON left the daily list of a full answer empty while the character does have daily homework (`full` says so).
+ * A thin answer is a character not in since the reset: waiting would not change it, so it is not NEXON being behind.
+ */
+export const dailyBehind = (today: HomeworkState, full: Registrations | null): boolean => !isThin(today) && dailyPending(today) && (full?.daily_contents?.length ?? 0) > 0;
 export const registrationsOf = (s: HomeworkState): Registrations => ({
   boss_contents: (s.boss_contents ?? []).filter(onSchedule),
   daily_contents: (s.daily_contents ?? []).filter(onSchedule),
@@ -51,14 +63,20 @@ function merged<T>(full: T[], today: T[], key: (row: T) => string, reset: (row: 
   return [...out, ...now.values()];
 }
 
-/** Today's thin answer with the registrations of a full one. A full answer (or none to fill from) comes back as it is. */
+/**
+ * Today's answer with the registrations of a full one: a thin answer gets its bosses and dailies back, a full answer
+ * whose daily list NEXON has not filled yet gets its dailies only (its own boss list stands: a boss taken off the
+ * in-game scheduler since must stay off). Anything else, or nothing to fill from, comes back as it is.
+ */
 export function fillThin(today: HomeworkState, full: Registrations | null): HomeworkState {
-  if (!full || !isThin(today)) return today;
+  if (!full || !needsFill(today)) return today;
   const flag = (row: { registration_flag?: string }) => row.registration_flag;
+  const daily = merged(full.daily_contents ?? [], today.daily_contents ?? [], contentKey, notDone, flag);
+  if (!isThin(today)) return { ...today, daily_contents: daily };
   return {
     ...today,
     boss_contents: merged(full.boss_contents ?? [], today.boss_contents ?? [], bossKey, notCleared, flag),
-    daily_contents: merged(full.daily_contents ?? [], today.daily_contents ?? [], contentKey, notDone, flag),
+    daily_contents: daily,
     weekly_boss_clear_limit_count: today.weekly_boss_clear_limit_count || full.weekly_boss_clear_limit_count,
   };
 }

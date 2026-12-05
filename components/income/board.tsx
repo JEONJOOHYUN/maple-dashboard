@@ -44,7 +44,7 @@ const STAT = "flex min-w-0 flex-col gap-1 tile px-5 py-4";
 const BOSS_NOTE = {
   checking: "보스 기록 확인 중…",
   ready: "보스 수익에서 보기 →",
-  late: "방금 잡은 보스는 조금 뒤에 들어와요 →",
+  late: "방금 잡은 보스는 넥슨 자료가 갱신되면 들어옴 →",
   failed: "보스 기록을 못 불러옴 · 보스 수익에서 보기 →",
   unpicked: "보스 수익에서 캐릭터를 고르면 채워짐 →",
   unconnected: "API 키를 등록하면 채워짐 →",

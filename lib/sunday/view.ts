@@ -1,7 +1,7 @@
 import { nexonUrl } from "../nexon/url.ts";
 import { splitBenefit, type BenefitRow } from "./benefit.ts";
 import { THEMES, bundleLabel, bundleTheme, isBigBundle, type ThemeId } from "./bundles.ts";
-import { DAY, kstDate, kstStamp } from "../kst.ts";
+import { DAY, kstClock, kstDate } from "../kst.ts";
 import { SUNDAYS, addWeeks, dateLabel, noticeUrl, predictionTarget, upcomingSunday, type SundayWeek } from "./history.ts";
 import { HIT_WEEKS, recentHits, type HitRecord } from "./hits.ts";
 import { shownPrediction, type MlScores } from "./ml.ts";
@@ -133,8 +133,7 @@ export function weekView(w: SundayWeek): WeekView {
 function timeLabel(iso: string): string | null {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
-  // kstStamp ends in the time ("11/13 10:53").
-  return `${dateLabel(kstDate(t))} ${kstStamp(t).slice(-5)}`;
+  return `${dateLabel(kstDate(t))} ${kstClock(t)}`;
 }
 
 const odds = (r: BundleOdds): OddsView => ({ ...r, label: bundleLabel(r.id), theme: bundleTheme(r.id) ?? null, kind: kindOf(r.id) });

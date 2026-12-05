@@ -36,6 +36,9 @@ export function kstStamp(t: number): string {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
 
+/** "23:42" in KST: the clock part of kstStamp. */
+export const kstClock = (t: number) => kstStamp(t).slice(-5);
+
 /** "11/5" in KST. */
 export function kstShort(t: number): string {
   const d = new Date(t + H9);

@@ -10,7 +10,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { AUCTION_FEE_OPTIONS, type AuctionFee } from "@/lib/boss-split/boss-split-math";
 import { koreanUnits } from "@/lib/format";
-import { dayStart, kstDate } from "@/lib/kst";
+import { dayStart, kstClock, kstDate } from "@/lib/kst";
 import {
   bossMoney,
   bossRows,
@@ -46,7 +46,7 @@ import { Loot, type LootLine } from "@/components/revenue/loot";
 import { SheetHead } from "@/components/revenue/sheet-head";
 import { useSiteValues } from "@/components/site-values";
 import { DIFF_STYLE, chip, focus, hoverRing, lineTile, openRing, pickedRing, sheetPanel } from "@/components/revenue/styles";
-import { MissedLine } from "@/components/revenue/missed-line";
+import { MissedLine } from "@/components/revenue/notice-lines";
 import type { Char } from "@/components/revenue/use-data";
 import type { RevenueSettings } from "@/components/revenue/use-settings";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -197,7 +197,8 @@ type Row = {
   reward: number;
   material: number;
 };
-type CharView = { c: Char; state: SchedulerState | null | undefined; done: Row[]; left: Row[]; crystal: number; reward: number; leftSum: number; weeklyDone: number; limit: number };
+/** `monthly` = the month's one monthly boss: cleared this month (any week), on the scheduler still to do, or neither. */
+type CharView = { c: Char; state: SchedulerState | null | undefined; done: Row[]; left: Row[]; crystal: number; reward: number; leftSum: number; weeklyDone: number; limit: number; monthly: "done" | "yet" | "none" };
 
 /** The boss revenue of the picked characters this week. */
 export function Board({
@@ -284,6 +285,9 @@ export function Board({
           leftSum: left.reduce((a, r) => a + r.share, 0),
           weeklyDone: done.filter((r) => !r.monthly).length,
           limit: state?.weekly_boss_clear_limit_count ?? 12,
+          // From this week's answer itself: whether the month's clear is done does not wait for last week's scheduler
+          // (a row left out above until it is known would read as not done).
+          monthly: bossRows(state).some((r) => r.monthly && r.done) ? "done" : left.some((r) => r.monthly) ? "yet" : "none",
         };
       }),
     [chars, states, prev, day, terms]
@@ -339,7 +343,8 @@ export function Board({
   const failed = chars.filter((c) => states[c.ocid] === null || prev[c.ocid] === null).length;
   const reset = untilReset(now);
   const setP = (ocid: string, r: Row, n: number) => setParty((prev) => withParty(prev, ocid, r.boss, r.diff, n));
-  const time = loadedAt ? new Date(loadedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+  // KST like the homework page (the browser's own zone could be another), and the same word for it.
+  const time = loadedAt ? kstClock(loadedAt) : "";
 
   return (
     <div className="flex flex-col gap-2">
@@ -356,7 +361,7 @@ export function Board({
               <Spinner /> 받는 중… {chars.length - waiting} / {chars.length}
             </span>
           ) : (
-            time && `${time} 조회`
+            time && `${time} 기준`
           )}
           <SoftButton type="button" aria-label="새로 고침" onClick={onRefresh} disabled={waiting > 0} className={cn("grid size-8 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50", focus)}>
             <RotateCw className="size-4" aria-hidden="true" />
@@ -554,15 +559,18 @@ export function Board({
                   </span>
                 </span>
                 <span className="col-span-2 col-start-2 row-start-2 flex flex-col gap-[5px] lg:col-span-1 lg:col-start-3 lg:row-start-1">
-                  <span className="grid grid-cols-12 gap-[3px]" aria-hidden="true">
+                  {/* Twelve weekly cells, a gap, then the month's one (user, 2026-12-06): the same three looks. */}
+                  <span className="grid grid-cols-[repeat(12,minmax(0,1fr))_3px_minmax(0,1fr)] gap-[3px]" aria-hidden="true">
                     {Array.from({ length: 12 }, (_, k) => (
-                      <i key={k} className={cn("h-2 rounded-[3px]", k < v.weeklyDone ? "bg-primary" : k < v.weeklyDone + yet ? "shadow-[inset_0_0_0_1.5px_var(--primary)]" : "bg-muted")} />
+                      <i key={k} className={cn(BAR_CELL, k < v.weeklyDone ? BAR_DONE : k < v.weeklyDone + yet ? BAR_YET : BAR_EMPTY)} />
                     ))}
+                    <i />
+                    <i className={cn(BAR_CELL, v.monthly === "done" ? BAR_DONE : v.monthly === "yet" ? BAR_YET : BAR_EMPTY)} />
                   </span>
                   <span className="flex justify-between text-xs text-muted-foreground">
                     <span>주간 보스</span>
                     <span className="font-num">
-                      {v.weeklyDone} / {v.limit}
+                      {v.weeklyDone} / {v.limit} · 월간 {v.monthly === "done" ? 1 : 0} / 1
                     </span>
                   </span>
                 </span>
@@ -584,7 +592,8 @@ export function Board({
           {sheet && (
             <>
               <SheetHead face={faces[sheet.c.ocid]} name={sheet.c.name} index={sheetIdx} count={views.length} onStep={goSheet}>
-                Lv.{sheet.c.level} · {sheet.c.job} · 주간 보스 <span className="font-num">{sheet.weeklyDone} / {sheet.limit}</span>
+                Lv.{sheet.c.level} · {sheet.c.job} · 주간 보스 <span className="font-num">{sheet.weeklyDone} / {sheet.limit}</span> · 월간{" "}
+                <span className="font-num">{sheet.monthly === "done" ? 1 : 0} / 1</span>
               </SheetHead>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 pt-4 pb-2 lg:px-5">
                 <span className="font-num text-[26px] leading-tight text-primary-text">{won(sheet.crystal + sheet.reward)}</span>
@@ -647,6 +656,11 @@ export function Board({
 
 const stat = "flex flex-col gap-1.5 tile px-4 py-[18px] lg:px-5";
 const statLabel = "text-[13px] font-semibold text-muted-foreground";
+/** A cell of a character's boss bar: cleared, on the scheduler still to do, or not on it. */
+const BAR_CELL = "h-2 rounded-[3px]";
+const BAR_DONE = "bg-primary";
+const BAR_YET = "shadow-[inset_0_0_0_1.5px_var(--primary)]";
+const BAR_EMPTY = "bg-muted";
 /**
  * The sheet's table from 672px of room (wide enough for the boss name): crystal and drops share one money column so it
  * fits the 720px sheet. Below that each boss takes two lines.
@@ -752,7 +766,7 @@ function LeftRow({ r, zebra, onParty }: { r: Row; zebra: boolean; onParty: (n: n
         </span>
       </span>
       <PartyCell r={r} onParty={onParty} />
-      <span className="hidden text-center text-xs text-muted-foreground @2xl:col-span-6 @2xl:block">잡으면 보상 칸이 열려요</span>
+      <span className="hidden text-center text-xs text-muted-foreground @2xl:col-span-6 @2xl:block">잡으면 보상 칸이 열림</span>
       <span className="hidden text-right font-num whitespace-nowrap text-muted-foreground @2xl:block">{r.price ? <Digits>{crystal}</Digits> : crystal}</span>
     </div>
   );

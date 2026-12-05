@@ -9,14 +9,14 @@ import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import { ask, openMemberKey, type KeyProblem } from "@/lib/auth/nexon-key";
 import { unpackLabel } from "@/lib/auth/rules";
-import { kstDate, kstStamp } from "@/lib/kst";
+import { kstClock, kstDate } from "@/lib/kst";
 import { bossLines, untilReset, type SchedulerBoss } from "@/lib/revenue/calc";
 import { MAX_PICKED } from "@/lib/revenue/data";
 import { FAST, REFUSED_RETRIES, SLOW, listedOf, once, pacerPool, refusedWait, type Listed, type RawCharacterList } from "@/lib/nexon/open-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { accountHomework, charHomework, leftChips, mergeShared, summarize, untilDailyReset, type AccountHomework, type CharHomework, type HomeworkState } from "./model";
 import { PICK_COOKIE, cleanPick } from "./pick";
-import { fillThin, isThin, latestFull, schedulerAsk, type Registrations } from "./thin";
+import { dailyBehind, fillThin, latestFull, needsFill, schedulerAsk, type Registrations } from "./thin";
 
 /** Without a pick of the member's own: the highest characters of each account (one call each). */
 const PER_ACCOUNT = 12;
@@ -47,6 +47,8 @@ export type AccountView = {
   failed: number;
   /** When the oldest answer shown was asked for (ms); 0 = nothing was. */
   at: number;
+  /** Some answer had no daily homework yet where its character has some (dailyBehind): NEXON had not caught up. */
+  behind: boolean;
 };
 
 export const homeworkTag = (memberId: string) => `homework:${memberId}`;
@@ -186,7 +188,7 @@ function listOf(memberId: string, account: Opened, get: Get): Promise<Listed[]> 
   }
 }
 
-export type Answer = { at: number; /** As the scheduler says it now; 0 = it does not. */ level: number; hw: CharHomework; shared: AccountHomework; clears: number; limit: number; /** The boss lines boss revenue reads (lib/revenue/server.ts): one answer serves both pages. */ boss: SchedulerBoss[] };
+export type Answer = { at: number; /** NEXON had not filled the day's daily list yet (dailyBehind). */ behind: boolean; /** As the scheduler says it now; 0 = it does not. */ level: number; hw: CharHomework; shared: AccountHomework; clears: number; limit: number; /** The boss lines boss revenue reads (lib/revenue/server.ts): one answer serves both pages. */ boss: SchedulerBoss[] };
 
 /**
  * The registrations a thin answer lacks (lib/homework/thin.ts), from the character's latest full day: looked for once
@@ -214,9 +216,11 @@ export function answerOf(memberId: string, account: Opened, get: Get, ocid: stri
   return kept(memberId, account, ocid, async () => {
     const answer = await get<HomeworkState>(...schedulerAsk(ocid));
     if ("problem" in answer) throw new Refused(answer.problem);
-    // Not logged in since the reset: the registrations come from the latest full day (a failed search shows it as it came).
-    const state = isThin(answer.body) ? fillThin(answer.body, await fullOf(memberId, account, get, ocid).catch(() => null)) : answer.body;
-    return { at: Date.now(), level: state.character_level ?? 0, hw: charHomework(state), shared: accountHomework([state]), clears: state.weekly_boss_clear_count ?? 0, limit: state.weekly_boss_clear_limit_count ?? 0, boss: bossLines(state) };
+    // Not logged in since the reset, or NEXON not caught up with it: the registrations come from the latest full day
+    // (a failed search shows it as it came).
+    const full = needsFill(answer.body) ? await fullOf(memberId, account, get, ocid).catch(() => null) : null;
+    const state = fillThin(answer.body, full);
+    return { at: Date.now(), behind: dailyBehind(answer.body, full), level: state.character_level ?? 0, hw: charHomework(state), shared: accountHomework([state]), clears: state.weekly_boss_clear_count ?? 0, limit: state.weekly_boss_clear_limit_count ?? 0, boss: bossLines(state) };
   });
 }
 
@@ -269,12 +273,12 @@ async function memberHomework(memberId: string): Promise<{ accounts: AccountView
     lists.map(async ({ account, list, problem }): Promise<AccountView> => {
       const base = { id: account.id, name: account.name };
       const get = account.get;
-      if (problem || !get) return { ...base, problem: problem ?? "locked", chars: [], shared: mergeShared([]), failed: 0, at: 0 };
+      if (problem || !get) return { ...base, problem: problem ?? "locked", chars: [], shared: mergeShared([]), failed: 0, at: 0, behind: false };
       const asked = onShow(list, pick);
       const answers = await Promise.all(asked.map((c) => answerOf(memberId, account, get, c.ocid).catch((e) => problemOf(e))));
       const good = answers.filter((a): a is Answer => typeof a !== "string");
       // Nobody answered: the reason is the account's (maintenance, the day's call limit), not a character's.
-      if (asked.length > 0 && good.length === 0) return { ...base, problem: answers[0] as KeyProblem, chars: [], shared: mergeShared([]), failed: 0, at: 0 };
+      if (asked.length > 0 && good.length === 0) return { ...base, problem: answers[0] as KeyProblem, chars: [], shared: mergeShared([]), failed: 0, at: 0, behind: false };
       const chars: CharView[] = [];
       asked.forEach((c, i) => {
         const a = answers[i];
@@ -283,7 +287,7 @@ async function memberHomework(memberId: string): Promise<{ accounts: AccountView
         if (!pick && a.hw.today.total + a.hw.week.total + a.hw.bosses.total + a.hw.monthly.total === 0) return;
         chars.push({ ...c, level: a.level || c.level, hw: a.hw, clears: a.clears, limit: a.limit });
       });
-      return { ...base, chars, shared: mergeShared(good.map((a) => a.shared)), failed: answers.length - good.length, at: good.length ? Math.min(...good.map((a) => a.at)) : 0 };
+      return { ...base, chars, shared: mergeShared(good.map((a) => a.shared)), failed: answers.length - good.length, at: good.length ? Math.min(...good.map((a) => a.at)) : 0, behind: good.some((a) => a.behind) };
     })
   );
   return { accounts, picking: !!pick, settled };
@@ -320,7 +324,7 @@ export type Card = CharView & { accountId: number; chips: string[] };
 /** The four numbers at the top of the page, or of one account's tab. */
 export type Sum = ReturnType<typeof summarize>;
 /** An account as the screen draws it: its characters are in `cards`, its own four numbers in `sum`. */
-export type AccountBoard = Omit<AccountView, "chars" | "at"> & { sum: Sum; /** Homework left: the account's own and its characters'. */ left: number };
+export type AccountBoard = Omit<AccountView, "chars" | "at" | "behind"> & { sum: Sum; /** Homework left: the account's own and its characters'. */ left: number };
 /** Everything the screen draws, worked out here so the browser gets values, not the rules (nor the price tables they import). */
 export type BoardData = {
   accounts: AccountBoard[];
@@ -333,14 +337,15 @@ export type BoardData = {
   weekly: { days: number; hours: number };
   /** "15:34" (KST): when the oldest answer on the screen was asked for; "" when there is none. */
   time: string;
+  /** NEXON had not caught up with the reset yet for some account (AccountView.behind). */
+  behind: boolean;
 };
 
 export function boardData(accounts: AccountView[], picking: boolean, now: number): BoardData {
   // Account by account (the page shows a tab per account), most left first within each.
   const cards: Card[] = accounts.flatMap((a) => a.chars.map((c) => ({ ...c, accountId: a.id, chips: leftChips(c.hw) })).sort((x, y) => y.hw.left - x.hw.left || y.level - x.level));
   const asked = accounts.filter((a) => a.at > 0).map((a) => a.at);
-  // kstStamp = "11/24 15:34": the clock part.
-  const oldest = asked.length ? kstStamp(Math.min(...asked)).slice(-5) : "";
+  const oldest = asked.length ? kstClock(Math.min(...asked)) : "";
   return {
     // The characters go once, as cards; each account carries the numbers of its own tab instead.
     accounts: accounts.map((a) => {
@@ -353,6 +358,7 @@ export function boardData(accounts: AccountView[], picking: boolean, now: number
     daily: untilDailyReset(now),
     weekly: untilReset(now),
     time: oldest,
+    behind: accounts.some((a) => a.behind),
   };
 }
 
