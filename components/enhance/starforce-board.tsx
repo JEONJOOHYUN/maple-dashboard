@@ -8,6 +8,7 @@ import { Card, signed, tone } from "@/components/enhance/parts";
 import { CalendarView, InsightView, ItemDialog, ItemsView, LogView } from "@/components/enhance/starforce-views";
 import { useItemDict, type Rolled } from "@/components/enhance/use-item-dict";
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { useTabWiring } from "@/components/ui/tab-wiring";
 import { useSiteValues } from "@/components/site-values";
 import { resolveItem, type ItemInfo, type ItemOverrides } from "@/lib/enhance/items";
 import { NO_DISCOUNT, judge, trackCopies, type Discount } from "@/lib/enhance/judge";
@@ -45,6 +46,7 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
   const values = useSiteValues();
   const catalog = starItems(values);
   const [view, setView] = useState<View>("insight");
+  const tabs = useTabWiring<View>();
   // One switch for the log and the item cards (tries · items under 12 stars). Checked every time the board opens
   // (user, 2026-11-13): it used to be remembered, and the link to the cards waiting for a level unchecks it, so one
   // click on that link left it off for good.
@@ -155,12 +157,14 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
             </p>
           </Card>
 
-          <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} />
+          <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} wiring={tabs} />
 
-          {view === "insight" && <InsightView stats={stats} onOpen={openWith} />}
-          {view === "log" && <LogView entries={entries} characters={stats.characters} hideLow={hideLow} onHideLow={setHideLow} />}
-          {view === "items" && <ItemsView stats={stats} entries={entries} overrides={overrides} onOverrides={setOverrides} onOpen={openWith} hideLow={hideLow} onHideLow={setHideLow} />}
-          {view === "cal" && <CalendarView stats={stats} from={from} to={to} />}
+          <div className="flex flex-col gap-2" {...tabs.panel(view)}>
+            {view === "insight" && <InsightView stats={stats} onOpen={openWith} />}
+            {view === "log" && <LogView entries={entries} characters={stats.characters} hideLow={hideLow} onHideLow={setHideLow} />}
+            {view === "items" && <ItemsView stats={stats} entries={entries} overrides={overrides} onOverrides={setOverrides} onOpen={openWith} hideLow={hideLow} onHideLow={setHideLow} />}
+            {view === "cal" && <CalendarView stats={stats} from={from} to={to} />}
+          </div>
           {/* No `key`: the window stays mounted, so closing can play its exit. It resets its own page per item. */}
           <ItemDialog item={openStats.items.find((it) => it.key === openItem) ?? null} entries={openEntries} onClose={() => setOpenItem("")} />
         </>

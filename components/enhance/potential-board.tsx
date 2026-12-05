@@ -22,6 +22,7 @@ import { useStored } from "@/lib/use-stored";
 import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { useTabWiring } from "@/components/ui/tab-wiring";
 import { useSiteValues } from "@/components/site-values";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -507,6 +508,7 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
   const catalog = starItems(values);
   const shop = creditShop(values);
   const [view, setView] = useState<View>("insight");
+  const tabs = useTabWiring<View>();
   // How much the other lines are worth in main stat %: the same numbers the calculator's potential tab keeps.
   const [convText] = useStored<ConvText>("ev:statConv", {});
   const conv = useMemo(() => convFromText(convText, STAT_CONV_DEFAULT), [convText]);
@@ -622,11 +624,13 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
             <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} grid="grid grid-cols-3 gap-2.5" />
           </Card>
 
-          <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} />
+          <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} wiring={tabs} />
 
-          {view === "insight" && <PotInsight stats={stats} found={icons} onOpen={openWith} />}
-          {view === "log" && <RollsView entries={entries} characters={stats.characters} found={icons} />}
-          {view === "items" && <PiecesView pieces={stats.pieces} entries={entries} build={buildPieces} found={icons} onOpen={openWith} />}
+          <div className="flex flex-col gap-2" {...tabs.panel(view)}>
+            {view === "insight" && <PotInsight stats={stats} found={icons} onOpen={openWith} />}
+            {view === "log" && <RollsView entries={entries} characters={stats.characters} found={icons} />}
+            {view === "items" && <PiecesView pieces={stats.pieces} entries={entries} build={buildPieces} found={icons} onOpen={openWith} />}
+          </div>
           {/* No `key`: the window stays mounted, so closing can play its exit. It resets its own page per piece. */}
           <PieceDialog piece={openPieces.find((p) => p.key === openPiece) ?? null} entries={openEntries} found={icons} onClose={() => setOpenPiece("")} />
         </>

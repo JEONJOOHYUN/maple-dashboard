@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addSiteAdmin, applySiteValues, removeSiteAdmin } from "@/app/admin/actions";
@@ -179,6 +179,25 @@ const aside = "text-[13px] font-medium text-muted-foreground";
  * is padded 4px for the focus rings), so nothing shows beside it.
  */
 const stuck = "sticky -left-1 z-10 -my-1.5 -ml-2.5 flex min-w-0 items-center self-stretch py-1.5 pl-2.5";
+/**
+ * A cell of the two price tables. They stay CSS grids (sticky boss column, a different shape on a phone); the roles
+ * let a screen reader move by row and column and read each field with its boss and difficulty.
+ */
+function GridCell({ children }: { children: ReactNode }) {
+  return (
+    <div role="cell" className="min-w-0">
+      {children}
+    </div>
+  );
+}
+/** A crystal a boss does not drop at that difficulty: a dot to the eye, "없음" to a screen reader. */
+const noCell = (
+  // relative: the sr-only text is placed from here, inside the scrolling table, not from the page (it widened a phone's page).
+  <span role="cell" className="relative pr-7 text-right text-border">
+    <span aria-hidden="true">·</span>
+    <span className="sr-only">없음</span>
+  </span>
+);
 const topButton = "inline-flex h-9 items-center rounded-[10px] tile-edge bg-card px-3.5 text-[13px] font-bold whitespace-nowrap";
 const textInput = "h-10 min-w-0 rounded-lg border border-control bg-background px-3 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-sm";
 const CRYSTAL_COLS = "grid grid-cols-[minmax(140px,1.2fr)_repeat(5,minmax(0,1fr))]";
@@ -406,20 +425,20 @@ export function AdminBoard({
   }, [barShown]);
 
   const bossRow = (b: (typeof BOSSES)[number], index: number) => (
-    <div key={b.boss} className={cn(CRYSTAL_COLS, "items-center gap-2 rounded-[10px] px-2.5 py-1.5", index % 2 === 1 && "bg-background")}>
+    <div key={b.boss} role="row" className={cn(CRYSTAL_COLS, "items-center gap-2 rounded-[10px] px-2.5 py-1.5", index % 2 === 1 && "bg-background")}>
       {/* Stays at the left edge while the table is scrolled sideways (a phone), on the row's own fill. */}
-      <span className={cn(stuck, "rounded-l-[10px]", index % 2 === 1 ? "bg-background" : "bg-card")}>
+      <span role="rowheader" className={cn(stuck, "rounded-l-[10px]", index % 2 === 1 ? "bg-background" : "bg-card")}>
         <span className="truncate text-[13px] font-bold" data-tip={b.boss}>
           {b.boss}
         </span>
       </span>
       {b.cells.map((cell, i) =>
         cell ? (
-          <CellField key={DIFFS[i]} cell={cell} label={`${cell.name} 결정석`} unit {...editing} />
+          <GridCell key={DIFFS[i]}>
+            <CellField cell={cell} label={`${cell.name} 결정석`} unit {...editing} />
+          </GridCell>
         ) : (
-          <span key={DIFFS[i]} aria-hidden="true" className="pr-7 text-right text-border">
-            ·
-          </span>
+          <Fragment key={DIFFS[i]}>{noCell}</Fragment>
         )
       )}
     </div>
@@ -506,17 +525,17 @@ export function AdminBoard({
         {/* The padding keeps a focus ring inside the scroll box; the negative margin gives its room back. */}
         <div className="-m-1 overflow-x-auto p-1">
           {/* Plain meso runs to thirteen characters: the table gets the room, and scrolls on a narrow screen. */}
-          <div className={crystal === "메소" ? "min-w-[900px]" : "min-w-[780px]"}>
-            <div className={cn(CRYSTAL_COLS, "gap-2 px-2.5 py-1.5 text-xs font-bold text-muted-foreground")}>
-              <span className={cn(stuck, "bg-card")}>보스</span>
+          <div role="table" aria-label="보스 결정석 가격" className={crystal === "메소" ? "min-w-[900px]" : "min-w-[780px]"}>
+            <div role="row" className={cn(CRYSTAL_COLS, "gap-2 px-2.5 py-1.5 text-xs font-bold text-muted-foreground")}>
+              <span role="columnheader" className={cn(stuck, "bg-card")}>보스</span>
               {DIFFS.map((d) => (
-                <span key={d} className="pr-7 text-right">
+                <span key={d} role="columnheader" className="pr-7 text-right">
                   {d}
                 </span>
               ))}
             </div>
             {BOSSES.slice(MAIN_FROM).map((b, i) => bossRow(b, i))}
-            <Reveal open={lowOpen}>{lowOpen && BOSSES.slice(0, MAIN_FROM).map((b, i) => bossRow(b, BOSSES.length - MAIN_FROM + i))}</Reveal>
+            <Reveal open={lowOpen} role="rowgroup">{lowOpen && BOSSES.slice(0, MAIN_FROM).map((b, i) => bossRow(b, BOSSES.length - MAIN_FROM + i))}</Reveal>
           </div>
         </div>
         {MAIN_FROM > 0 && (
@@ -543,20 +562,30 @@ export function AdminBoard({
 
       <section id="shop" className={tile}>
         <Head title="큐브 · 캐시 아이템" sub={`${SHOP.length}개`} right={age("shop")} below="MVP 계산기 · 기댓값 계산기 · 강화 기록의 큐브 가격" />
-        <div className="flex flex-col">
-          <div className="hidden grid-cols-[minmax(0,1fr)_148px_148px] gap-2.5 pb-1.5 text-xs font-bold text-muted-foreground sm:grid">
-            <span>이름</span>
-            <span>캐시 · 크레딧</span>
-            <span>경매장</span>
+        <div role="table" aria-label="큐브 · 캐시 아이템 가격" className="flex flex-col">
+          <div role="row" className="hidden grid-cols-[minmax(0,1fr)_148px_148px] gap-2.5 pb-1.5 text-xs font-bold text-muted-foreground sm:grid">
+            <span role="columnheader">이름</span>
+            <span role="columnheader">캐시 · 크레딧</span>
+            <span role="columnheader">경매장</span>
           </div>
           {SHOP.map((row) => (
-            <div key={row.id} className="grid grid-cols-2 items-center gap-x-2.5 gap-y-1.5 border-t border-border py-2.5 sm:min-h-[52px] sm:grid-cols-[minmax(0,1fr)_148px_148px] sm:py-0">
-              <span className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-2 sm:col-span-1">
+            <div key={row.id} role="row" className="grid grid-cols-2 items-center gap-x-2.5 gap-y-1.5 border-t border-border py-2.5 sm:min-h-[52px] sm:grid-cols-[minmax(0,1fr)_148px_148px] sm:py-0">
+              <span role="rowheader" className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-2 sm:col-span-1">
                 <b className="text-[13px] font-semibold">{row.name}</b>
                 <span className="text-xs text-muted-foreground">{row.where}</span>
               </span>
-              <CellField cell={row.cost} label={`${row.name} ${row.cost.unit} 가격`} suffix={row.cost.unit} {...editing} />
-              {row.price ? <CellField cell={row.price} label={`${row.name} 경매장 가격, ${row.price.unit} 메소`} suffix={row.price.unit} {...editing} /> : <span className="text-xs text-muted-foreground">캐시샵 줄과 같음</span>}
+              <GridCell>
+                <CellField cell={row.cost} label={`${row.name} ${row.cost.unit} 가격`} suffix={row.cost.unit} {...editing} />
+              </GridCell>
+              {row.price ? (
+                <GridCell>
+                  <CellField cell={row.price} label={`${row.name} 경매장 가격, ${row.price.unit} 메소`} suffix={row.price.unit} {...editing} />
+                </GridCell>
+              ) : (
+                <span role="cell" className="text-xs text-muted-foreground">
+                  캐시샵 줄과 같음
+                </span>
+              )}
             </div>
           ))}
         </div>

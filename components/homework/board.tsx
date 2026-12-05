@@ -16,6 +16,7 @@ import { Digits } from "@/components/ui/digits";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { useTabWiring } from "@/components/ui/tab-wiring";
 import type { Item, Tally } from "@/lib/homework/model";
 import { startingPick } from "@/lib/homework/pick";
 import type { AccountBoard, AccountProblem, BoardData, Card, PickData, Sum } from "@/lib/homework/server";
@@ -369,6 +370,7 @@ export function Board({ data }: { data: BoardData | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   // 전체 요약, or the id of the account on show (only with more than one account).
   const [tab, setTab] = useState(ALL);
+  const tabs = useTabWiring<string>();
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
   // The picker: every character of the accounts, asked for when it opens (the lists are already kept on the server).
   const [choices, setChoices] = useState<PickData | null>(null);
@@ -440,6 +442,7 @@ export function Board({ data }: { data: BoardData | null }) {
   const tabbed = filled.length > 1;
   // undefined = 전체 요약 (also when the account of the tab is gone after a refresh).
   const group = tabbed ? filled.find((g) => g.id === tab) : filled[0];
+  const shownTab = group ? group.id : ALL;
   const shown = group?.cards ?? NO_CARDS;
   // The sheet steps through the characters of one account: the tab's, or on 전체 요약 the account of the one opened.
   const sheetGroup = group ?? filled.find((g) => g.cards.some((c) => c.ocid === sheetId));
@@ -469,43 +472,45 @@ export function Board({ data }: { data: BoardData | null }) {
       ) : (
         <>
           {/* People play an account at a time: a tab per NEXON account, and one that adds them up. */}
-          {tabbed && <ViewTabs label="계정" views={[{ id: ALL, label: "전체 요약" }, ...filled.map((g) => ({ id: g.id, label: g.name }))]} value={group ? group.id : ALL} onChange={setTab} />}
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <Stat label="오늘" tally={totals.today} reset={`${daily.hours}시간 ${daily.minutes}분 뒤`} />
-            <Stat label="주간" tally={totals.week} reset={weekReset} />
-            <Stat label="주간 보스" tally={totals.bosses} reset={weekReset} />
-            <Stat label="월간 보스" tally={totals.monthly} reset="매달" />
-          </div>
+          {tabbed && <ViewTabs label="계정" views={[{ id: ALL, label: "전체 요약" }, ...filled.map((g) => ({ id: g.id, label: g.name }))]} value={shownTab} onChange={setTab} wiring={tabs} />}
+          <div className="flex flex-col gap-2" {...(tabbed ? tabs.panel(shownTab) : {})}>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <Stat label="오늘" tally={totals.today} reset={`${daily.hours}시간 ${daily.minutes}분 뒤`} />
+              <Stat label="주간" tally={totals.week} reset={weekReset} />
+              <Stat label="주간 보스" tally={totals.bosses} reset={weekReset} />
+              <Stat label="월간 보스" tally={totals.monthly} reset="매달" />
+            </div>
 
-          {!group && (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-2">
-              {filled.map((g) => (
-                <AccountCard key={g.id} group={g} faces={faces} shownId={sheetOpen ? sheetId : null} onTab={setTab} onOpen={open} onRef={keepRef} />
-              ))}
-            </div>
-          )}
-          {/* What the account shares, then its characters: the shared homework belongs with the characters that can do it. */}
-          {group && group.items.length > 0 && (
-            <div className="flex flex-col gap-3 tile px-5 py-[18px]">
-              <div className="flex items-baseline gap-2">
-                <b className="shrink-0 text-[15px]">계정 숙제</b>
-                <span className="min-w-0 truncate text-xs text-muted-foreground">어느 캐릭터로 하든 같이 끝남</span>
-                <span className="ml-auto shrink-0 font-num text-sm font-bold">{countOf(group.done, group.items.length)}</span>
-              </div>
-              <ul className="flex flex-wrap gap-1.5">
-                {group.items.map((it) => (
-                  <SharedChip key={it.name} it={it} />
+            {!group && (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-2">
+                {filled.map((g) => (
+                  <AccountCard key={g.id} group={g} faces={faces} shownId={sheetOpen ? sheetId : null} onTab={setTab} onOpen={open} onRef={keepRef} />
                 ))}
-              </ul>
-            </div>
-          )}
-          {shown.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2">
-              {shown.map((c) => (
-                <CharCard key={c.ocid} card={c} face={faces[c.ocid]} shown={sheetOpen && sheetId === c.ocid} onOpen={open} onRef={keepRef} />
-              ))}
-            </div>
-          )}
+              </div>
+            )}
+            {/* What the account shares, then its characters: the shared homework belongs with the characters that can do it. */}
+            {group && group.items.length > 0 && (
+              <div className="flex flex-col gap-3 tile px-5 py-[18px]">
+                <div className="flex items-baseline gap-2">
+                  <b className="shrink-0 text-[15px]">계정 숙제</b>
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">어느 캐릭터로 하든 같이 끝남</span>
+                  <span className="ml-auto shrink-0 font-num text-sm font-bold">{countOf(group.done, group.items.length)}</span>
+                </div>
+                <ul className="flex flex-wrap gap-1.5">
+                  {group.items.map((it) => (
+                    <SharedChip key={it.name} it={it} />
+                  ))}
+                </ul>
+              </div>
+            )}
+            {shown.length > 0 && (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2">
+                {shown.map((c) => (
+                  <CharCard key={c.ocid} card={c} face={faces[c.ocid]} shown={sheetOpen && sheetId === c.ocid} onOpen={open} onRef={keepRef} />
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
 

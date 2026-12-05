@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/page-header";
 import { StarforceTab } from "@/components/ev/starforce-tab";
 import { pickWithArrows } from "@/components/ui/roving";
+import { useTabWiring } from "@/components/ui/tab-wiring";
 import { Spinner } from "@/components/ui/spinner";
 import type { ClassAbility } from "@/lib/ev/ability-classes";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ const warm = (id: TabId) => {
 
 export function EvCalculator({ abilityClasses }: { abilityClasses: ClassAbility[] }) {
   const [tab, setTab] = useState<TabId>("starforce");
+  const tabs = useTabWiring<TabId>();
 
   return (
     <div className="flex flex-col gap-2">
@@ -57,11 +59,7 @@ export function EvCalculator({ abilityClasses }: { abilityClasses: ClassAbility[
           <button
             key={t.id}
             type="button"
-            role="tab"
-            id={`ev-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            tabIndex={tab === t.id ? 0 : -1}
-            aria-controls="ev-panel"
+            {...tabs.tab(t.id, tab)}
             onClick={() => setTab(t.id)}
             onPointerEnter={() => warm(t.id)}
             onFocus={() => warm(t.id)}
@@ -77,7 +75,7 @@ export function EvCalculator({ abilityClasses }: { abilityClasses: ClassAbility[
           </button>
         ))}
       </div>
-      <div id="ev-panel" role="tabpanel" aria-labelledby={`ev-tab-${tab}`}>
+      <div {...tabs.panel(tab)}>
         {tab === "starforce" && <StarforceTab />}
         {tab === "potential" && <PotentialTab />}
         {tab === "flame" && <FlameTab />}
