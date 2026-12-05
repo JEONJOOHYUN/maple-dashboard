@@ -7,6 +7,8 @@
 // The rule, from the notices (checked 2026-11-17): the events that start on a season patch run until the day before
 // the next one (VIP 사우나 2026-06-18 ~ 12-16 -> winter patch 12-17, the date estimated by hand before). Mid-season
 // events run about 9 weeks (아르고 09-17 ~ 11-18). On the patch day the next season's events start, which confirms it.
+import { weekdayOf } from "../days.ts";
+import { addDays, daysBetween } from "../kst.ts";
 import type { SeasonPatch } from "./predict.ts";
 
 /** One event notice as the rule reads it: Korea-time dates (YYYY-MM-DD). */
@@ -16,12 +18,9 @@ export type EventSpan = { title: string; start: string; end: string };
 export type StoredPatch = { season_key: string; date: string; season: "summer" | "winter"; confirmed: boolean };
 
 /** An event at least this long runs from one season patch to the next (VIP 사우나: 181 days; mid-season ~62 · 90). */
-export const SEASON_LONG_DAYS = 140;
+const SEASON_LONG_DAYS = 140;
 
-const DAY = 86_400_000;
-const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
-const isThursday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 4;
+const isThursday = (d: string) => weekdayOf(d) === 4;
 const month = (d: string) => Number(d.slice(5, 7));
 
 /** "2026-winter": one summer and one winter patch a year; a winter patch moved into January keeps December's year. */
@@ -72,7 +71,7 @@ export type PatchCheck =
 export type PatchBasis = "season-events" | "26-weeks" | "patch-day" | "season-started";
 
 /** Every season patch so far came exactly 26 weeks after the one before (6 of 6, 2023-12-21 ~ 2026-12-17). */
-export const SEASON_WEEKS = 26;
+const SEASON_WEEKS = 26;
 
 /**
  * The next season patch from the ongoing event notices (NEXON lists ongoing and upcoming events only), as of `today`

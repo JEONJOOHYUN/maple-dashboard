@@ -41,3 +41,13 @@ test("keeps notice images in order and skips gifs and editor leftovers", () => {
     "https://lwi.nexon.com/maplestory/2023/0921_board/188B6D44987F7E57_2.png",
   ]);
 });
+
+test("a notice without event dates covers no Sunday instead of failing the lookup", () => {
+  const list: EventNotice[] = [
+    { ...ev(1500, "썬데이 메이플", "2026-11-29", "2026-11-29"), date_event_start: null },
+    { ...ev(1501, "썬데이 메이플", "2026-11-29", "2026-11-29"), date_event_end: null },
+    ev(1499, "썬데이 메이플", "2026-11-29", "2026-11-29"),
+  ];
+  assert.equal(pickSundayNotice(list, "2026-11-29")?.notice_id, 1499);
+  assert.equal(pickSundayNotice(list.slice(0, 2), "2026-11-29"), null);
+});

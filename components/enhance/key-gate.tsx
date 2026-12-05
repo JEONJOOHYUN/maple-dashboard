@@ -8,8 +8,9 @@ import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import { ApiError, accountId, createApi, fetchMainCharacter, type ApiErrorKind } from "@/lib/enhance/client";
 import { keyLabel, type SavedKey } from "@/lib/enhance/keys";
-import { kstDate } from "@/lib/enhance/kst";
-import { hasRecords } from "@/lib/enhance/sync";
+import { kstDate } from "@/lib/kst";
+// Straight from the store, not through lib/enhance/sync: that file brings the cube tables, and 보스 수익 uses this gate.
+import { idbAny } from "@/lib/enhance/idb";
 import { SoftButton } from "@/components/ui/soft-button";
 
 export type Connected = { key: string; account: string };
@@ -90,7 +91,7 @@ export function KeyGate({
   const [sure, setSure] = useState(false);
   useEffect(() => {
     let on = true;
-    void hasRecords().then((any) => on && setLeft(any));
+    void idbAny().then((any) => on && setLeft(any));
     return () => {
       on = false;
     };

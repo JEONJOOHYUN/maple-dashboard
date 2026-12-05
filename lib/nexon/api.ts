@@ -10,8 +10,8 @@
 // of its own at the same rate a tenth of a second at a time (SMOOTH), so two searches at once stay under the key's
 // 500 and a refusal there does not slow every other caller. The pace, the line and the retries are ./open-api.ts,
 // shared with the other callers.
-import { DAY, kstDate } from "../enhance/kst.ts";
-import { BASE, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, SMOOTH, isRefusal, pacer, refusedWait } from "./open-api.ts";
+import { DAY, kstDate } from "../kst.ts";
+import { BASE, CALL_TIMEOUT_MS, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, SMOOTH, isRefusal, pacer, refusedWait } from "./open-api.ts";
 
 const SLOW_FOR_MS = 60_000;
 const BULK_RETRIES = 4;
@@ -68,7 +68,11 @@ async function request<T>(path: string, params: Record<string, string>, pace: Pa
   const url = `${BASE}/${path}?${new URLSearchParams(params)}`;
   for (let attempt = 0; ; attempt++) {
     await pace.turn();
-    const res = await fetch(url, { headers: { [KEY_HEADER]: key }, cache: "no-store" });
+    // A fresh timer per try, started after the turn: the wait in line is not counted against NEXON. A call that
+    // times out throws as a lost connection does (not retried, not cached). With a signal Next does not share one
+    // answer between identical calls of one render: the callers here sit behind caches of their own (unstable_cache)
+    // or run in the Cron, outside a render.
+    const res = await fetch(url, { headers: { [KEY_HEADER]: key }, cache: "no-store", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
     if (res.ok) return (await res.json()) as T;
     const body = (await res.json().catch(() => null)) as { error?: { name?: string; message?: string } } | null;
     const code = body?.error?.name ?? "";

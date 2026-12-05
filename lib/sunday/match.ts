@@ -27,7 +27,7 @@ export type ReviewNote = { kind: ReviewKind; line: string; guess?: string };
 export type NoticeMatch = { items: MatchedItem[]; review: ReviewNote[]; sundays: string[] };
 
 /** Group headings that tag the benefits listed under them (see history.json `tags`). */
-export const TAG_HEADINGS = ["샤이닝 스타포스 타임", "솔 에르다 타임"] as const;
+const TAG_HEADINGS = ["샤이닝 스타포스 타임", "솔 에르다 타임"] as const;
 
 const LINE_MIN = 0.8; // whole-line similarity to accept a title
 const PART_MIN = 0.75; // a line that covers most of a longer title
@@ -50,20 +50,23 @@ const NOTE_START = /^\s*[·•*※\-ㆍ]/;
 const TABLE_CELL = /[:·]\s*\d|\d\.\d+%/; // "1성 몬스터 등록 확률: 60%" (the colon is sometimes read as "·"), "0.1996%"
 const SENTENCE_END = /(니다|[.)])\s*$/;
 
+/** A letter O next to a digit is a misread zero: "1O개" → "10개". */
+const zeroForO = (s: string) => s.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, "0");
+/** A short note in brackets ("(30분)", "(기본 경험치의 3배)"). */
+const BRACKET = /\([^()\n]{0,20}\)/g;
+
 /** Matching key: no short parenthetical notes, only Hangul / letters / digits / % / +, upper case. */
 export function matchKey(s: string): string {
-  return s
-    .replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, "0") // "1O개" → "10개"
-    .replace(/\([^()\n]{0,20}\)/g, "")
+  return zeroForO(s)
+    .replace(BRACKET, "")
     .replace(/[^0-9A-Za-z가-힣%+]/g, "")
     .toUpperCase();
 }
 
 const digitsOf = (key: string) => (key.match(/\d+/g) ?? []).join(",");
 
-const BRACKET = /\([^()\n]{0,20}\)/g;
 /** Digits inside short brackets ("경험치 3배 쿠폰(30분)" → "30"); matchKey drops brackets, so they are checked here. */
-const bracketDigits = (raw: string) => (raw.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, "0").match(BRACKET) ?? []).map(digitsOf).filter(Boolean).join(",");
+const bracketDigits = (raw: string) => (zeroForO(raw).match(BRACKET) ?? []).map(digitsOf).filter(Boolean).join(",");
 
 function lev(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -171,6 +174,9 @@ export function matchNotice(lines: OcrLine[], sunday: string, known: KnownBenefi
   const used = new Set<number>();
   const picked: Cand[] = [];
   const review: ReviewNote[] = [];
+  const claim = (c: Cand) => {
+    for (let i = c.seg.from; i <= c.seg.to; i++) used.add(i);
+  };
   for (const c of cands) {
     let clash = false;
     for (let i = c.seg.from; i <= c.seg.to; i++) if (used.has(i)) clash = true;
@@ -192,16 +198,14 @@ export function matchNotice(lines: OcrLine[], sunday: string, known: KnownBenefi
       const twin = names.find((n) => n.key.replace(/\d+/g, "#") === stem && agrees(n));
       if (!twin) {
         review.push({ kind: "number", line: c.seg.text, guess: c.b.name });
-        for (let i = c.seg.from; i <= c.seg.to; i++) used.add(i);
+        claim(c);
         continue;
       }
-      if (picked.some((p) => p.b.name === twin.name)) continue;
-      picked.push({ ...c, b: twin });
-    } else {
-      if (picked.some((p) => p.b.name === c.b.name)) continue;
-      picked.push(c);
-    }
-    for (let i = c.seg.from; i <= c.seg.to; i++) used.add(i);
+      // The benefit was already found on another line: this line is the same benefit again, so it is claimed too
+      // (left unclaimed, it came back below as an unknown title).
+      if (!picked.some((p) => p.b.name === twin.name)) picked.push({ ...c, b: twin });
+    } else if (!picked.some((p) => p.b.name === c.b.name)) picked.push(c);
+    claim(c);
   }
 
   // Group headings: tag the members found under them; drop the bare heading when its members are listed.

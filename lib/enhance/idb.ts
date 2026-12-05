@@ -91,7 +91,19 @@ export async function idbAny(): Promise<boolean> {
 }
 
 /** Delete every key that starts with `prefix`. */
-export async function idbDeletePrefix(prefix: string): Promise<void> {
+async function idbDeletePrefix(prefix: string): Promise<void> {
   for (const k of [...memory.keys()]) if (k.startsWith(prefix)) memory.delete(k);
   await run("readwrite", (s) => s.delete(IDBKeyRange.bound(prefix, `${prefix}￿`)));
 }
+
+/**
+ * First part of every saved key (lib/enhance/sync.ts builds them). Bump when the saved rows change shape: older
+ * saved days are then fetched again. Kept here, with the wipes below, so the page shell can wipe records without
+ * importing sync.ts, which brings the cube tables and the calculator's item list.
+ */
+export const VERSION = "1";
+
+/** Remove the saved records of a key without building a sync for it. */
+export const clearAccount = (account: string) => idbDeletePrefix(`${VERSION}|${account}|`);
+/** The records of every key this browser has seen (also ones whose key was not remembered, or saved in an older shape). */
+export const clearEverything = () => idbDeletePrefix("");

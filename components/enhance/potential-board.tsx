@@ -3,16 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Package, Split } from "lucide-react";
 import { NumberField, eok, parseNum } from "@/components/ev/ui";
-import { BasisButton, BasisRow, CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, PeriodBar, ROW_PAGE, SyncBanners, WorldStrip, itemMatches, liveFilter, useGroupsOff, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
-import { Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, signed, type Sort } from "@/components/enhance/parts";
+import { BasisButton, BasisRow, CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, NothingCounted, PICK_W, PeriodBar, ROW_PAGE, SpentSummary, SyncBanners, WorldStrip, inPeriodOf, itemMatches, liveFilter, newestPage, useGroupsOff, useItemNames, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
+import { Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, signed, type Sort, CHIP, ItemWindow, useEventPick, useItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useItemDict, type Rolled } from "@/components/enhance/use-item-dict";
 import { useInsights, useJobs, useWorldOf } from "@/components/enhance/use-worlds";
-import { eventGroups, inGroup, roundsPerCard, splitGroup, type EventGroup, type EventScope } from "@/lib/enhance/events";
+import { inGroup, type EventScope } from "@/lib/enhance/events";
 import { itemIcon, type ItemInfo } from "@/lib/enhance/items";
-import { DAY, dayStart, kstFull, kstShort, kstStamp } from "@/lib/enhance/kst";
-import { buildPotStats, potEntries, potEntryKey, type PieceStat, type PotEntry } from "@/lib/enhance/pot-stats";
+import { kstFull, kstShort } from "@/lib/kst";
+import { buildPotStats, potEntries, potEntryKey, type PieceStat, type PotEntry, type PotStats } from "@/lib/enhance/pot-stats";
 import { PRICED_CUBES, cubePriceDefault, feeByInsight, kindOf, trackPieces, type CubePrices, type PotKind, type PricedCube } from "@/lib/enhance/potential";
 import { PotentialSync, StarforceSync } from "@/lib/enhance/sync";
 import { groupTallies, worldGroup } from "@/lib/enhance/worlds";
@@ -24,6 +23,7 @@ import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { useSiteValues } from "@/components/site-values";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type View = "insight" | "log" | "items";
@@ -39,10 +39,8 @@ const GRADE_CSS: Record<Grade, string> = {
   unique: "text-[oklch(0.487_0.101_80.2)] dark:text-[oklch(0.843_0.141_85.5)]",
   legendary: "text-[oklch(0.451_0.105_154.6)] dark:text-[oklch(0.828_0.132_154.5)]",
 };
-const BADGE = "rounded border px-1.5 text-[11px] leading-[calc(18/11)] font-semibold whitespace-nowrap";
 const CUBE_NAME: Record<PricedCube, string> = { prime: "프라임 큐브", primeAddi: "프라임 에디셔널 큐브" };
 const CUBE_SHORT: Record<PricedCube, string> = { prime: "프라임", primeAddi: "프라임 에디" };
-const PAGE = 100;
 
 /** Item name → picture address: what the character wears now, else the calculator's list, else the shared dictionary. */
 type Icons = Record<string, string | undefined>;
@@ -62,7 +60,7 @@ const KIND_CSS: Record<PotKind, string> = {
 const kindLabel = (x: { add: boolean; soul?: boolean }) => KIND_LABEL[kindOf(x)];
 /** A soul has no level of its own: its amplification stage stands where the item level is. */
 const levelLabel = (x: { soul?: boolean; level: number }) => (x.soul ? (x.level > 0 ? `증폭 ${x.level}단계` : "증폭 단계 모름") : `Lv.${x.level}`);
-const rolls = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}회`;
+const rolls = (n: number) => `${formatNumber(n)}회`;
 
 function GradeText({ grade }: { grade: Grade | null }) {
   return grade ? <b className={GRADE_CSS[grade]}>{GRADE_LABEL[grade]}</b> : <b className="text-muted-foreground">등급 없음</b>;
@@ -98,10 +96,10 @@ function RollRow({ entry, found, showItem }: { entry: PotEntry; found: Icons; sh
         <span className="text-[13px] leading-snug">{row.after.join(" · ")}</span>
         {(row.up || taken || row.mt || !row.meso) && (
           <span className="flex flex-wrap gap-1">
-            {row.up && <span className={cn(BADGE, "border-primary/50 bg-primary-soft text-primary-text")}>등급 상승</span>}
-            {taken && <span className={cn(BADGE, "border-gain/50 bg-gain/10 text-gain")}>선택</span>}
-            {row.mt && <span className={cn(BADGE, "border-primary/50 bg-primary-soft text-primary-text")}>미라클 타임</span>}
-            {!row.meso && <span className={cn(BADGE, "tile-edge text-muted-foreground")}>{row.type}</span>}
+            {row.up && <span className={cn(CHIP, "border-primary/50 bg-primary-soft text-primary-text")}>등급 상승</span>}
+            {taken && <span className={cn(CHIP, "border-gain/50 bg-gain/10 text-gain")}>선택</span>}
+            {row.mt && <span className={cn(CHIP, "border-primary/50 bg-primary-soft text-primary-text")}>미라클 타임</span>}
+            {!row.meso && <span className={cn(CHIP, "tile-edge text-muted-foreground")}>{row.type}</span>}
           </span>
         )}
       </span>
@@ -143,7 +141,7 @@ function PieceCard({ piece, found, onOpen, note }: { piece: PieceStat; found: Ic
       <span className="absolute top-3.5 left-3.5 text-xs text-muted-foreground">
         {kstShort(piece.first)} ~ {kstShort(piece.last)}
       </span>
-      <span className={cn(BADGE, "pointer-events-none absolute top-3 right-3", KIND_CSS[kindOf(piece)])}>{kindLabel(piece)}</span>
+      <span className={cn(CHIP, "pointer-events-none absolute top-3 right-3", KIND_CSS[kindOf(piece)])}>{kindLabel(piece)}</span>
       <ItemIcon info={iconOf(piece.item, piece.level, found)} size={48} />
       <b className="mt-2 max-w-full truncate text-[15px]">{piece.item}</b>
       <span className="mt-0.5 max-w-full truncate text-xs text-muted-foreground">
@@ -213,88 +211,54 @@ function PieceCard({ piece, found, onOpen, note }: { piece: PieceStat; found: Ic
 
 /** Every roll of one piece, newest first, with how each grade went. */
 function PieceDialog({ piece: live, entries, found, onClose }: { piece: PieceStat | null; entries: PotEntry[]; found: Icons; onClose: () => void }) {
-  const [limit, setLimit] = useState(PAGE);
-  // The window stays mounted between pieces (a `key` unmounted it in one frame, before its exit could play). While it
-  // closes there is no piece any more, so it goes on showing the last one it had.
-  const [kept, setKept] = useState(live);
-  if (live && live !== kept) setKept(live);
-  const piece = live ?? kept;
-  // Every opening starts from the first page again, and so does another piece.
-  const liveKey = live?.key ?? "";
-  const [openKey, setOpenKey] = useState(liveKey);
-  if (liveKey !== openKey) {
-    setOpenKey(liveKey);
-    if (liveKey) setLimit(PAGE);
-  }
-  // Focus goes to the list: left to the default it lands on "더 보기" at the bottom and the list opens scrolled down.
-  const listRef = useRef<HTMLDivElement>(null);
-  const list = piece ? entries.filter((e) => potEntryKey(e) === piece.key) : [];
-  const shown = list.slice(-limit).reverse();
-  const tiles = piece
-    ? [
-        { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.spent > 0 ? eok(piece.spent) : "—"}</b> },
-        { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.expected !== null ? eok(piece.expected) : "—"}</b> },
-        { label: "손익", node: piece.delta !== null ? <Delta v={piece.delta} className="text-lg leading-tight" /> : <b className="font-num text-lg leading-tight text-muted-foreground">—</b> },
-      ]
-    : [];
+  const { item: piece, shown, left, more } = useItemWindow(live, entries, potEntryKey);
+  const head = piece && {
+    info: iconOf(piece.item, piece.level, found),
+    title: piece.item,
+    description: (
+      <>
+        {kindLabel(piece)} · {levelLabel(piece)}
+        {!piece.soul && ` · ${piece.part}`} · {piece.who}
+        {piece.of > 1 && ` · ${piece.n}번째`}
+      </>
+    ),
+    tiles: [
+      { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.spent > 0 ? eok(piece.spent) : "—"}</b> },
+      { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.expected !== null ? eok(piece.expected) : "—"}</b> },
+      { label: "손익", node: piece.delta !== null ? <Delta v={piece.delta} className="text-lg leading-tight" /> : <b className="font-num text-lg leading-tight text-muted-foreground">—</b> },
+    ],
+    // How each grade went.
+    extra: (
+      <div className="flex flex-col gap-1 text-xs">
+        {piece.phases.map((phase, i) => (
+          <span key={i} className="flex flex-wrap items-baseline gap-x-1.5">
+            <GradeText grade={phase.grade} />
+            <span>{rolls(phase.rolls)}</span>
+            <span className="text-muted-foreground">
+              {phase.expected !== null
+                ? `평균 ${rolls(phase.expected)}`
+                : !phase.up && i === piece.phases.length - 1 && piece.keptRolls !== null
+                  ? `기존 옵션 그대로 · ${piece.keptBy} = 평균 ${rolls(piece.keptRolls)}`
+                  : "평균 없음"}
+              {phase.up ? " → 등급 상승" : i === piece.phases.length - 1 && piece.goalBy ? ` (${piece.goalBy})` : ""}
+            </span>
+          </span>
+        ))}
+      </div>
+    ),
+  };
 
   return (
-    <Dialog open={live !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent initialFocus={listRef} className="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl" data-clarity-mask="true">
-        {piece && (
-          <>
-            <div className="flex flex-col gap-3 border-b border-border p-4">
-              <div className="flex items-center gap-3 pr-9">
-                <ItemIcon info={iconOf(piece.item, piece.level, found)} size={44} />
-                <div className="flex min-w-0 flex-col gap-1">
-                  {/* Not cut: this is where a name that is cut in the lists can be read whole. */}
-                  <DialogTitle className="text-base leading-tight font-bold">{piece.item}</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    {kindLabel(piece)} · {levelLabel(piece)}
-                    {!piece.soul && ` · ${piece.part}`} · {piece.who}
-                    {piece.of > 1 && ` · ${piece.n}번째`}
-                  </DialogDescription>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-border rounded-lg bg-muted py-2.5">
-                {tiles.map((t) => (
-                  <div key={t.label} className="flex min-w-0 flex-col items-center gap-1 px-2">
-                    <span className="text-xs text-muted-foreground">{t.label}</span>
-                    {t.node}
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-col gap-1 text-xs">
-                {piece.phases.map((phase, i) => (
-                  <span key={i} className="flex flex-wrap items-baseline gap-x-1.5">
-                    <GradeText grade={phase.grade} />
-                    <span>{rolls(phase.rolls)}</span>
-                    <span className="text-muted-foreground">
-                      {phase.expected !== null
-                        ? `평균 ${rolls(phase.expected)}`
-                        : !phase.up && i === piece.phases.length - 1 && piece.keptRolls !== null
-                          ? `기존 옵션 그대로 · ${piece.keptBy} = 평균 ${rolls(piece.keptRolls)}`
-                          : "평균 없음"}
-                      {phase.up ? " → 등급 상승" : i === piece.phases.length - 1 && piece.goalBy ? ` (${piece.goalBy})` : ""}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div ref={listRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
-              {shown.map((e) => (
-                <RollRow key={e.row.id} entry={e} found={found} showItem={false} />
-              ))}
-              {list.length > limit && (
-                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset">
-                  더 보기 ({(list.length - limit).toLocaleString("ko-KR")}건 남음)
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <ItemWindow
+      open={live !== null}
+      onClose={onClose}
+      head={head}
+      rows={shown.map((e) => (
+        <RollRow key={e.row.id} entry={e} found={found} showItem={false} />
+      ))}
+      left={left}
+      onMore={more}
+    />
   );
 }
 
@@ -302,10 +266,11 @@ function PieceDialog({ piece: live, entries, found, onClose }: { piece: PieceSta
 type Rank = { title: string; empty: string; pieces: PieceStat[]; value: (p: PieceStat) => string; sub: (p: PieceStat) => string; css?: string };
 
 /** Lucky and unlucky item, main vs additional potential, and the items that took the most meso, resets and cubes. */
-function PotInsight({ stats, found, onOpen }: { stats: ReturnType<typeof buildPotStats>; found: Icons; onOpen: (key: string) => void }) {
-  const priced = stats.pieces.filter((p) => p.delta !== null);
-  const best = priced.filter((p) => p.delta! > 0).sort((a, b) => b.delta! - a.delta!)[0];
-  const worst = priced.filter((p) => p.delta! < 0).sort((a, b) => a.delta! - b.delta!)[0];
+function PotInsight({ stats, found, onOpen }: { stats: PotStats; found: Icons; onOpen: (key: string) => void }) {
+  // Meso, cubes, and the luckiest: the most profit against the average (user, 2026-11-13). Its first is the lucky box.
+  const lucky = stats.pieces.filter((p) => p.delta !== null && p.delta > 0).sort((a, b) => b.delta! - a.delta!);
+  const best = lucky[0];
+  const worst = stats.pieces.filter((p) => p.delta !== null && p.delta < 0).sort((a, b) => a.delta! - b.delta!)[0];
   const kinds = KINDS.filter((k) => k !== "soul" || stats.pieces.some((p) => p.soul));
   const side = (which: PotKind) => {
     const list = stats.pieces.filter((p) => kindOf(p) === which);
@@ -313,8 +278,6 @@ function PotInsight({ stats, found, onOpen }: { stats: ReturnType<typeof buildPo
   };
   // Whole lists: the cards show the top three.
   const top = (pick: (p: PieceStat) => number) => stats.pieces.filter((p) => pick(p) > 0).sort((a, b) => pick(b) - pick(a));
-  // Meso, cubes, and the luckiest: the most profit against the average (user, 2026-11-13).
-  const lucky = stats.pieces.filter((p) => p.delta !== null && p.delta > 0).sort((a, b) => b.delta! - a.delta!);
   const ranks: Rank[] = [
     { title: "메소를 많이 쓴 아이템", empty: "사용 메소 없음", pieces: top((p) => p.spent), value: (p) => eok(p.spent), sub: (p) => `재설정 ${rolls(p.resets)}` },
     { title: "큐브를 많이 쓴 아이템", empty: "큐브 사용 없음", pieces: top((p) => p.rolls - p.resets), value: (p) => `${(p.rolls - p.resets).toLocaleString("ko-KR")}개`, sub: (p) => p.types.find((t) => !t.includes("재설정")) ?? "" },
@@ -404,20 +367,13 @@ function PotInsight({ stats, found, onOpen }: { stats: ReturnType<typeof buildPo
 }
 
 const potEvent = (e: PotEntry) => (e.row.mt ? "미라클 타임" : "");
+const rollAt = (e: PotEntry) => e.row.t;
 
 const potTally = (pieces: PieceStat[]): EventTally => ({
   count: pieces.reduce((sum, p) => sum + p.rolls, 0),
   spent: pieces.reduce((sum, p) => sum + p.spent, 0),
   delta: pieces.some((p) => p.delta !== null) ? pieces.reduce((sum, p) => sum + (p.delta ?? 0), 0) : null,
 });
-
-/** The rolls of one event, all of them and per round, counted as the cards count them. */
-function potEventStats(entries: PotEntry[], group: EventGroup, build: (list: PotEntry[]) => PieceStat[]) {
-  const split = splitGroup(entries, group, (e) => e.row.t, potEvent);
-  const all = build(split.all);
-  const rounds = split.rounds.map(build);
-  return { all, rounds, tallies: [all, ...rounds].map(potTally), cards: roundsPerCard(split.rounds, potEntryKey) };
-}
 
 function PiecesView({
   pieces: all,
@@ -435,16 +391,8 @@ function PiecesView({
 }) {
   const [sort, setSort] = useState<Sort>("spent");
   // 미라클 타임, then one of its rounds (A안, user 2026-11-16): the cards count only the miracle-time rolls.
-  const groups = useMemo(() => eventGroups(entries, (e) => e.row.t, potEvent), [entries]);
-  const [pick, setPick] = useState({ group: "", round: "" });
-  const group = groups.find((g) => g.label === pick.group);
-  const round = group?.rounds.find((r) => r.id === pick.round);
-  const scope = group ? { group, round } : undefined;
-  const ev = useMemo(() => {
-    const g = groups.find((x) => x.label === pick.group);
-    return g ? potEventStats(entries, g, build) : null;
-  }, [groups, pick.group, entries, build]);
-  const pieces = !ev || !group ? all : round ? ev.rounds[group.rounds.indexOf(round)] : ev.all;
+  const { groups, pick, onPick, group, round, scope, ev, picked: ofEvent, tally } = useEventPick(entries, rollAt, potEvent, build, potTally, potEntryKey);
+  const pieces = ofEvent ?? all;
   const [picked, setFilter] = useState(NO_ITEM_FILTER);
   // 잠재능력 · 에디셔널 · 소울: "" = all of them. The item list follows the kind picked.
   const [kind, setKind] = useState<PotKind | "">("");
@@ -474,19 +422,19 @@ function PiecesView({
           <MenuSelect label="종류" value={kind} onChange={(next) => setKind(next as PotKind | "")} options={KIND_OPTIONS} className="bg-card" />
           <CharacterFilter names={characters} value={who} onChange={setWho} className={PICK_W.who} />
           <ItemFilter names={names} value={filter} onChange={setFilter} className={PICK_W.item} />
-          <EventFields groups={groups} group={group} round={round} onPick={(g, r) => setPick({ group: g, round: r })} tallies={ev?.tallies ?? []} unit="횟수" className={PICK_W.event} />
+          <EventFields groups={groups} group={group} round={round} onPick={onPick} tallies={ev?.tallies ?? []} unit="횟수" className={PICK_W.event} />
           <SortMenu value={sort} onChange={setSort} className="ml-auto" />
         </div>
       </div>
-      {!!(group && ev) && (
-        <div>{group && ev && <EventStrip group={group} round={round} tally={ev.tallies[round ? group.rounds.indexOf(round) + 1 : 0]} unit="횟수" deltaLabel="손익" />}</div>
+      {group && tally && (
+        <div>
+          <EventStrip group={group} round={round} tally={tally} unit="횟수" deltaLabel="손익" />
+        </div>
       )}
       {!!filter.picked && list.length > 0 && (
         <div>
-        {filter.picked && list.length > 0 && (
           <PickedTotal spent={list.reduce((sum, p) => sum + p.spent, 0)} delta={list.some((p) => p.delta !== null) ? list.reduce((sum, p) => sum + (p.delta ?? 0), 0) : null} />
-        )}
-      </div>
+        </div>
       )}
       {list.length === 0 && <Empty>해당 아이템 없음</Empty>}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -510,16 +458,19 @@ function RollsView({ entries, characters, found }: { entries: PotEntry[]; charac
   const [picked, setItem] = useState(NO_ITEM_FILTER);
   const [kind, setKind] = useState("");
   const [only, setOnly] = useState(false);
-  // Items of the chosen character (every item when no character is chosen).
-  const items = [...new Set(entries.filter((e) => !who || e.row.who === who).map((e) => e.row.item))].sort((a, b) => a.localeCompare(b, "ko"));
+  // Items of the chosen character (every item when no character is chosen). Both lists go over every roll of the
+  // period: kept between renders, so turning a page does not filter them all again.
+  const items = useItemNames(entries, who);
   const item = liveFilter(picked, items);
-  const list = entries.filter(
-    (e) => (!who || e.row.who === who) && itemMatches(e.row.item, item) && (!kind || kindOf(e.row) === kind) && (!only || e.taken || e.row.up)
-  );
+  const { picked: itemPicked, query: itemQuery } = item;
+  const list = useMemo(() => {
+    const by = { picked: itemPicked, query: itemQuery };
+    return entries.filter((e) => (!who || e.row.who === who) && itemMatches(e.row.item, by) && (!kind || kindOf(e.row) === kind) && (!only || e.taken || e.row.up));
+  }, [entries, who, itemPicked, itemQuery, kind, only]);
   // Newest first, a page at a time.
   const pager = usePage(`${who}|${item.picked}|${item.query}|${kind}|${only}`, list.length, ROW_PAGE);
   const top = useRef<HTMLDivElement>(null);
-  const shown = list.slice(list.length - pager.to, list.length - pager.from).reverse();
+  const shown = newestPage(list, pager);
   return (
     <Card className="overflow-hidden">
       {/* The count has a line of its own, as in 모아보기: next to the fields, a change of its digits moved the field
@@ -595,11 +546,7 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
     }
     return out;
   }, [priceText, shop]);
-  const inPeriod = useMemo(() => {
-    const start = dayStart(from);
-    const end = dayStart(to) + DAY;
-    return potEntries(snap.rows.filter((r) => r.t >= start && r.t < end), pieces, insights, prices);
-  }, [snap.rows, from, to, pieces, insights, prices]);
+  const inPeriod = useMemo(() => potEntries(inPeriodOf(snap.rows, from, to), pieces, insights, prices), [snap.rows, from, to, pieces, insights, prices]);
   // The rolls carry no world: it is read from the character (its star force tries, and where it is now).
   // The period's star force tries are fetched quietly once the rolls are in (days already saved cost no call), so
   // the worlds are right in a browser that never opened the star force tab too. A failure here is not shown: the
@@ -614,9 +561,11 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
     return () => tries.stop();
   }, [tries, rollsIn, from, to]);
   const worldOf = useWorldOf(apiKey, account, triesSnap.rows, triesSnap.at);
-  const tallies = useMemo(() => groupTallies(inPeriod.map((e) => ({ world: worldOf(e.row.who, e.row.t), spent: e.cost }))), [inPeriod, worldOf]);
+  // Each roll's world is worked out once: switching a world group on or off only filters by it again.
+  const worlds = useMemo(() => inPeriod.map((e) => worldOf(e.row.who, e.row.t)), [inPeriod, worldOf]);
+  const tallies = useMemo(() => groupTallies(inPeriod.map((e, i) => ({ world: worlds[i], spent: e.cost }))), [inPeriod, worlds]);
   const groups = useKnownGroups(account, tallies);
-  const entries = useMemo(() => inPeriod.filter((e) => !groupsOff.includes(worldGroup(worldOf(e.row.who, e.row.t)))), [inPeriod, worldOf, groupsOff]);
+  const entries = useMemo(() => inPeriod.filter((_, i) => !groupsOff.includes(worldGroup(worlds[i]))), [inPeriod, worlds, groupsOff]);
   // All stat % is main stat for every job but Xenon (and nothing to a demon avenger's emblem): which characters are
   // one comes with the account's list.
   const { xenons, avengers } = useJobs(apiKey, account);
@@ -659,48 +608,18 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
             </BasisButton>
           )
         }
-        status={
-          snap.at > 0 && (
-            <span>{kstStamp(snap.at)} 조회</span>
-          )
-        }
+        at={snap.at}
       />
 
       <SyncBanners snap={snap} unit="회" onRetry={refresh} onForget={onForget} />
 
       {stats.rolls === 0 ? (
-        snap.status === "done" &&
-        (inPeriod.length > 0 ? (
-          <Card>
-            <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">꺼 둔 월드의 기록만 있음</p>
-          </Card>
-        ) : (
-          <Empty>이 기간에 잠재능력 기록 없음</Empty>
-        ))
+        <NothingCounted done={snap.status === "done"} any={inPeriod.length > 0} tallies={groups} off={groupsOff} onToggle={toggleGroup} empty="이 기간에 잠재능력 기록 없음" />
       ) : (
         <>
           <Card>
             <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <div className="grid items-end gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:p-7">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] text-muted-foreground">사용 메소 · {period.label}</span>
-                <span className="flex flex-wrap items-baseline gap-x-2">
-                  <b className="font-num text-[38px] leading-[1.05] lg:text-[52px]">{eok(stats.spent)}</b>
-                  <span className="text-sm text-muted-foreground">메소</span>
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                {tiles.map((t) => (
-                  <div key={t.label} className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted px-3 py-2.5">
-                    <span className="text-xs text-muted-foreground">{t.label}</span>
-                    <b className="truncate font-num text-lg" data-tip={t.value}>
-                      {t.value}
-                    </b>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} grid="grid grid-cols-3 gap-2.5" />
           </Card>
 
           <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} />

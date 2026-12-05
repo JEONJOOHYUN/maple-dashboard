@@ -23,13 +23,22 @@ import { bearerAuthorized } from "@/lib/bearer-auth";
 import { readSunday } from "@/lib/sunday/auto-update";
 import { upcomingSunday } from "@/lib/sunday/history";
 import { SUNDAY_WEEKS_TAG } from "@/lib/sunday/live";
-import { findSundayNotice } from "@/lib/sunday/notice";
+import { eventNotices, findSundayNotice } from "@/lib/sunday/notice";
 import { alreadyDone, checkPatches, logPrediction, logRun, saveReading, waitingForReview } from "@/lib/sunday/store";
 import type { SaveDecision } from "@/lib/sunday/stored";
 
 export const maxDuration = 300;
 
 type PatchResult = Awaited<ReturnType<typeof checkPatches>>;
+
+/**
+ * A real calendar date that falls on a Sunday. Any other day would be read and logged as a week of its own (no
+ * notice's "이벤트 기간" ever matches it), and 2026-02-30 is not a day at all.
+ */
+function isSunday(ymd: string): boolean {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd && d.getUTCDay() === 0;
+}
 
 /** The run-log result for a season patch check worth a row: a write, or anything but "nothing changed". */
 function patchNote(p: PatchResult): string | null {
@@ -52,16 +61,27 @@ export async function GET(request: Request) {
   if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) {
     return Response.json({ error: "sunday must be YYYY-MM-DD" }, { status: 400 });
   }
+  if (asked && !isSunday(asked)) {
+    return Response.json({ error: "sunday must be a Sunday" }, { status: 400 });
+  }
   const sunday = asked ?? upcomingSunday(new Date());
   const dry = params.get("dry") === "1";
   const started = Date.now();
   const now = new Date();
   // The patch first, so the prediction stored next already uses a date the notices moved or confirmed. A write or a
   // notice that does not fit the rule leaves a row in sunday_cron_runs, so nobody has to read the logs to see it.
-  const patch = await checkPatches(now, dry);
+  // The patch check and the notice lookup read the same list of event notices: asked for once per run. The empty
+  // catch only marks the failure as seen; both readers still get it (and the lookup asks again, notice.ts).
+  const events = eventNotices();
+  events.catch(() => {});
+  const patch = await checkPatches(now, dry, events);
   if (patch.action === "write" && !dry) revalidateTag(SUNDAY_WEEKS_TAG, { expire: 0 });
-  if (!dry && patchNote(patch)) await logRun(sunday, patchNote(patch)!, Date.now() - started, patchDetail(patch));
-  const prediction = dry ? null : await logPrediction(now);
+  const note = patchNote(patch);
+  // The patch row and the prediction are written side by side: neither waits for the other, and neither ever throws.
+  const [, prediction] = await Promise.all([
+    !dry && note ? logRun(sunday, note, Date.now() - started, patchDetail(patch)) : null,
+    dry ? null : logPrediction(now),
+  ]);
   try {
     if (!dry) {
       const done = await alreadyDone(sunday);
@@ -70,7 +90,7 @@ export async function GET(request: Request) {
         return Response.json({ sunday, saved: done, prediction, patch });
       }
     }
-    const notice = await findSundayNotice(sunday);
+    const notice = await findSundayNotice(sunday, events);
     if (!dry && notice) {
       const waiting = await waitingForReview(sunday, notice);
       if (waiting) {

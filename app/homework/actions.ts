@@ -12,6 +12,11 @@ import { readSettings } from "@/lib/revenue/server";
 
 export type RefreshState = { error?: string };
 
+// The picker is opened (every character read) and saved by hand, a few times a visit: 60 of each in 10 minutes is
+// far above a person and stops a script from making the server read and write the lists over and over.
+const PICKS_PER_10_MIN = 60;
+const counted = (what: string, id: string) => allowAttempt([{ name: `homework:${what}`, value: id, max: PICKS_PER_10_MIN, windowSeconds: 600 }]);
+
 async function member() {
   const found = await getMember();
   if (!found) redirect("/login?next=/homework");
@@ -37,9 +42,10 @@ export async function refreshHomework(): Promise<RefreshState> {
   return {};
 }
 
-/** Every character of the member's accounts, for the picker. null = they could not be read. */
+/** Every character of the member's accounts, for the picker. null = they could not be read (or over the limit). */
 export async function loadCharacters(): Promise<PickData | null> {
   const { id } = await member();
+  if (!(await counted("load", id))) return null;
   const [found, revenue] = await Promise.all([memberCharacters(id), readSettings(id)]);
   return found && { ...found, revenue: revenue?.picked ?? null };
 }
@@ -51,6 +57,7 @@ export async function loadCharacters(): Promise<PickData | null> {
  */
 export async function saveCharacters(ocids: string[]): Promise<boolean> {
   const { id } = await member();
+  if (!(await counted("save", id))) return false;
   if (!(await savePick(id, cleanPick(ocids, MAX_PICKED)))) return false;
   await dropPickCookie();
   refresh();

@@ -994,12 +994,6 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     const i = at.get(s)!;
     return trans[i][polAll[ly * S + i]].m;
   };
-  /**
-   * The layer the rows after a move are shown in: the same counts. They are the ones held now — after a go the user
-   * types what is left, so the next steps follow it (Codex review: an average left over, taken off again after the user
-   * typed the real count, gave the wrong next step).
-   */
-  const nextLayer = (_c: Choice, ly: Lyr): Lyr => ly;
   /** The options locked in a state. */
   const keysOf = (i: number) => [...decF(order[i]).values()].map((v) => keys[v.t]);
 
@@ -1341,6 +1335,14 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
       policy.set(s, bestM);
     }
 
+  // The move per result of the reset the plan uses from each state. V and the policy are final by now, so every cost
+  // below (up to ten of them with two presets) reads the same moves: worked out once instead of once per cost.
+  const movesAt = new Map<FState, { p: number; c: Choice }[]>();
+  const movesOf = (s: FState) => {
+    let list = movesAt.get(s);
+    if (!list) movesAt.set(s, (list = expand(s, policy.get(s)!).map((r) => ({ p: r.p, c: decide(r.lines, s) }))));
+    return list;
+  };
   // Expected fame / meso / resets / circulators under that plan; `tail(g)` = what finishing goal g adds.
   const evalPart = (
     part: (m: Method, locks: number) => number,
@@ -1352,12 +1354,11 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
       const m = policy.get(s)!;
       let stay = 0;
       let rest = 0;
-      for (const r of expand(s, m)) {
-        const c = decide(r.lines, s);
-        if (c.next === s) stay += r.p;
+      for (const { p, c } of movesOf(s)) {
+        if (c.next === s) stay += p;
         else
           rest +=
-            r.p *
+            p *
             (c.circ * perCirc +
               (c.next === null
                 ? c.goal !== null
@@ -1374,13 +1375,15 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     }
     return W;
   };
-  const tailOf = (k: keyof PlanCost) => (g: number) => (tails ? tails(g, Infinity)[k] : 0);
+  /** Every cost under that plan (the parts as in COSTS), with `tail(key)` = what finishing a goal adds to that cost. */
+  const evalCosts = (tail: (key: keyof PlanCost) => (g: number) => number) =>
+    Object.fromEntries(COST_KEYS.map((key) => [key, evalPart(COSTS[key].part, COSTS[key].perCirc, tail(key))])) as Record<
+      keyof PlanCost,
+      Map<FState, number>
+    >;
   const unlimited = !held;
-  const fameW = unlimited ? evalPart((m, l) => FAME[m][l] * fameMul, 0, tailOf("fame")) : new Map<FState, number>();
-  const mesoW = unlimited ? evalPart((m, l) => MESO[m][l], 0, tailOf("meso")) : new Map<FState, number>();
-  const resetW = unlimited ? evalPart(isReset, 0, tailOf("resets")) : new Map<FState, number>();
-  const circW = unlimited ? evalPart(() => 0, 1, tailOf("circ")) : new Map<FState, number>();
-  const miracleW = unlimited ? evalPart((m) => 1 - isReset(m), 0, tailOf("miracle")) : new Map<FState, number>();
+  // No limit: what is still to pay from each state, the other preset's cost (at no limit) included.
+  const costW = unlimited ? evalCosts((key) => (g) => COSTS[key].tail(g, Infinity)) : null;
 
   /** What a move leaves to pay (circulators of the move included). */
   const leftAfter = (c: Choice, ly: Lyr = "u"): PlanCost => {
@@ -1400,19 +1403,18 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     }
     const to = c.next;
     const tail = c.goal !== null && tails ? tails(c.goal, Infinity) : null;
-    const left = (W: Map<FState, number>, k: keyof PlanCost) =>
-      to === null ? (tail ? tail[k] : 0) : W.get(to)!;
+    const left = (k: keyof PlanCost) => (to === null ? (tail ? tail[k] : 0) : costW![k].get(to)!);
     return {
-      fame: left(fameW, "fame"),
-      meso: left(mesoW, "meso"),
-      circ: c.circ + left(circW, "circ"),
-      resets: left(resetW, "resets"),
-      miracle: left(miracleW, "miracle"),
+      fame: left("fame"),
+      meso: left("meso"),
+      circ: c.circ + left("circ"),
+      resets: left("resets"),
+      miracle: left("miracle"),
     };
   };
   const actionOf = (c: Choice, ly: Lyr = "u"): PlanAction => {
     if (ly === "u") return { kind: c.kind, method: policy.get(c.next ?? "") ?? "fame", circCount: c.circ };
-    const action: PlanAction = { kind: c.kind, method: methodAt(c.next ?? "", nextLayer(c, ly)) ?? "fame", circCount: 0 };
+    const action: PlanAction = { kind: c.kind, method: methodAt(c.next ?? "", ly) ?? "fame", circCount: 0 };
     if (c.kind === "circ" && c.next === null) {
       // Every option shows: one circulator at a time from the complete state (the run says how).
       action.circCount = cmpRunOf(cmpAt(c), ly)?.circCount ?? 0;
@@ -1598,7 +1600,10 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
       .map((x) => ({ action: actionOf(x, ly), ...leftAfter(x, ly) }));
     // Every option shows and the values are circulated one at a time: how (the steps say it under the row).
     const cmpRun = c.kind === "circ" && c.next === null ? cmpRunOf(cmpAt(c), ly) : undefined;
-    return { next: c.next, nextLy: nextLayer(c, ly), goal, action: actionOf(c, ly), ...leftAfter(c, ly), choices, cmpRun };
+    // The rows after a move are shown at the same counts: the ones held now. After a go the user types what is left, so
+    // the next steps follow it (Codex review: an average left over, taken off again after the user typed the real count,
+    // gave the wrong next step).
+    return { next: c.next, nextLy: ly, goal, action: actionOf(c, ly), ...leftAfter(c, ly), choices, cmpRun };
   };
   /**
    * A wanted option that just showed up from state `from`: its value meets the goal only by luck (always, when there is
@@ -1681,7 +1686,7 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
         atGoalLeft = leftAfter(c, ly);
         if (r.next === from) {
           next = c.next;
-          nextLy = nextLayer(c, ly);
+          nextLy = ly;
           nextAtGoal = true;
         }
       }
@@ -1721,7 +1726,7 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     if (!done.next) continue;
     for (let second = 0; second < n; second++) {
       if (second === first || goalOf[second] !== goalOf[first]) continue;
-      const secondLine = goalAt(second).mode === "l1u2" && soleLead(second) ? 0 : 2;
+      const secondLine = soleLead(second) ? 0 : 2;
       afterTwo.push({
         keys: [keys[first], keys[second]],
         ...strip(row(done.next, secondLine, second, done.nextLy)),
@@ -1736,11 +1741,7 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     ? undefined
     : unlimited
       ? {
-          fame: evalPart((m, l) => FAME[m][l] * fameMul, 0, none).get("")!,
-          meso: evalPart((m, l) => MESO[m][l], 0, none).get("")!,
-          resets: evalPart(isReset, 0, none).get("")!,
-          circ: evalPart(() => 0, 1, none).get("")!,
-          miracle: evalPart((m) => 1 - isReset(m), 0, none).get("")!,
+          ...(Object.fromEntries(Object.entries(evalCosts(() => none)).map(([key, W]) => [key, W.get("")!])) as PlanCost),
           chance: goals.map((_, g) => evalPart(() => 0, 0, (x) => (x === g ? 1 : 0)).get("")!),
         }
       : {
@@ -1758,9 +1759,7 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
       : undefined;
 
   const rootCost = (key: keyof PlanCost) =>
-    unlimited
-      ? { fame: fameW, meso: mesoW, circ: circW, resets: resetW, miracle: miracleW }[key].get("")!
-      : atTop(COST_KEYS.indexOf(key));
+    costW ? costW[key].get("")! : atTop(COST_KEYS.indexOf(key));
   return {
     fame: rootCost("fame"),
     meso: rootCost("meso"),

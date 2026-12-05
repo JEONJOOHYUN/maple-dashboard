@@ -259,6 +259,9 @@ test("symbols: only levels the collected growth already covers (준민나로12)"
   assert.equal(rehel.meso, 22300000 + 25410000);
   assert.equal(koreanMeso(7920000000), "79억 2,000만");
   assert.equal(koreanMeso(670000), "67만");
+  // Rounding carries into the next unit, and an amount under 만 is written as it is.
+  assert.equal(koreanMeso(199_999_999), "2억");
+  assert.equal(koreanMeso(4000), "4,000");
 });
 
 test("artifact: crit rate counts as a boss effect, non-boss names are short", () => {

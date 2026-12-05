@@ -2,7 +2,7 @@
 // 내에서, 내용은 브라우저"). The key kept with the account is opened here for that member's own account and handed to
 // their browser, which uses it as a pasted key: NEXON straight from the browser, the records kept in the browser.
 import "server-only";
-import { openKey } from "@/lib/auth/key-crypto";
+import { openMemberKey } from "@/lib/auth/nexon-key";
 import { accountTag, openAccounts, type Opened } from "@/lib/homework/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -17,7 +17,7 @@ export async function memberKey(memberId: string, row: number): Promise<string |
   const found = await supabaseAdmin().from("nexon_accounts").select("key_cipher").eq("user_id", memberId).eq("id", row).maybeSingle();
   if (found.error || !found.data) return null;
   try {
-    return openKey(found.data.key_cipher, process.env.MAPLE_KEY_SECRET, memberId);
+    return openMemberKey(found.data.key_cipher, memberId);
   } catch {
     return null;
   }

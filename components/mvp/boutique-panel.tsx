@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { LuckBox, NumberField, Segment, parseNum } from "@/components/ev/ui";
 import { Field } from "@/components/mvp/field";
 import { LUCK_LEVELS } from "@/lib/ev/luck";
-import { koreanUnits } from "@/lib/format";
+import { formatNumber, koreanUnits } from "@/lib/format";
 import { fewestTickets, shareAtLeast, ticketsAtTop, ticketsPer10 } from "@/lib/mvp/boutique";
 
 export type BoutiqueTab = "before" | "after";
@@ -18,7 +18,7 @@ const PER_10_ALL = ticketsPer10(true);
 // 상위 10% · 절반 · 상위 90% of ten opens: fixed by the table, worked out once.
 const LUCK = LUCK_LEVELS.map((l) => ({ label: l.label, tickets: ticketsAtTop(l.q) }));
 
-const meso = (tickets: number, ticketMan: number) => `${koreanUnits(tickets * ticketMan * 10_000)}`;
+const meso = (tickets: number, ticketMan: number) => koreanUnits(tickets * ticketMan * 10_000);
 
 /**
  * 부티크 기프트 (user, 2026-11-17, 시안 D1): "까기 전" = what ten opens usually give, "이미 깐 것" = how one's own opens
@@ -74,8 +74,8 @@ export function BoutiquePanel({
         <span className="text-xs text-pretty text-muted-foreground">10개 기준 · 10번째는 피버(최소 10개) · 티켓 {ticketMan.toLocaleString("ko-KR")}만</span>
       </div>
 
-      {/* Each side comes in softly (the entrance of `reveal`, on a fresh element). The side it replaces leaves at once:
-          two on show together would double the panel's height for a moment. */}
+      {/* One side at a time, swapped outright (keyed, no entrance motion): two on show together would double the
+          panel's height for a moment. */}
       {tab === "before" ? (
         <div key="before" className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-2 @sm:grid-cols-3">
@@ -109,14 +109,14 @@ export function BoutiquePanel({
                 </span>
               </span>
               <span className="text-[13px]">
-                판매가 <b className="font-num">{meso(t, ticketMan)}</b> → 1만원당 <b className="font-num">{Math.round(won).toLocaleString("ko-KR")}원</b>
+                판매가 <b className="font-num">{meso(t, ticketMan)}</b> → 1만원당 <b className="font-num">{formatNumber(won)}원</b>
                 {pgaPer10k ? <span className="whitespace-nowrap"> · 플가 대비 {(won / pgaPer10k).toFixed(2)}</span> : null}
               </span>
             </div>
           ) : (
             <p className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-[13px] text-muted-foreground">
               {tooBig
-                ? `${MAX_OPENS.toLocaleString("ko-KR")}개 · 티켓 ${MAX_TICKETS.toLocaleString("ko-KR")}개까지 계산`
+                ? `${formatNumber(MAX_OPENS)}개 · 티켓 ${formatNumber(MAX_TICKETS)}개까지 계산`
                 : n > 0 && t > 0
                   ? `${n}개면 티켓이 최소 ${fewest}개 → 숫자 확인`
                   : "깐 개수 · 받은 티켓 → 같은 개수 깐 사람 중 몇 %인지"}

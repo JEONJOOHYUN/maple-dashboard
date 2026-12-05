@@ -1,18 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { IntentLink, NavLink } from "@/components/intent-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { syncMemberHint } from "@/lib/auth/member-hint";
-import { findActive, navGroups } from "@/lib/nav";
+import { findActive, homeItem, navGroups, type NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /** Pages outside the menu. */
-const PLAIN_CRUMBS: Record<string, string> = { "/privacy": "개인정보처리방침", "/login": "로그인", "/me": "내 정보" };
+const PLAIN_CRUMBS: Record<string, string> = { "/privacy": "개인정보처리방침", "/login": "로그인", "/me": "내 정보", "/admin": "관리자" };
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -58,11 +57,11 @@ export function SiteHeader() {
         {/* A sideways scroll row cuts top and bottom too: room inside it for the tabs' shadow (6px under them) and
             focus ring, given back outside by the negative margin so the rows stay where they were. */}
         <div className="-mx-4 -mb-1.5 flex gap-1.5 overflow-x-auto px-4 pt-1 pb-1.5 [scrollbar-width:none]">
-          <GroupTab href="/" label="홈" active={isHome} />
+          <GroupTab item={homeItem} label="홈" active={isHome} />
           {navGroups.map((group) => (
             <GroupTab
               key={group.id}
-              href={group.items[0].href}
+              item={group.items[0]}
               label={group.label}
               active={active?.group.id === group.id}
             />
@@ -98,10 +97,14 @@ export function SiteHeader() {
   );
 }
 
-function GroupTab({ href, label, active }: { href: string; label: string; active: boolean }) {
+/**
+ * A group's tab leads to its first tool, through that tool's own link (NavLink): the first of 내 메이플 is a member
+ * page, which is fetched ahead only once the tab is pointed at or touched, not on every page view (lib/nav.ts).
+ */
+function GroupTab({ item, label, active }: { item: Pick<NavItem, "href" | "prefetch">; label: string; active: boolean }) {
   return (
-    <Link
-      href={href}
+    <NavLink
+      item={item}
       aria-current={active ? "page" : undefined}
       className={cn(
         // The 1px transparent border is the tab's edge in forced-colors mode (shadows are removed there); the side
@@ -111,6 +114,6 @@ function GroupTab({ href, label, active }: { href: string; label: string; active
       )}
     >
       {label}
-    </Link>
+    </NavLink>
   );
 }

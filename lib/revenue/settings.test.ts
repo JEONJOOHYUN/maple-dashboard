@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { markKey, partyFor, splitKeys, splitOf, withParty } from "./calc.ts";
-import { MAX_ENTRIES, applyPatch, cleanPatch, isEmptyPatch, joinPatches, noSettings, patchOf, rowOf, settingsOf, tooBig, type Settings } from "./settings.ts";
+import { MAX_ENTRIES, applyPatch, hasPrice, cleanPatch, isEmptyPatch, joinPatches, noSettings, patchOf, rowOf, settingsOf, tooBig, type Settings } from "./settings.ts";
 
 const A = "a".repeat(32);
 const B = "b".repeat(32);
@@ -108,4 +108,12 @@ test("who shared a drop travels with the week's checks, in range only, and a cle
   assert.deepEqual(splitOf(back.got.marks, ring, 3), { n: 3, cut: null });
   // A new week starts even.
   assert.deepEqual(splitOf(applyPatch(server, { marks: { week: "2026-12-03", set: {} } }).got.marks, ring, 3), { n: 3, cut: null });
+});
+
+test("a price field with no digit in it is the default again, never a price of 0", () => {
+  const start = base({ prices: { rr4: "30", ct4: "20" } });
+  for (const empty of [".", ",", ".,"]) assert.deepEqual(applyPatch(start, cleanPatch({ prices: { rr4: empty } })!).prices, { ct4: "20" });
+  // Read back from the table the same way: an old row holding "." is no price.
+  assert.deepEqual(settingsOf({ ...rowOf(start), prices: { rr4: ".", ct4: "20" } }).prices, { ct4: "20" });
+  assert.ok(!hasPrice(".") && !hasPrice("") && !hasPrice(undefined) && hasPrice(".5") && hasPrice("0"));
 });

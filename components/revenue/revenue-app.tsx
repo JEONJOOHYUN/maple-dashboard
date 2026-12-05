@@ -17,11 +17,12 @@ import { keyLabel, withKey, withName, type SavedKey } from "@/lib/enhance/keys";
 import { bossRows, lastWeekDate, monthlyThisWeek, weekId } from "@/lib/revenue/calc";
 import { MAX_PICKED, SCAN_MIN_LEVEL } from "@/lib/revenue/data";
 import type { MemberRevenue } from "@/lib/revenue/server";
+import { dayStart, kstDate } from "@/lib/kst";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
-import { ACCOUNT_COLORS, focus, lineTile } from "@/components/revenue/styles";import { isMemberMarked } from "@/lib/auth/member-hint";
-
+import { ACCOUNT_COLORS, focus, lineTile } from "@/components/revenue/styles";
+import { isMemberMarked } from "@/lib/auth/member-hint";
 
 const ERRORS: Record<Problem, string> = {
   badKey: "API 키가 올바르지 않음 → 빼고 다시 추가",
@@ -209,10 +210,12 @@ function Screen({ now, member }: { now: number; member: MemberRevenue | null }) 
     }
   }, [views, states, autoPicked, setPicked, setAutoPicked, byOcid]);
 
-  // A monthly boss cleared now: was it this week? Last week's scheduler says (only asked when that matters).
+  // A monthly boss cleared now: was it this week? Last week's scheduler says (only asked when that matters). The
+  // answer moves with the KST day, not with each 30 s tick of the clock (a new list would run the effect below again).
+  const day = dayStart(kstDate(now));
   const monthlyToCheck = useMemo(
-    () => pickedChars.filter((c) => bossRows(states[c.ocid]).some((r) => r.monthly && r.done && monthlyThisWeek(r.boss, undefined, now) === null)),
-    [pickedChars, states, now]
+    () => pickedChars.filter((c) => bossRows(states[c.ocid]).some((r) => r.monthly && r.done && monthlyThisWeek(r.boss, undefined, day) === null)),
+    [pickedChars, states, day]
   );
   useEffect(() => {
     if (current === "board") loadPrev(monthlyToCheck);

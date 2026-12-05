@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState, type MouseEvent } from "react";
+import { startTransition, useActionState, useId, useState, type MouseEvent } from "react";
 import { KeyRound } from "lucide-react";
 import { leave, removeKey, saveKey, type FormState } from "@/app/me/actions";
 import { DotLine } from "@/components/auth/dot-line";
@@ -33,11 +33,11 @@ function askFirst(e: MouseEvent<HTMLButtonElement>, sure: boolean, setSure: (sur
   setSure(true);
 }
 
-/** The one line under a form: what went wrong, or what was done. */
-function Result({ state }: { state: FormState }) {
+/** The one line under a form: what went wrong, or what was done. `id` = the key field it describes points here. */
+function Result({ state, id }: { state: FormState; id?: string }) {
   if (state.error)
     return (
-      <p role="alert" className="text-[13px] font-semibold text-destructive">
+      <p id={id} role="alert" className="text-[13px] font-semibold text-destructive">
         {state.error}
       </p>
     );
@@ -50,7 +50,12 @@ function Result({ state }: { state: FormState }) {
   return null;
 }
 
-function KeyField({ invalid, small, id }: { invalid: boolean; small?: boolean; id?: string }) {
+/**
+ * `errorId` = the line saying what was wrong with the key just sent (set only while one is shown): a screen reader
+ * reads it with the field, so a keyboard user back in the field hears why it is marked. `label` = the field's name
+ * when no <label> stands next to it (the placeholder is gone once a key is pasted).
+ */
+function KeyField({ errorId, small, id, label }: { errorId?: string; small?: boolean; id?: string; label?: string }) {
   return (
     <input
       id={id}
@@ -60,7 +65,9 @@ function KeyField({ invalid, small, id }: { invalid: boolean; small?: boolean; i
       autoComplete="off"
       spellCheck={false}
       placeholder="발급받은 키 붙여 넣기"
-      aria-invalid={invalid ? true : undefined}
+      aria-label={label}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
       className={cn(FIELD, small ? "h-10" : "h-[46px]")}
     />
   );
@@ -78,6 +85,9 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
   const [removed, remove, removing] = useActionState(removeKey, NONE);
   const busy = saving || removing;
   const title = account.name || `넥슨 계정 ${index + 1}`;
+  // One line under the row: a failed delete is shown over the swap's result.
+  const shown = removed.error ? removed : saved;
+  const resultId = useId();
 
   return (
     <li className="flex flex-col gap-2.5 rounded-[10px] tile-edge bg-background px-3.5 py-3" data-clarity-mask="true">
@@ -108,7 +118,7 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
       {swapping && (
         <form action={save} className="flex gap-2">
           <input type="hidden" name="row" value={account.id} />
-          <KeyField invalid={!!saved.error} small />
+          <KeyField label={`${title} 새 API 키`} errorId={shown === saved && saved.error ? resultId : undefined} small />
           <SoftButton
             type="submit"
             disabled={busy}
@@ -118,7 +128,7 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
           </SoftButton>
         </form>
       )}
-      <Result state={removed.error ? removed : saved} />
+      <Result state={shown} id={resultId} />
     </li>
   );
 }
@@ -164,7 +174,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
           {more ? "다른 넥슨 계정의 API 키" : "넥슨 Open API 키"}
         </label>
         <div className="flex gap-2">
-          <KeyField id="member-key" invalid={!!state.error} />
+          <KeyField id="member-key" errorId={state.error ? "member-key-error" : undefined} />
           <SoftButton
             type="submit"
             disabled={pending}
@@ -174,7 +184,7 @@ function AddKey({ more, names }: { more: boolean; names: string[] }) {
           </SoftButton>
         </div>
       </form>
-      <Result state={state} />
+      <Result state={state} id="member-key-error" />
     </>
   );
 }

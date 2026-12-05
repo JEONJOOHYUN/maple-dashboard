@@ -5,7 +5,7 @@ import { baseCost, starSteps } from "../ev/starforce.ts";
 import { knownItem, resolveItem } from "./items.ts";
 import { caught, judge, restoredIds, starAfter, trackCopies } from "./judge.ts";
 import { restorePrice } from "../ev/starforce.ts";
-import { datesBetween, kstDate, kstWeekday } from "./kst.ts";
+import { datesBetween, kstDate, kstWeekday } from "../kst.ts";
 import { inRange, parseStarforce, type RawStarforce, type SfRow } from "./parse.ts";
 import { buildStats, type Entry } from "./stats.ts";
 

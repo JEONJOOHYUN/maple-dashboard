@@ -342,60 +342,6 @@ export class ProgressMap {
     if (best === Infinity) return UNREACHABLE - y;
     return best + extra;
   }
-
-  /** 진행도 지도 그림 (테스트 플레이에서 순위 계산을 확인할 때). 한 칸 = 한 픽셀, 흰색 = 올라가는 구역 */
-  toCanvas(): HTMLCanvasElement {
-    const canvas = document.createElement('canvas');
-    canvas.width = this.cols;
-    canvas.height = this.rows;
-    const ctx = canvas.getContext('2d')!;
-    const img = ctx.createImageData(this.cols, this.rows);
-    for (let i = 0; i < this.dist.length; i++) {
-      const d = this.dist[i];
-      const o = i * 4;
-      if (d === BLOCKED) continue;
-      if (d === Infinity) {
-        img.data.set([255, 0, 80, 150], o);
-        continue;
-      }
-      // 결승 가까이 = 파랑, 멀수록 빨강. 띠를 그려 등고선처럼 보이게 한다
-      const t = this.maxDist > 0 ? d / this.maxDist : 0;
-      const band = Math.floor(d / 2) % 2 === 0 ? 1 : 0.75;
-      const [r, g, b] = hsl((1 - t) * 240, 0.9, 0.5 * band);
-      img.data.set([r, g, b, 110], o);
-      if (this.lift[i]) img.data.set([255, 255, 255, 170], o);
-    }
-    ctx.putImageData(img, 0, 0);
-    return canvas;
-  }
-
-  /** 월드 좌표에 진행도 지도 그림과 일방통행 선(통과 방향 화살표) 을 그린다 */
-  drawDebug(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement) {
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, this.minX - CELL / 2, this.minY - CELL / 2, this.cols * CELL, this.rows * CELL);
-    ctx.strokeStyle = '#ff0';
-    ctx.fillStyle = '#ff0';
-    ctx.lineWidth = 0.1;
-    for (const { from, to } of this.oneWays) {
-      ctx.beginPath();
-      ctx.moveTo(from[0], from[1]);
-      ctx.lineTo(to[0], to[1]);
-      ctx.stroke();
-      const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      const nx = -(to[1] - from[1]) / len;
-      const ny = (to[0] - from[0]) / len;
-      const mx = (from[0] + to[0]) / 2;
-      const my = (from[1] + to[1]) / 2;
-      ctx.beginPath();
-      ctx.moveTo(mx + nx * 0.6, my + ny * 0.6);
-      ctx.lineTo(mx - ny * 0.25, my + nx * 0.25);
-      ctx.lineTo(mx + ny * 0.25, my - nx * 0.25);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
 }
 
 function isBlocking(e: MapEntity): boolean {
@@ -491,13 +437,6 @@ function segmentDistance(px: number, py: number, ax: number, ay: number, bx: num
   const len = vx * vx + vy * vy;
   const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len));
   return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
-}
-
-function hsl(h: number, s: number, l: number): [number, number, number] {
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
 /** 칸 번호를 거리 순으로 꺼내는 이진 힙 (중복 push 허용, 꺼낼 때 낡은 값은 버린다) */

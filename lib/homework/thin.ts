@@ -5,7 +5,7 @@
 // weekly rows come whole either way). The registrations are taken from the character's latest full answer of the
 // last 14 days (what NEXON keeps); whether a row is done still comes from today's answer — a row it leaves out has
 // not been done since the reset. Shared by the homework server, the member's boss revenue and a browser key's.
-import { addDays, kstDate } from "../enhance/kst.ts";
+import { addDays, kstDate } from "../kst.ts";
 import type { HomeworkState, SchedulerContent } from "./model.ts";
 import type { SchedulerBoss } from "../revenue/calc.ts";
 
@@ -64,7 +64,7 @@ export function fillThin(today: HomeworkState, full: Registrations | null): Home
 }
 
 /** One past day's answer, or the kind of refusal NEXON gave (the caller's own names: "busy", "badKey", …). */
-export type DayAnswer = { body: HomeworkState } | { kind: string };
+type DayAnswer = { body: HomeworkState } | { kind: string };
 
 /**
  * The days asked first: right after a reset the latest full day is yesterday, or the day before while NEXON is

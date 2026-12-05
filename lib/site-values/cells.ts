@@ -1,11 +1,12 @@
 // Every value the admin page shows, as a cell: its key, name, unit and limits. The admin page draws them and the
 // server checks what is stored and what is sent against them. (What the screens read is in values.ts · revenue.ts.)
 import { SET_ITEMS } from "../enhance/items.ts";
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
+import { ABYSS_FLAME_EOK, CREDIT_SHOP, FAME_5K_MAN, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MIRACLE_CIRC_EOK, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
+import { DEFAULT_ETHER_EOK } from "../ev/soul.ts";
 import { CRYSTAL, ITEMS, SPARE_LINK, type ItemId } from "../revenue/data.ts";
 import { SAME_AUCTION, extraName, numberOr, type Extra, type SiteValues } from "./values.ts";
 
-export type Group = "market" | "crystal" | "spare" | "set" | "reward" | "mvp" | "credit";
+type Group = "market" | "crystal" | "spare" | "set" | "reward" | "mvp" | "credit";
 
 /**
  * One number the admin page shows. `scale` turns what is typed into what is stored (보스 결정석 is typed in 만 and
@@ -39,6 +40,11 @@ function build(): Cell[] {
     whole("market|giftWon", "market", "선물 1만 캐시", "원", GIFT_WON_PER_10K),
     // Typed in 만, stored in meso (the unit 내 수익 shows it in); 10억 = the most a record takes.
     { key: "market|shard", group: "market", name: "솔 에르다 조각", unit: "만", def: SHARD_PRICE, scale: 10_000, digits: 0, max: 1_000_000_000 },
+    // The 기댓값 calculator's other market prices, in the units its fields are typed in (억, fame in 만 per 5,000).
+    eok("market|abyssFlame", "market", "심연의 환생의 불꽃", ABYSS_FLAME_EOK),
+    eok("market|miracleCirc", "market", "미라클 서큘레이터", MIRACLE_CIRC_EOK),
+    whole("market|fame5k", "market", "명성치 5,000", "만", FAME_5K_MAN),
+    ...DEFAULT_ETHER_EOK.map((def, i) => eok(`market|ether${i + 1}`, "market", `소울 증폭 ${i + 1}단계 에테르`, def)),
   ];
   for (const [key, meso] of Object.entries(CRYSTAL)) {
     out.push({ key: `crystal|${key}`, group: "crystal", name: key.replace("|", " "), unit: "만", def: meso, scale: 10_000, digits: 0, max: 1e12 });

@@ -31,6 +31,24 @@ function bossTiers(flame: FlameId): [number, number][] {
   return FLAMES.find((f) => f.id === flame)!.tiers.map((q, i) => [i + 3, q] as [number, number]).filter(([, q]) => q > 0);
 }
 
+/**
+ * Chance of each summed score of the `picked` options, every one at its own tier (independent, `dist`); scores are
+ * rounded to whole steps of `scale`.
+ */
+function sumScores(picked: ((tier: number) => number)[], dist: [number, number][], scale: number): Map<number, number> {
+  let scores = new Map<number, number>([[0, 1]]);
+  for (const score of picked) {
+    const next = new Map<number, number>();
+    for (const [s, ps] of scores)
+      for (const [t, pt] of dist) {
+        const k = s + Math.round(score(t) * scale);
+        next.set(k, (next.get(k) ?? 0) + ps * pt);
+      }
+    scores = next;
+  }
+  return scores;
+}
+
 /** Highest "n추" this flame can give on a weapon (1추 = tier 7). */
 export function bestWeaponGrade(flame: FlameId): number {
   return 8 - Math.max(...bossTiers(flame).map(([t]) => t));
@@ -39,7 +57,7 @@ export function bestWeaponGrade(flame: FlameId): number {
 /**
  * Weapon: attack (or magic) at "n추" or better, and the other lines worth at least extraPct "%급":
  * boss damage % (2 % per tier) + damage % (1 %) + all stat % (1 %) + main stat ÷ 10 (main-stat single and
- * the three main-stat pairs). Attack and these 6 options are 7 of the 19; STR stands in for any main stat.
+ * the three main-stat pairs). Attack and these 7 options are 8 of the 19; STR stands in for any main stat.
  */
 export function weaponChance(flame: FlameId, grade: number, extraPct: number, level = 200): number {
   const dist = bossTiers(flame);
@@ -57,25 +75,17 @@ export function weaponChance(flame: FlameId, grade: number, extraPct: number, le
   ];
   const R = others.length + 1;
   const total = comb(POOL, LINES);
+  // The attack line's own chance is the same whichever other options come with it.
+  const pAtk = dist.filter(([t]) => t >= need).reduce((sum, [, q]) => sum + q, 0);
   let p = 0;
   for (let mask = 0; mask < 1 << others.length; mask++) {
     const picked = others.filter((_, i) => mask & (1 << i));
     if (picked.length > LINES - 1) continue;
-    // Attack is always one of the four lines; the rest of the lines come from the 12 unrelated options.
+    // Attack is always one of the four lines; the rest of the lines come from the 11 unrelated options.
     const pSet = comb(POOL - R, LINES - 1 - picked.length) / total;
     if (pSet === 0) continue;
-    let scores = new Map<number, number>([[0, 1]]);
-    for (const score of picked) {
-      const next = new Map<number, number>();
-      for (const [sc, ps] of scores)
-        for (const [t, pt] of dist) {
-          const k = sc + Math.round(score(t));
-          next.set(k, (next.get(k) ?? 0) + ps * pt);
-        }
-      scores = next;
-    }
-    const pAtk = dist.filter(([t]) => t >= need).reduce((sum, [, q]) => sum + q, 0);
-    for (const [sc, ps] of scores) if (sc >= extraPct * SCALE - 1e-9) p += pSet * pAtk * ps;
+    // The scores above are in 0.1 % steps already.
+    for (const [sc, ps] of sumScores(picked, dist, 1)) if (sc >= extraPct * SCALE - 1e-9) p += pSet * pAtk * ps;
   }
   return p;
 }
@@ -185,18 +195,7 @@ function scoreChances(flame: FlameId, level: number, job: FlameJob, w: ArmorWeig
     if (picked.length > LINES) continue;
     const pSet = comb(POOL - R, LINES - picked.length) / total;
     if (pSet === 0) continue;
-    // Distribution of the summed score over the picked options' tiers.
-    let scores = new Map<number, number>([[0, 1]]);
-    for (const score of picked) {
-      const next = new Map<number, number>();
-      for (const [s, ps] of scores)
-        for (const [t, pt] of dist) {
-          const k = s + Math.round(score(t) * SCALE);
-          next.set(k, (next.get(k) ?? 0) + ps * pt);
-        }
-      scores = next;
-    }
-    for (const [s, ps] of scores) out.set(s, (out.get(s) ?? 0) + pSet * ps);
+    for (const [s, ps] of sumScores(picked, dist, SCALE)) out.set(s, (out.get(s) ?? 0) + pSet * ps);
   }
   return out;
 }
@@ -236,6 +235,7 @@ export function armorChance(
 
 /** Goal chips at Lv.200 per job; every level gets chips just as hard to roll as these. */
 const CHIPS_200: Record<"stat" | "xenon", number[]> = { stat: [100, 120, 140, 160], xenon: [260, 300, 340, 380] };
+const CHIPS_REF = new Map<"stat" | "xenon", (x: number) => number>();
 
 /**
  * Goal chips for an item level (user, 2026-11-14: the same chips at every level said little — 160급 at Lv.160 is a
@@ -248,7 +248,9 @@ const CHIPS_200: Record<"stat" | "xenon", number[]> = { stat: [100, 120, 140, 16
  */
 export function goalChips(job: "stat" | "xenon", level: number): number[] {
   const at = (L: number) => atLeast(scoreChances("eternal", L, job, DEFAULT_WEIGHTS, DEFAULT_HP_WEIGHTS, DEFAULT_XENON_WEIGHTS));
-  const ref = at(200);
+  // The Lv.200 reference never changes: worked out once per job, not on every level typed.
+  let ref = CHIPS_REF.get(job);
+  if (!ref) CHIPS_REF.set(job, (ref = at(200)));
   const here = level === 200 ? ref : at(level);
   const chips: number[] = [];
   for (const x of CHIPS_200[job]) {

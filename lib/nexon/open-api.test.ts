@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAST, SLOW, once, pacer, pacerPool } from "./open-api.ts";
+import { CODE_KINDS, FAST, SLOW, kindOf, listedOf, once, pacer, pacerPool } from "./open-api.ts";
 
 /** A clock that only moves when a caller waits: the starts are then exactly what the limit allows. */
 function clockAt(start: number) {
@@ -139,4 +139,36 @@ test("the same work asked for twice at once runs once", async () => {
   await assert.rejects(once(running, "k", async () => Promise.reject(new Error("no"))));
   assert.equal(await once(running, "k", async () => "again"), "again");
   assert.equal(running.size, 0);
+});
+
+test("kindOf: the browser keeps param, a member's key on the server folds it into the status", () => {
+  // What the two callers wrote before they shared kindOf (lib/enhance/client.ts, lib/auth/nexon-key.ts).
+  const browser = (status: number, code: string) => CODE_KINDS[code] ?? (status === 429 ? "quota" : "failed");
+  const server = (status: number, code: string) => {
+    const kind = CODE_KINDS[code];
+    return kind && kind !== "param" ? kind : status === 429 ? "quota" : "failed";
+  };
+  for (const code of [...Object.keys(CODE_KINDS), "", "OPENAPI00001", "OPENAPI00006", "SOMETHING"])
+    for (const status of [200, 400, 403, 429, 500, 503]) {
+      assert.equal(kindOf(status, code, true), browser(status, code), `browser ${status} ${code}`);
+      assert.equal(kindOf(status, code, false), server(status, code), `server ${status} ${code}`);
+    }
+  assert.equal(kindOf(400, "OPENAPI00004", true), "param");
+  assert.equal(kindOf(400, "OPENAPI00004", false), "failed");
+  assert.equal(kindOf(429, "OPENAPI00004", false), "quota");
+});
+
+test("listedOf: characters with an id and a name, highest first, a tie in NEXON's order", () => {
+  const body = {
+    account_list: [
+      { character_list: [{ ocid: "a", character_name: "가", world_name: "스카니아", character_class: "제논", character_level: 260 }, { character_name: "이름만", character_level: 300 }] },
+      { character_list: [{ ocid: "b", character_name: "나", character_level: 280 }, { ocid: "c", character_name: "다", character_level: 260 }, { ocid: "d" }] },
+    ],
+  };
+  assert.deepEqual(listedOf(body), [
+    { ocid: "b", name: "나", world: "", job: "", level: 280 },
+    { ocid: "a", name: "가", world: "스카니아", job: "제논", level: 260 },
+    { ocid: "c", name: "다", world: "", job: "", level: 260 },
+  ]);
+  assert.deepEqual(listedOf({}), []);
 });

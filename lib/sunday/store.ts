@@ -1,16 +1,17 @@
 // Saves a Cron reading into sunday_weeks, the shown prediction into sunday_predictions and the season patch dates the
 // event notices show into sunday_patches (server only, service role). Rules live in stored.ts, prediction-log.ts and
 // patches.ts.
-import { nexonGet } from "@/lib/nexon/api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { SundayReading } from "./auto-update";
-import { SUNDAYS, kstDate, type SundayWeek } from "./history";
+import { kstDate } from "@/lib/kst";
+import { SUNDAYS, type SundayWeek } from "./history";
 import { ML_MODEL, type MlScores } from "./ml";
-import type { SundayNotice } from "./notice";
+import { eventNotices, type SundayNotice } from "./notice";
 import type { EventNotice } from "./notice-parse";
 import { checkSeasonPatch, eventSpans, mergePatches, type PatchCheck, type StoredPatch } from "./patches";
 import { SEASON_PATCHES, type SeasonPatch } from "./predict";
 import { predictionRow } from "./prediction-log";
+import { mlScoresQuery, patchesQuery, publishedWeeksQuery } from "./queries";
 import { mergeStored, planSave, sameNoticeWaiting, writeOnce, type SaveDecision, type StoredStatus, type StoredWeek } from "./stored";
 
 type StoredRow = { status: StoredStatus; notice_id: number | null; images: unknown };
@@ -56,11 +57,7 @@ export async function logRun(sunday: string, result: string, ms: number, detail?
 
 /** The weeks the pages use (bundled history + published rows), read fresh: the page cache can lag a run behind. */
 async function publishedWeeks(): Promise<SundayWeek[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("sunday_weeks")
-    .select("sunday, notice_id, special, items, updated_at, images")
-    .in("status", ["auto", "confirmed"])
-    .order("sunday");
+  const { data, error } = await publishedWeeksQuery(supabaseAdmin());
   if (error) throw new Error(`sunday_weeks read: ${error.message}`);
   return mergeStored(SUNDAYS, (data ?? []) as StoredWeek[]);
 }
@@ -68,12 +65,7 @@ async function publishedWeeks(): Promise<SundayWeek[]> {
 /** The latest foundation-model scores, read fresh like the weeks. A failed read gives none: the row is then the
  * statistical model's, and its model column says so. */
 async function mlScores(): Promise<MlScores[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("sunday_ml_scores")
-    .select("sunday, model, data_end, data_hash, scores")
-    .eq("model", ML_MODEL)
-    .order("sunday", { ascending: false })
-    .limit(8);
+  const { data, error } = await mlScoresQuery(supabaseAdmin(), ML_MODEL, 8);
   if (error) {
     console.error("sunday_ml_scores read failed", error.message);
     return [];
@@ -83,7 +75,7 @@ async function mlScores(): Promise<MlScores[]> {
 
 /** Stored season patch rows, read fresh (the page cache can lag a run behind). Throws when they cannot be read. */
 async function patchRows(): Promise<StoredPatch[]> {
-  const { data, error } = await supabaseAdmin().from("sunday_patches").select("season_key, date, season, confirmed").order("date");
+  const { data, error } = await patchesQuery(supabaseAdmin());
   if (error) throw new Error(`sunday_patches read: ${error.message}`);
   return (data ?? []) as StoredPatch[];
 }
@@ -101,12 +93,17 @@ async function seasonPatches(): Promise<SeasonPatch[]> {
 /**
  * The next season patch from the NEXON event notices (patches.ts checkSeasonPatch): writes sunday_patches when the
  * notices move or confirm it, nothing otherwise. Called first in every Cron run, so the prediction stored right after
- * already uses it. `dry` looks without writing. Never fails the run.
+ * already uses it. `dry` looks without writing. Never fails the run. `events` = the event notices, when the Cron has
+ * already asked for them (findSundayNotice reads the same list).
  */
-export async function checkPatches(now: Date, dry: boolean): Promise<PatchCheck | { action: "error"; message: string }> {
+export async function checkPatches(
+  now: Date,
+  dry: boolean,
+  events: Promise<EventNotice[]> = eventNotices(),
+): Promise<PatchCheck | { action: "error"; message: string }> {
   try {
-    const [stored, { event_notice }] = await Promise.all([patchRows(), nexonGet<{ event_notice: EventNotice[] }>("notice-event", {})]);
-    const check = checkSeasonPatch(mergePatches(SEASON_PATCHES, stored), eventSpans(event_notice ?? []), kstDate(now));
+    const [stored, notices] = await Promise.all([patchRows(), events]);
+    const check = checkSeasonPatch(mergePatches(SEASON_PATCHES, stored), eventSpans(notices), kstDate(now.getTime()));
     if (check.action === "write" && !dry) {
       const { error } = await supabaseAdmin().from("sunday_patches").upsert({
         season_key: check.key,

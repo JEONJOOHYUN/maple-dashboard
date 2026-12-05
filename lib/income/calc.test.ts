@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestDays, bossOf, cumulative, dayTable, huntMeso, huntOf, huntParts, huntWeeks, monthCells, monthLast, rangeSum, shardMeso, totalOf, weekOf, wonOf, yearMonths, type BossSum, type HuntDay } from "./calc.ts";
+import { monthCells } from "../days.ts";
+import { bestDays, bossOf, cumulative, dayTable, huntMeso, huntOf, huntParts, huntWeeks, monthLast, pricesOfDay, rangeSum, shardMeso, totalOf, weekOf, wonOf, yearMonths, type BossSum, type HuntDay } from "./calc.ts";
 
 const day = (d: string, meso: number, shards: number, over: Partial<HuntDay> = {}): HuntDay => ({ day: d, meso, shards, shardPrice: 5_500_000, fee: 3, wonPerEok: 2900, ...over });
 
@@ -113,4 +114,16 @@ test("sums, best days and the running total", () => {
   assert.equal(months.length, 12);
   assert.equal(months[9].parts, null);
   assert.equal(huntOf(months[10].parts!).meso, hunt.reduce((a, d) => a + huntMeso(d), 0));
+});
+
+test("a kept past day keeps its own prices; today and a new day take those in force", () => {
+  const now = { shardPrice: 6_000_000, fee: 3, wonPerEok: 3000 };
+  const kept = day("2026-12-01", 100_000_000, 5, { shardPrice: 5_000_000, fee: 5, wonPerEok: 2500 });
+  // Corrected or added to on a later day: the day keeps what it was made with.
+  assert.deepEqual(pricesOfDay("2026-12-01", "2026-12-05", kept, now), { shardPrice: 5_000_000, fee: 5, wonPerEok: 2500 });
+  // Today follows the prices in force, kept or not.
+  assert.deepEqual(pricesOfDay("2026-12-05", "2026-12-05", kept, now), now);
+  assert.deepEqual(pricesOfDay("2026-12-05", "2026-12-05", null, now), now);
+  // A past day with nothing kept yet is new: the prices in force.
+  assert.deepEqual(pricesOfDay("2026-12-01", "2026-12-05", undefined, now), now);
 });

@@ -165,6 +165,20 @@ test("additional weapon: 공 21%, 21% + @, 3 lines", async () => {
   assert.ok(a21 >= lowerBound * 0.99, `${a21} vs ≥ ${lowerBound}`);
 });
 
+test("additional weapon: 21% and 21% + @ are the attack total at addWeaponNeed, a kept line 1 included", async () => {
+  const { addWeaponChance, addWeaponNeed, addWeaponSumChance, fixFirstLine } = await import("./potential.ts");
+  const rows = lineTables("white", "legendary", "weapon", 200)!;
+  const need = addWeaponNeed(rows, "atk");
+  assert.equal(addWeaponChance(rows, "atk", "a21"), addWeaponSumChance(rows, "atk", need));
+  assert.equal(addWeaponChance(rows, "atk", "a21x"), addWeaponSumChance(rows, "atk", need, true));
+  // A kept line 1 (prime cube) at the top value: the need is read from the fixed rows.
+  const kept = fixFirstLine(rows, "atk", 12);
+  assert.equal(addWeaponChance(rows, "atk", "a21", true), addWeaponSumChance(kept, "atk", addWeaponNeed(kept, "atk")));
+  // Three attack lines: every line attack, whatever its value.
+  const pAtk = (i: number) => rows[i].filter((r) => r[0] === "atk").reduce((s, r) => s + r[2], 0);
+  near(addWeaponChance(rows, "atk", "a3"), pAtk(0) * pAtk(1) * pAtk(2), 1e-12, "a3");
+});
+
 test("soul: official option tables by amplification stage", async () => {
   const { addWeaponChance } = await import("./potential.ts");
   const rows = lineTables("soul", "legendary", "soul", 4)!;
@@ -223,7 +237,7 @@ test("meso reset cost by level band and grade", () => {
   assert.equal(10 * resetMeso("black", "rare", 220)!, 45_000_000);
 });
 
-test("prime cubes keep line 1: matches maple.begchi.com and the dcinside post", () => {
+test("prime cubes keep line 1: matches the published averages", () => {
   const top = (rows: ReturnType<typeof lineTables>, cat: string) => fixFirstLine(rows!, cat, bestValues([rows![0]])[cat]);
   const w = lineTables("black", "legendary", "weapon", 200)!;
   const atkBoss: WeaponGoal = { attack: "atk", ied: false, min: { a: 0, b: 0, i: 0, v: 3 }, tier: "v3" };
@@ -235,7 +249,7 @@ test("prime cubes keep line 1: matches maple.begchi.com and the dcinside post", 
   const heart = lineTables("black", "legendary", "heart", 200)!;
   near(1 / sumChance(top(heart, "str"), { type: "stat", min: 30 }), 42.72, 0.01, "prime heart 30%");
   const gloves = lineTables("black", "legendary", "gloves", 200)!;
-  // begchi shows 40.16 with independent lines; a "쓸만한" skill on line 2 cannot repeat on line 3 (official cap), so 40.12.
+  // 40.16 if the lines were independent; a "쓸만한" skill on line 2 cannot repeat on line 3 (official cap), so 40.12.
   near(1 / sumChance(top(gloves, "cd"), { type: "crit", lines: 2 }), 40.12, 0.01, "prime gloves 2 crit lines");
   const add = lineTables("white", "legendary", "weapon", 200)!;
   near(1 / addWeaponChance(add, "atk", "a21", true), 11.0, 0.05, "prime additional atk 21%");

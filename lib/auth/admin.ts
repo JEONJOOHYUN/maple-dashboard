@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { MEMBER_APP } from "./rules";
 import { getMember, type Member } from "./server";
 
-export type Admin = Member & { role: "owner" | "editor"; /** The name the change history shows. */ name: string };
+type Admin = Member & { role: "owner" | "editor"; /** The name the change history shows. */ name: string };
 
 /** The signed-in admin, or null (not signed in, not an admin, or the table could not be read). Cached per request. */
 export const getAdmin = cache(async (): Promise<Admin | null> => {

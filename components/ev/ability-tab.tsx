@@ -42,7 +42,7 @@ import {
   type RunUse,
 } from "@/lib/ev/ability";
 import type { ClassAbility } from "@/lib/ev/ability-classes";
-import { creditShop } from "@/lib/site-values/values";
+import { creditShop, evPrices } from "@/lib/site-values/values";
 import { useSiteValues } from "@/components/site-values";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
@@ -50,6 +50,10 @@ import { koreanUnits } from "@/lib/format";
 
 // Fame to the nearest 만 ("6,385만", "1억 1,054만").
 const fameText = (f: number) => (f >= 1e4 ? koreanUnits(Math.round(f / 1e4) * 1e4) : koreanUnits(f));
+/** Wanted value of an option at a grade: the one picked, else the highest. Outside the component so the plan's memo
+ * can use it without a new function each render. */
+const goalIn = (goals: Record<string, number>, k: AbilityKey, g: "legendary" | "unique") =>
+  goals[`${k}:${g}`] ?? Math.max(...valueChoices(k, g));
 
 export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
   const [presetId, setPresetId] = useState("pbs");
@@ -58,7 +62,9 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
   const [cls, setCls] = useState<string | null>(null);
   const [sunday, setSunday] = useState(false);
   const [haveText, setHaveText] = useState("");
-  const [fame5kText, setFame5kText] = useState("200");
+  // Fame and miracle prices start from the site's (/admin), like the abyss circulator below.
+  const prices = evPrices(useSiteValues());
+  const [fame5kText, setFame5kText] = useState(String(prices.fame5kMan));
   // Wanted value per option and grade; missing = the highest value.
   const [goals, setGoals] = useState<Record<string, number>>({});
   // Step 3: the option that actually showed up on line 2 / 3 (null = show every case).
@@ -76,8 +82,8 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
   const [circText, setCircText] = useState(
     String(shop.find((x) => x.id === "circulator")?.auctionEok ?? ""),
   );
-  // Miracle circulator price (억): no longer sold, traded at about 1.5억 (user, 2026-11-15).
-  const [miracleText, setMiracleText] = useState("1.5");
+  // Miracle circulator price (억): no longer sold, traded on the auction house (lib/ev/defaults.ts MIRACLE_CIRC_EOK).
+  const [miracleText, setMiracleText] = useState(String(prices.miracleEok));
   // Black · chaos circulators held now: event items, only a few (user, 2026-11-15: "400개를 돌리는 건 안 돼"). None to
   // start (user, 2026-11-16: most people are not thinking of the event coins; another calculator starts at 0 too) — at
   // most from the coin shops 블랙 40 · 카오스 20. Blank = none. Up to 50 each: a larger count turns into 50, so the
@@ -111,8 +117,7 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
   const gradeOf = (i: number) =>
     (mode === "l3" || i === 0 ? "legendary" : "unique") as
       "legendary" | "unique";
-  const goalOf = (k: AbilityKey, g: "legendary" | "unique") =>
-    goals[`${k}:${g}`] ?? Math.max(...valueChoices(k, g));
+  const goalOf = (k: AbilityKey, g: "legendary" | "unique") => goalIn(goals, k, g);
   // The value circulator of this build: abyss (priced) for the advanced reset, black · chaos (free) for the fame reset.
   const circPrice = mode === "l3" ? parseNum(circText, 0) * 1e8 : 0;
   const miraclePrice = parseNum(miracleText, 0) * 1e8;
@@ -124,7 +129,7 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
       sunday,
       famePricePerUnit: famePerUnit,
       values: {
-        goal: (k, g) => goals[`${k}:${g}`] ?? Math.max(...valueChoices(k, g)),
+        goal: (k, g) => goalIn(goals, k, g),
         circPrice,
         ...(mode === "l1u2" ? { held: { black: blackHeld, chaos: chaosHeld } } : {}),
       },
@@ -222,7 +227,7 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
     const miss = !a.circMissKeep
       ? "목표 수치인 줄만 잠그고 계속"
       : a.circMissKeep.length
-        ? `${a.circMissKeep.map((k) => ABILITY_OPTIONS[k].short).join(" · ")}만 잠그고 계속`
+        ? `${shortNames(a.circMissKeep)}만 잠그고 계속`
         : "잠그지 않고 계속";
     const both = a.circKind === "both";
     return [
@@ -238,14 +243,8 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
     (shown.mode === "l3" || line === 0 ? "legendary" : "unique") as "legendary" | "unique";
   /** "20%": the wanted value of this option on that line (as the plan shown was worked out). */
   const goalText = (k: AbilityKey, line: number) => {
-    const g = gradeAt(line);
-    return `${shown.goals[`${k}:${g}`] ?? Math.max(...valueChoices(k, g))}${unitOf(k)}`;
+    return `${goalIn(shown.goals, k, gradeAt(line))}${unitOf(k)}`;
   };
-  /**
-   * Lines locked, then the event circulators one at a time (user, 2026-11-16): the move names the kinds and the values
-   * ("잠금 → 카서큘 → 블서큘로 보공 10% · 상추뎀 8%"); under it only what differs by what is at the goal, the black rule,
-   * and how it goes.
-   */
   /** "카서큘 → 블서큘로 보공 10% · 상추뎀 8%" (the kinds the run uses, then the values it goes for). */
   const runGoal = (run: PlanRun) => {
     const uses = new Set(run.by.map((x) => x.use));
@@ -255,14 +254,18 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
     return `${kinds}로 ${run.keys.map((k, i) => `${ABILITY_OPTIONS[k].short} ${goalText(k, run.lines[i])}`).join(" · ")}`;
   };
   const runAction = (run: PlanRun) => `잠금 → ${runGoal(run)}`;
+  /**
+   * Lines locked, then the event circulators one at a time (user, 2026-11-16): the move (runAction) names the kinds
+   * and the values; under it only what differs by what is at the goal, the black rule, and how it goes.
+   */
   const runExtra = (run: PlanRun): string[] => {
     const who = (have: AbilityKey[]) =>
-      have.length ? `${have.map((k) => ABILITY_OPTIONS[k].short).join(" · ")}만 맞으면` : "맞은 줄 없으면";
+      have.length ? `${shortNames(have)}만 맞으면` : "맞은 줄 없으면";
     const count = (u: string) => run.by.filter((x) => x.use === u).length;
     const main = count("chaos") >= count("black") ? "chaos" : "black";
     const moveText = (use: RunUse, keep?: AbilityKey[]) =>
       use === "stop"
-        ? `멈추고 ${keep?.length ? `${keep.map((k) => ABILITY_OPTIONS[k].short).join(" · ")}만 잠근 채 ` : ""}재설정`
+        ? `멈추고 ${keep?.length ? `${shortNames(keep)}만 잠근 채 ` : ""}재설정`
         : use === "black"
           ? "블서큘"
           : "카서큘";
@@ -817,13 +820,7 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
                 twoRows.map((b, i) => (
                   <StepRow
                     key={b.keys.join(">")}
-                    label={
-                      picked
-                        ? ABILITY_OPTIONS[b.keys[1]].short
-                        : b.keys
-                            .map((k) => ABILITY_OPTIONS[k].short)
-                            .join(" 다음 ")
-                    }
+                    label={ABILITY_OPTIONS[b.keys[1]].short}
                     action={twoSame ? undefined : rowAction(b, b.keys[1], true)}
                     extra={rowExtra(b)}
                     cost={costText(b)}
@@ -882,22 +879,30 @@ const planOf = ({ preset, hunt, pairOn, mode, opts }: PlanInputs) =>
 
 /** A count of event circulators as typed: at most 50 (more turns into 50). */
 const HELD_MAX = 50;
-const heldText = (t: string) => (Number(t) > HELD_MAX ? String(HELD_MAX) : t.slice(0, 2));
+const heldText = (t: string) => {
+  // The field starts at "0": typing 40 after it gave "040", and two characters of that kept "04" (4). Leading zeros go
+  // first, so the two characters are the count's own digits.
+  const digits = t.replace(/^0+(?=[0-9])/, "");
+  return parseNum(digits, 0) > HELD_MAX ? String(HELD_MAX) : digits.slice(0, 2);
+};
+
+/** "보공 · 상추뎀": the options by their short names. */
+const shortNames = (keys: AbilityKey[]) => keys.map((k) => ABILITY_OPTIONS[k].short).join(" · ");
 
 /** "96%": whole percent, 100 only when certain and 0 only when impossible. */
 const chanceText = (x: number) => `${x >= 1 ? 100 : x <= 0 ? 0 : Math.min(99, Math.max(1, Math.round(x * 100)))}%`;
 
-/** "보공이" / "패시브가": 이 after a final consonant, 가 after a vowel. */
-const withSubject = (word: string) => {
+/** The last syllable of a Korean word ends in a consonant (받침): it picks the particle after the word. */
+const endsInConsonant = (word: string) => {
   const c = word.charCodeAt(word.length - 1) - 0xac00;
-  return word + (c >= 0 && c < 11172 && c % 28 !== 0 ? "이" : "가");
+  return c >= 0 && c < 11172 && c % 28 !== 0;
 };
 
+/** "보공이" / "패시브가": 이 after a final consonant, 가 after a vowel. */
+const withSubject = (word: string) => word + (endsInConsonant(word) ? "이" : "가");
+
 /** "보공은" / "패시브는". */
-const withTopic = (word: string) => {
-  const c = word.charCodeAt(word.length - 1) - 0xac00;
-  return word + (c >= 0 && c < 11172 && c % 28 !== 0 ? "은" : "는");
-};
+const withTopic = (word: string) => word + (endsInConsonant(word) ? "은" : "는");
 
 /** A preset as a goal: L1+U2 needs its legendary line (드메: drop or meso). */
 const goalOf2 = (p: AbilityPreset, mode: AbilityMode): AbilityGoal => ({

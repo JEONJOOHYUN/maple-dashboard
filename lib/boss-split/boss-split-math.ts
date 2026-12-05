@@ -14,7 +14,7 @@ export const MESO_MARKET_FEE_RATE = 0.01;
 export const AUCTION_FEE_OPTIONS = [3, 5] as const;
 export type AuctionFee = (typeof AUCTION_FEE_OPTIONS)[number];
 
-export type SplitShare = {
+type SplitShare = {
   ratio: number; // 0~1, 전체 합이 1이어야 함
   beforeMeso: number; // 이 사람 몫으로 실수령액에서 떼어낸 금액 (수수료 적용 전, 타 서버면 메소마켓에 팔 금액)
   handedMeso: number; // 그 사람에게 실제로 건네는 금액 (받는 사람이 다시 낼 수수료 포함). 같은 서버면 beforeMeso 와 같음

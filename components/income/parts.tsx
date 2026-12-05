@@ -13,7 +13,7 @@ const FIELD = "w-full";
 const INPUT = "h-11 w-0 flex-1 text-lg";
 
 /** How a field's number came off a capture: read, or not found there (look again). */
-export type Mark = "read" | "check";
+type Mark = "read" | "check";
 export type Marks = { meso?: Mark; shards?: Mark };
 /** `invalid` + `describedBy`: over its limit, with the id of the red line that says so (a11y audit 2026-12-05 #5). */
 type Field = { value: string; onChange: (text: string) => void; disabled?: boolean; id?: string; mark?: Mark; invalid?: boolean; describedBy?: string };

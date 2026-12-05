@@ -7,21 +7,19 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
-import { openKey } from "@/lib/auth/key-crypto";
-import { ask, type KeyProblem } from "@/lib/auth/nexon-key";
+import { ask, openMemberKey, type KeyProblem } from "@/lib/auth/nexon-key";
 import { unpackLabel } from "@/lib/auth/rules";
-import type { RawCharacterList } from "@/lib/enhance/client";
-import { kstDate, kstStamp } from "@/lib/enhance/kst";
+import { kstDate, kstStamp } from "@/lib/kst";
 import { bossLines, untilReset, type SchedulerBoss } from "@/lib/revenue/calc";
 import { MAX_PICKED } from "@/lib/revenue/data";
-import { FAST, REFUSED_RETRIES, SLOW, once, pacerPool, refusedWait } from "@/lib/nexon/open-api";
+import { FAST, REFUSED_RETRIES, SLOW, listedOf, once, pacerPool, refusedWait, type Listed, type RawCharacterList } from "@/lib/nexon/open-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { accountHomework, charHomework, leftChips, mergeShared, summarize, untilDailyReset, type AccountHomework, type CharHomework, type HomeworkState } from "./model";
 import { PICK_COOKIE, cleanPick } from "./pick";
 import { fillThin, isThin, latestFull, schedulerAsk, type Registrations } from "./thin";
 
 /** Without a pick of the member's own: the highest characters of each account (one call each). */
-export const PER_ACCOUNT = 12;
+const PER_ACCOUNT = 12;
 /** How long a character's scheduler is kept. */
 const KEEP_MS = 5 * 60_000;
 /**
@@ -34,8 +32,8 @@ const FULL_KEEP_MS = 6 * 60 * 60_000;
 
 /** locked = the kept key does not open (another secret, or the row was changed). */
 export type AccountProblem = KeyProblem | "locked";
-/** A character as NEXON lists it. */
-export type Listed = { ocid: string; name: string; world: string; job: string; level: number };
+// A character as NEXON lists it: the type lives with listedOf (lib/nexon/open-api.ts), re-exported for the pages here.
+export type { Listed };
 export type CharView = Listed & { hw: CharHomework; /** Weekly boss clears and their limit, as the game counts them. */ clears: number; limit: number };
 export type AccountView = {
   id: number;
@@ -87,7 +85,7 @@ export async function settlePick(memberId: string): Promise<boolean> {
   if (!opened) return false;
   const lists = await listsOf(memberId, opened);
   if (lists.some((l) => l.problem)) return false;
-  const owned = new Set(lists.flatMap((l) => l.list.map((c) => c.ocid)));
+  const owned = ownedOf(lists);
   const picked = (await cookiePick()).filter((o) => owned.has(o));
   const made = await supabaseAdmin().from("homework_settings").upsert({ user_id: memberId, picked }, { onConflict: "user_id", ignoreDuplicates: true });
   return !made.error;
@@ -141,7 +139,7 @@ export class Refused extends Error {
     this.code = code;
   }
 }
-export const problemOf = (e: unknown): KeyProblem => (e instanceof Refused ? e.problem : "failed");
+const problemOf = (e: unknown): KeyProblem => (e instanceof Refused ? e.problem : "failed");
 
 /** A connected account as the pages name it ("m12"): never the shape of a key kept in a browser (hex). */
 export const accountTag = (id: number) => `m${id}`;
@@ -158,7 +156,7 @@ export async function openAccounts(memberId: string): Promise<Opened[] | null> {
   return rows.data.map((row) => {
     let get: Get | null = null;
     try {
-      get = paced(openKey(row.key_cipher, process.env.MAPLE_KEY_SECRET, memberId), lineFor(`${memberId}|${row.id}|${row.updated_at}`));
+      get = paced(openMemberKey(row.key_cipher, memberId), lineFor(`${memberId}|${row.id}|${row.updated_at}`));
     } catch {
       // Sealed with another secret, or changed: shown as a problem of this account.
     }
@@ -184,11 +182,7 @@ function listOf(memberId: string, account: Opened, get: Get): Promise<Listed[]> 
   async function readList() {
     const list = await get<RawCharacterList>("character/list");
     if ("problem" in list) throw new Refused(list.problem);
-    return (list.body.account_list ?? [])
-      .flatMap((a) => a.character_list ?? [])
-      .filter((c) => c.ocid && c.character_name)
-      .map((c) => ({ ocid: c.ocid as string, name: c.character_name as string, world: c.world_name ?? "", job: c.character_class ?? "", level: c.character_level ?? 0 }))
-      .sort((a, b) => b.level - a.level);
+    return listedOf(list.body);
   }
 }
 
@@ -226,7 +220,7 @@ export function answerOf(memberId: string, account: Opened, get: Get, ocid: stri
   });
 }
 
-export type Lists = { account: Opened; list: Listed[]; problem?: AccountProblem }[];
+type Lists = { account: Opened; list: Listed[]; problem?: AccountProblem }[];
 
 export async function listsOf(memberId: string, accounts: Opened[]): Promise<Lists> {
   return Promise.all(
@@ -241,9 +235,12 @@ export async function listsOf(memberId: string, accounts: Opened[]): Promise<Lis
   );
 }
 
+/** Every character id on the member's own lists: a pick (or a cookie) may only name these. */
+const ownedOf = (lists: Lists) => new Set(lists.flatMap((l) => l.list.map((c) => c.ocid)));
+
 /** The pick as it applies to these accounts: the picked characters that are really theirs, or null when none is. */
 function appliedPick(lists: Lists, picked: string[]): Set<string> | null {
-  const owned = new Set(lists.flatMap((l) => l.list.map((c) => c.ocid)));
+  const owned = ownedOf(lists);
   const mine = picked.filter((o) => owned.has(o));
   return mine.length ? new Set(mine) : null;
 }
@@ -264,7 +261,7 @@ const onShow = (list: Listed[], pick: Set<string> | null) => (pick ? list.filter
  * without a pick the highest of each account that have any homework. `picking` tells whether the member's own pick
  * is what is shown.
  */
-export async function memberHomework(memberId: string): Promise<{ accounts: AccountView[]; picking: boolean; settled: boolean } | null> {
+async function memberHomework(memberId: string): Promise<{ accounts: AccountView[]; picking: boolean; settled: boolean } | null> {
   const found = await memberLists(memberId);
   if (!found) return null;
   const { lists, pick, settled } = found;
@@ -360,7 +357,7 @@ export function boardData(accounts: AccountView[], picking: boolean, now: number
 }
 
 /** The board of a member; `settled` false = the pick is not kept with the account yet (readPick). */
-export type MemberBoard = BoardData & { settled: boolean };
+type MemberBoard = BoardData & { settled: boolean };
 
 /** `memberHomework` as the screen draws it, at this moment. null = the member's accounts could not be read. */
 export async function memberBoard(memberId: string): Promise<MemberBoard | null> {

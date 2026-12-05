@@ -1,6 +1,4 @@
-// Default values the user can change on the page. Prices move with patches and the market:
-// update them here together with the date.
-export const DEFAULTS_UPDATED = "2026-11-17";
+// Default values the user can change on the page. Prices move with patches and the market.
 
 /** Star force items by level. Icons are Nexon Open API item icon codes (item_icon of character item-equipment, the same for every
  * character; found 2026-11-09 on 청운적운 · 푸소 · 귤민 incl. presets). Shown straight from Nexon, never stored here.
@@ -65,6 +63,12 @@ export const CUSTOM_LEVEL = 130;
 export const MESO_RATE_WON = 1400;
 /** One 솔 에르다 조각 on the auction house, meso (내 수익 starts from it; spec §4-5, 2026-11-08). */
 export const SHARD_PRICE = 5_500_000;
+/** One 심연의 환생의 불꽃 (억 메소): 5,000만 until the admin page says otherwise. */
+export const ABYSS_FLAME_EOK = 0.5;
+/** One 미라클 서큘레이터 (억 메소): no longer sold, traded at about 1.5억 (user, 2026-11-15). */
+export const MIRACLE_CIRC_EOK = 1.5;
+/** 명성치 5,000 (만 메소), the fame-reset build's price per fame. */
+export const FAME_5K_MAN = 200;
 /** Spare item price for star force (억 메소). */
 export const SPARE_EOK = 10;
 /** Multipliers offered for "expected value × n". */
@@ -92,8 +96,7 @@ export const MVP_METHODS = [
   { id: "hyundai", name: "현대카드 포인트", note: "적립 포인트로 충전 · 한도 없음", discountPct: 0, monthlyCap: Infinity, unit: 1 },
   { id: "plain", name: "일반 충전", note: "할인 없음 · 한도 없음", discountPct: 0, monthlyCap: Infinity, unit: 1 },
 ];
-/** MVP: meso sale price (1억당 원, design Version 64) and meso market (maple points per 1억, user 2026-11-09), editable. */
-export const MVP_MESO_WON = MESO_RATE_WON;
+/** MVP: meso market (maple points per 1억, user 2026-11-09), editable. The meso sale price is MESO_RATE_WON. */
 export const MESO_MARKET_MP = 2100;
 
 /**

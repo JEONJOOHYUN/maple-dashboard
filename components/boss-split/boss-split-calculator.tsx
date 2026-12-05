@@ -14,6 +14,8 @@ import { copyImage as copyImageBlob } from "@/lib/canvas-image";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
 import { SoftButton } from "@/components/ui/soft-button";
+import { NumberField, parseNum } from "@/components/ev/ui";
+import { useStored } from "@/lib/use-stored";
 
 const COUNT_OPTIONS = [2, 3, 4, 5, 6] as const;
 const MAX_MEMBERS = 6;
@@ -59,24 +61,47 @@ function createItem(): Item {
   return { id: crypto.randomUUID(), grossMeso: 0 };
 }
 
-/** Whole-number percentages that add up to 100 (the first members take the remainder). */
-function evenPercents(count: number): number[] {
+/** Whole-number percentages that add up to 100 (the first members take the remainder), as the fields hold them. */
+function evenPercents(count: number): string[] {
   const base = Math.floor(100 / count);
-  return Array.from({ length: count }, (_, i) => base + (i < 100 - base * count ? 1 : 0));
+  return Array.from({ length: count }, (_, i) => String(base + (i < 100 - base * count ? 1 : 0)));
+}
+
+/**
+ * The choices kept in this browser: party size, fee, split mode and the custom percentages that belong to it (the
+ * sale prices are not kept). The percentages are the fields' text, read with parseNum when the shares are worked out.
+ */
+type SplitMode = "equal" | "custom";
+type Settings = { count: number; fee: AuctionFee; mode: SplitMode; percents: string[] };
+const DEFAULT_SETTINGS: Settings = { count: 2, fee: AUCTION_FEE_OPTIONS[0], mode: "equal", percents: ["50", "50", "0", "0", "0", "0"] };
+const PERCENT_TEXT = /^[0-9.,]{0,12}$/;
+/** What is stored, checked field by field: a value edited by hand or left by an older version falls back to the default. */
+function cleanSettings(raw: unknown): Settings {
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const count = COUNT_OPTIONS.find((n) => n === r.count) ?? DEFAULT_SETTINGS.count;
+  const fee = AUCTION_FEE_OPTIONS.find((f) => f === r.fee) ?? DEFAULT_SETTINGS.fee;
+  const mode: SplitMode = r.mode === "custom" ? "custom" : "equal";
+  const percents =
+    Array.isArray(r.percents) && r.percents.length === MAX_MEMBERS && r.percents.every((t) => typeof t === "string" && PERCENT_TEXT.test(t))
+      ? (r.percents as string[])
+      : DEFAULT_SETTINGS.percents;
+  return { count, fee, mode, percents };
 }
 
 export function BossSplitCalculator() {
   const [items, setItems] = useState<Item[]>(() => [createItem()]);
-  const [feePercent, setFeePercent] = useState<AuctionFee>(AUCTION_FEE_OPTIONS[0]);
-  const [count, setCount] = useState(2);
-  const [mode, setMode] = useState<"equal" | "custom">("equal");
+  const [stored, setStored] = useStored<Settings>("bossSplit:settings", DEFAULT_SETTINGS);
+  const settings = useMemo(() => cleanSettings(stored), [stored]);
+  const { count, mode, percents, fee: feePercent } = settings;
+  const update = (patch: Partial<Settings>) => setStored((prev) => ({ ...cleanSettings(prev), ...patch }));
   const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
-  // number | "" so an emptied field stays empty instead of snapping back to 0.
-  const [percents, setPercents] = useState<(number | "")[]>(() => [50, 50, 0, 0, 0, 0]);
   // Party members on another server: the leader moves their share through the meso market (1 % more).
   const [otherServer, setOtherServer] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [imageState, setImageState] = useState<ImageState>("idle");
+
+  // An emptied name field falls back to the default, wherever the name is shown.
+  const nameOf = (index: number) => names[index] || DEFAULT_NAMES[index];
 
   const totalGrossMeso = items.reduce((sum, item) => sum + item.grossMeso, 0);
   const feeRate = feePercent / 100;
@@ -86,7 +111,7 @@ export function BossSplitCalculator() {
     () =>
       mode === "equal"
         ? Array.from({ length: count }, () => 100 / count)
-        : percents.slice(0, count).map((p) => (p === "" ? 0 : p)),
+        : percents.slice(0, count).map((t) => parseNum(t, 0)),
     [mode, count, percents]
   );
   const percentSum = sharePercents.reduce((sum, p) => sum + p, 0);
@@ -117,7 +142,7 @@ export function BossSplitCalculator() {
     return {
       index,
       cross,
-      name: names[index] || DEFAULT_NAMES[index],
+      name: nameOf(index),
       pctLabel: `${Math.round(sharePercents[index] * 10) / 10}%`,
       amount,
       // Same server: what is handed is the card's amount itself. Other server: what arrives after the market fee.
@@ -140,19 +165,17 @@ export function BossSplitCalculator() {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, grossMeso } : item)));
   }
 
-  function chooseMode(next: "equal" | "custom") {
+  function chooseMode(next: SplitMode) {
     // Start custom mode from the even split the user was just looking at.
     if (next === "custom" && mode !== "custom") {
-      setPercents((prev) => [...evenPercents(count), ...prev.slice(count)]);
-    }
-    setMode(next);
+      update({ mode: next, percents: [...evenPercents(count), ...percents.slice(count)] });
+    } else update({ mode: next });
   }
 
   function chooseCount(next: number) {
-    setCount(next);
     if (mode === "custom") {
-      setPercents((prev) => [...evenPercents(next), ...prev.slice(next)].slice(0, MAX_MEMBERS));
-    }
+      update({ count: next, percents: [...evenPercents(next), ...percents.slice(next)].slice(0, MAX_MEMBERS) });
+    } else update({ count: next });
   }
 
   async function copyAmount(index: number, amount: number) {
@@ -185,7 +208,6 @@ export function BossSplitCalculator() {
     setImageState(await copyImageBlob(import("@/lib/boss-split/split-image").then((m) => m.renderSplitImage(data)), "분배금-결과.png"));
     setTimeout(() => setImageState("idle"), 2000);
   }
-
 
   return (
     <div className="flex flex-col gap-2">
@@ -242,7 +264,7 @@ export function BossSplitCalculator() {
         <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
           <ChoiceRow label="경매장 수수료" columns="grid-cols-2">
             {AUCTION_FEE_OPTIONS.map((fee) => (
-              <ChoiceButton key={fee} on={feePercent === fee} onClick={() => setFeePercent(fee)}>
+              <ChoiceButton key={fee} on={feePercent === fee} onClick={() => update({ fee })}>
                 {fee}%
               </ChoiceButton>
             ))}
@@ -276,23 +298,24 @@ export function BossSplitCalculator() {
                     key={i}
                     className="flex min-w-0 flex-col items-center gap-1.5 rounded-[1rem] tile-edge bg-background px-2.5 py-3"
                   >
-                    <span className="w-full truncate text-center text-[13px] font-semibold" data-tip={names[i] || DEFAULT_NAMES[i]}>
-                      {names[i] || DEFAULT_NAMES[i]}
+                    <span className="w-full truncate text-center text-[13px] font-semibold" data-tip={nameOf(i)}>
+                      {nameOf(i)}
                     </span>
                     <span className="relative w-full">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={100}
-                      step={1}
+                    {/* Text in, a number when the shares are worked out: an emptied field stays empty (counted as 0). */}
+                    <NumberField
                       value={percents[i]}
-                      onChange={(e) => {
-                        const value = e.target.value === "" ? "" : Number(e.target.value);
-                        setPercents((prev) => prev.map((p, j) => (j === i ? value : p)));
-                      }}
-                      aria-label={`${names[i] || DEFAULT_NAMES[i]} 비율 (%)`}
-                      className="h-11 w-full rounded-sm border border-control bg-card pr-7 pl-2 text-center font-num text-lg font-bold outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      decimal
+                      most={6}
+                      onChange={(t) =>
+                        setStored((prev) => {
+                          const s = cleanSettings(prev);
+                          return { ...s, percents: s.percents.map((p, j) => (j === i ? t : p)) };
+                        })
+                      }
+                      label={`${nameOf(i)} 비율 (%)`}
+                      className="flex w-full"
+                      inputClassName="h-11 w-full rounded-sm bg-card pr-7 pl-2 text-center text-lg max-sm:text-lg"
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground">
                       %
@@ -346,7 +369,7 @@ export function BossSplitCalculator() {
                     }
                     placeholder={DEFAULT_NAMES[card.index]}
                     aria-label={`${DEFAULT_NAMES[card.index]} 이름`}
-                    size={Math.max(4, (names[card.index] || DEFAULT_NAMES[card.index]).length + 1)}
+                    size={Math.max(4, nameOf(card.index).length + 1)}
                     // 16px on a phone: iOS zooms the page in on a field with smaller text.
                     className="min-w-0 rounded-md border border-transparent bg-transparent px-1 text-center text-base font-bold outline-none field-sizing-content hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus sm:text-sm"
                   />
@@ -460,7 +483,7 @@ export function BossSplitCalculator() {
             onClick={copyImage}
             disabled={!hasResult || imageState === "working"}
             aria-live="polite"
-            className="inline-flex h-[46px] items-center rounded-lg bg-primary pr-7 pl-6 text-[15px] font-bold text-primary-foreground transition-[color,background-color,scale] hover:bg-primary/85 disabled:opacity-50"
+            className="inline-flex h-[46px] items-center rounded-lg bg-primary pr-7 pl-6 text-[15px] font-bold text-primary-foreground transition-[color,background-color,scale] disabled:opacity-50"
           >
             {/* Every wording lies in one grid cell, so the button is as wide as the longest from the start and its two
                 ends stay put while the words change; the one on show fades in over the one before. Read out once, from

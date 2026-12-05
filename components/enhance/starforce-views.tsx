@@ -3,15 +3,14 @@
 import { useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Package, Pencil } from "lucide-react";
 import { NumberField, Segment, eok, parseNum } from "@/components/ev/ui";
-import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter } from "@/components/enhance/board-bits";
-import { CHIP, Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TryBadges, signed, signedShort, tone } from "@/components/enhance/parts";
+import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter, newestPage, useItemNames } from "@/components/enhance/board-bits";
+import { CHIP, Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TryBadges, signed, signedShort, tone, useEventPick, useItemWindow, ItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { ItemOverrides } from "@/lib/enhance/items";
 import { starAfter } from "@/lib/enhance/judge";
-import { monthLead, monthLength } from "@/lib/days";
-import { kstFull, kstShort } from "@/lib/enhance/kst";
-import { eventGroups, roundsPerCard, splitGroup, starEventKind, type EventGroup, type EventScope } from "@/lib/enhance/events";
+import { clampMonth, monthCells, monthSteps, monthsOf, topDays } from "@/lib/days";
+import { kstFull, kstShort } from "@/lib/kst";
+import { starEventKind, type EventScope } from "@/lib/enhance/events";
 import { buildStats, entryKey, reachedFloor, type Entry, type ItemStat, type Stats, type Tally } from "@/lib/enhance/stats";
 import { FLOOR_STAR } from "@/lib/ev/starforce";
 import { Reveal } from "@/components/ui/reveal";
@@ -180,32 +179,28 @@ function TryRow({ entry, showItem }: { entry: Entry; showItem: boolean }) {
   );
 }
 
-const PAGE = 100;
-
 const sfTally = (s: Stats): EventTally => ({ count: s.total, spent: s.spent, delta: s.judged > 0 ? s.delta : null });
-
-/** The tries of one event, all of them and per round, counted as the cards count them (one buildStats each). */
-function eventStats(entries: Entry[], group: EventGroup) {
-  const split = splitGroup(entries, group, (e) => e.row.t, (e) => starEventKind(e.row));
-  const all = buildStats(split.all);
-  const rounds = split.rounds.map(buildStats);
-  return { all, rounds, tallies: [all, ...rounds].map(sfTally), cards: roundsPerCard(split.rounds, entryKey) };
-}
+// How the 모아보기 event fields read a try (useEventPick): when it was, and the events on for it.
+const tryAt = (e: Entry) => e.row.t;
+const tryEvents = (e: Entry) => starEventKind(e.row);
 
 export function LogView({ entries, characters, hideLow, onHideLow }: { entries: Entry[]; characters: string[]; hideLow: boolean; onHideLow: (v: boolean) => void }) {
   const [who, setWho] = useState("");
   const [picked, setItem] = useState(NO_ITEM_FILTER);
   const [result, setResult] = useState("");
-  // Items of the chosen character (every item when no character is chosen).
-  const items = [...new Set(entries.filter((e) => !who || e.row.who === who).map((e) => e.row.item))].sort((a, b) => a.localeCompare(b, "ko"));
+  // Items of the chosen character (every item when no character is chosen). Both lists go over every try of the
+  // period: kept between renders, so turning a page does not filter them all again.
+  const items = useItemNames(entries, who);
   const item = liveFilter(picked, items);
-  const list = entries.filter(
-    (e) => (!who || e.row.who === who) && itemMatches(e.row.item, item) && (!result || e.row.r === result) && (!hideLow || e.row.from >= FLOOR_STAR)
-  );
+  const { picked: itemPicked, query: itemQuery } = item;
+  const list = useMemo(() => {
+    const by = { picked: itemPicked, query: itemQuery };
+    return entries.filter((e) => (!who || e.row.who === who) && itemMatches(e.row.item, by) && (!result || e.row.r === result) && (!hideLow || e.row.from >= FLOOR_STAR));
+  }, [entries, who, itemPicked, itemQuery, result, hideLow]);
   // Newest first, a page at a time (user, 2026-11-13: pages rather than a list that grows with "더 보기").
   const pager = usePage(`${who}|${item.picked}|${item.query}|${result}|${hideLow}`, list.length, ROW_PAGE);
   const top = useRef<HTMLDivElement>(null);
-  const shown = list.slice(list.length - pager.to, list.length - pager.from).reverse();
+  const shown = newestPage(list, pager);
 
   return (
     <Card className="overflow-hidden">
@@ -260,16 +255,8 @@ export function ItemsView({
   // One character, as in the 강화 내역 (user, 2026-11-14): the item list next to it follows it.
   const [pickedWho, setWho] = useState("");
   // One event, then one of its rounds (A안, user 2026-11-16): the cards count only the tries with that event on.
-  const groups = useMemo(() => eventGroups(entries, (e) => e.row.t, (e) => starEventKind(e.row)), [entries]);
-  const [pick, setPick] = useState({ group: "", round: "" });
-  const group = groups.find((g) => g.label === pick.group);
-  const round = group?.rounds.find((r) => r.id === pick.round);
-  const scope = group ? { group, round } : undefined;
-  const ev = useMemo(() => {
-    const g = groups.find((x) => x.label === pick.group);
-    return g ? eventStats(entries, g) : null;
-  }, [groups, pick.group, entries]);
-  const shown = !ev || !group ? stats : round ? ev.rounds[group.rounds.indexOf(round)] : ev.all;
+  const { groups, pick, onPick, group, round, scope, ev, picked: ofEvent, tally } = useEventPick(entries, tryAt, tryEvents, buildStats, sfTally, entryKey);
+  const shown = ofEvent ?? stats;
   // Items whose level is unknown come first: they are the ones waiting for an answer.
   const unknown = (it: ItemStat) => (it.info.level > 0 ? 0 : 1);
   const visible = shown.items.filter((it) => !hideLow || reachedFloor(it));
@@ -298,23 +285,19 @@ export function ItemsView({
         <div className="flex flex-wrap items-center gap-2">
           <CharacterFilter names={characters} value={who} onChange={setWho} className={PICK_W.who} />
           <ItemFilter names={names} value={filter} onChange={setFilter} className={PICK_W.item} />
-          <EventFields groups={groups} group={group} round={round} onPick={(g, r) => setPick({ group: g, round: r })} tallies={ev?.tallies ?? []} unit="강화" className={PICK_W.event} />
+          <EventFields groups={groups} group={group} round={round} onPick={onPick} tallies={ev?.tallies ?? []} unit="강화" className={PICK_W.event} />
           <SortMenu value={sort} onChange={setSort} hideLow={hideLow} onHideLow={onHideLow} className="ml-auto" />
         </div>
       </div>
-      {!!(group && ev) && (
+      {group && tally && (
         <div>
-        {group && ev && (
-          <EventStrip group={group} round={round} tally={round ? ev.tallies[group.rounds.indexOf(round) + 1] : ev.tallies[0]} unit="강화" deltaLabel="기댓값 대비" destroy={shown.items.reduce((sum, it) => sum + it.destroy, 0)} />
-        )}
-      </div>
+          <EventStrip group={group} round={round} tally={tally} unit="강화" deltaLabel="기댓값 대비" destroy={shown.items.reduce((sum, it) => sum + it.destroy, 0)} />
+        </div>
       )}
       {!!filter.picked && items.length > 0 && (
         <div>
-        {filter.picked && items.length > 0 && (
           <PickedTotal spent={items.reduce((sum, it) => sum + it.spent, 0)} delta={items.some((it) => it.judged > 0) ? items.reduce((sum, it) => sum + (it.judged > 0 ? it.delta : 0), 0) : null} />
-        )}
-      </div>
+        </div>
       )}
       {items.length === 0 && <Empty>{visible.length === 0 ? "12성 이상 아이템 없음" : "해당 아이템 없음"}</Empty>}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -417,75 +400,37 @@ export function ItemsView({
 
 /** Every try of one item (one piece), newest first. Opened from a 모아보기 card or a ranking row. */
 export function ItemDialog({ item: live, entries, onClose }: { item: ItemStat | null; entries: Entry[]; onClose: () => void }) {
-  const [limit, setLimit] = useState(PAGE);
-  // The window stays mounted between items (a `key` unmounted it in one frame, before its exit could play). While it
-  // closes there is no item any more, so it goes on showing the last one it had.
-  const [kept, setKept] = useState(live);
-  if (live && live !== kept) setKept(live);
-  const item = live ?? kept;
-  // Every opening starts from the first page again, and so does another item.
-  const liveKey = live?.key ?? "";
-  const [openKey, setOpenKey] = useState(liveKey);
-  if (liveKey !== openKey) {
-    setOpenKey(liveKey);
-    if (liveKey) setLimit(PAGE);
-  }
-  // Focus goes to the list itself when the window opens. Left to the default it lands on the first button inside,
-  // which is "더 보기" at the very bottom of a long list, and the list opens scrolled down to it.
-  const listRef = useRef<HTMLDivElement>(null);
-  const list = item ? entries.filter((e) => entryKey(e) === item.key) : [];
-  const shown = list.slice(-limit).reverse();
-  const tiles = item
-    ? [
-        { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{eok(item.spent)}</b> },
-        { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{item.worth > 0 ? eok(item.worth) : "—"}</b> },
-        { label: "손익", node: <Delta v={item.delta} className="text-lg leading-tight" /> },
-      ]
-    : [];
+  const { item, shown, left, more } = useItemWindow(live, entries, entryKey);
+  const head = item && {
+    info: item.info,
+    title: item.item,
+    description: (
+      <>
+        {item.info.level > 0 ? `Lv.${item.info.level}` : "레벨 모름"} · {item.who}
+        {item.copies > 1 && ` · ${item.copy}번째`} · ★{item.start} → ★{item.now} · 강화 {item.tries.toLocaleString("ko-KR")}번 · 파괴 {item.destroy}번
+      </>
+    ),
+    tiles:
+      item.judged > 0
+        ? [
+            { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{eok(item.spent)}</b> },
+            { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{item.worth > 0 ? eok(item.worth) : "—"}</b> },
+            { label: "손익", node: <Delta v={item.delta} className="text-lg leading-tight" /> },
+          ]
+        : undefined,
+  };
 
   return (
-    <Dialog open={live !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent initialFocus={listRef} className="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl" data-clarity-mask="true">
-        {item && (
-          <>
-            <div className="flex flex-col gap-3 border-b border-border p-4">
-              {/* Room on the right for the close button. */}
-              <div className="flex items-center gap-3 pr-9">
-                <ItemIcon info={item.info} size={44} />
-                <div className="flex min-w-0 flex-col gap-1">
-                  {/* Not cut: this is where a name that is cut in the lists can be read whole. */}
-                  <DialogTitle className="text-base leading-tight font-bold">{item.item}</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    {item.info.level > 0 ? `Lv.${item.info.level}` : "레벨 모름"} · {item.who}
-                    {item.copies > 1 && ` · ${item.copy}번째`} · ★{item.start} → ★{item.now} · 강화 {item.tries.toLocaleString("ko-KR")}번 · 파괴 {item.destroy}번
-                  </DialogDescription>
-                </div>
-              </div>
-              {item.judged > 0 && (
-                <div className="grid grid-cols-3 divide-x divide-border rounded-lg bg-muted py-2.5">
-                  {tiles.map((t) => (
-                    <div key={t.label} className="flex min-w-0 flex-col items-center gap-1 px-2">
-                      <span className="text-xs text-muted-foreground">{t.label}</span>
-                      {t.node}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div ref={listRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
-              {shown.map((e) => (
-                <TryRow key={e.row.id} entry={e} showItem={false} />
-              ))}
-              {list.length > limit && (
-                <button type="button" onClick={() => setLimit(limit + PAGE)} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset">
-                  더 보기 ({(list.length - limit).toLocaleString("ko-KR")}건 남음)
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <ItemWindow
+      open={live !== null}
+      onClose={onClose}
+      head={head}
+      rows={shown.map((e) => (
+        <TryRow key={e.row.id} entry={e} showItem={false} />
+      ))}
+      left={left}
+      onMore={more}
+    />
   );
 }
 
@@ -534,29 +479,23 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
   const last = to.slice(0, 7);
   const [mode, setMode] = useState<"month" | "year">("month");
   const [picked, setPicked] = useState("");
-  const clamp = (m: string) => (m < first ? first : m > last ? last : m);
   // Opens on the latest month that has tries.
-  const ym = clamp(picked || (stats.months.at(-1)?.ym ?? last));
+  const ym = clampMonth(picked || (stats.months.at(-1)?.ym ?? last), first, last);
   const [year, mon] = ym.split("-").map(Number);
   const byMonth = new Map(stats.months.map((m) => [m.ym, m]));
 
-  const yearMonths = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const yearMonths = monthsOf(year);
   const yearTotal = yearMonths.reduce((sum, m) => sum + (byMonth.get(m)?.delta ?? 0), 0);
   const peak = Math.max(1, ...yearMonths.map((m) => Math.abs(byMonth.get(m)?.delta ?? 0)));
   const month = byMonth.get(ym);
   const total = mode === "month" ? (month?.delta ?? 0) : yearTotal;
 
-  const step = mode === "month" ? 1 : 12;
-  const canBack = mode === "month" ? ym > first : year > Number(first.slice(0, 4));
-  const canNext = mode === "month" ? ym < last : year < Number(last.slice(0, 4));
-  const move = (n: number) => setPicked(clamp(addMonths(ym, n * step)));
+  const { canBack, canNext, step } = monthSteps(ym, mode, first, last);
+  const move = (n: number) => setPicked(clampMonth(addMonths(ym, n * step), first, last));
 
-  const cells: (number | null)[] = [...Array<null>(monthLead(ym)).fill(null), ...Array.from({ length: monthLength(ym) }, (_, i) => i + 1)];
+  const cells = monthCells(ym);
   const scope = mode === "month" ? ym : `${year}-`;
-  const lucky = [...stats.days.values()]
-    .filter((d) => d.delta > 0 && d.date.startsWith(scope))
-    .sort((a, b) => b.delta - a.delta)
-    .slice(0, 3);
+  const lucky = topDays([...stats.days.values()].filter((d) => d.date.startsWith(scope)), (d) => d.delta, 3);
 
   return (
     <div className="grid items-start gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -598,9 +537,11 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
               ))}
             </div>
             <div className="grid grid-cols-7 gap-1">
-              {cells.map((d, i) => {
-                if (d === null) return <span key={i} />;
-                const day = stats.days.get(`${ym}-${String(d).padStart(2, "0")}`);
+              {cells.map((date, i) => {
+                // The blanks after the last day only fill its week: nothing shows in them.
+                if (date === null) return <span key={i} />;
+                const day = stats.days.get(date);
+                const d = Number(date.slice(8));
                 return (
                   <div
                     key={i}

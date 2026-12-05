@@ -2,8 +2,8 @@
 
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-export const OPEN_MS = 300;
-export const CLOSE_MS = 200;
+const OPEN_MS = 300;
+const CLOSE_MS = 200;
 /** Leaves without a jolt and settles long: the curve the design skill gives where there is no spring. */
 export const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 /** How long something closed stays in the page: its close and a little more, so it leaves at rest. */
@@ -214,7 +214,7 @@ export function useGlide(open: boolean) {
     const from = before.current;
     before.current = null;
     const ms = open ? OPEN_MS : CLOSE_MS;
-    if (el && from && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (el && from && !still()) {
       el.style.transition = "none";
       el.style.height = "";
       // Where it ends: its own height, less the rows on their way out (they stay in the page until they have faded).

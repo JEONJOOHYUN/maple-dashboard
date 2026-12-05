@@ -1,16 +1,17 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Package } from "lucide-react";
 import { eok } from "@/components/ev/ui";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Digits } from "@/components/ui/digits";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BELOW, MENU_ARROW, NONE } from "@/components/ui/menu-select";
-import { roundDates, roundName, type EventGroup, type EventRound } from "@/lib/enhance/events";
+import { eventGroups, roundDates, roundName, roundsPerCard, splitGroup, type EventGroup, type EventRound } from "@/lib/enhance/events";
 import type { ItemInfo } from "@/lib/enhance/items";
 import type { SkipReason } from "@/lib/enhance/judge";
 import type { SfRow } from "@/lib/enhance/parse";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** "+9억 8,000만" / "−1.1억" / "0". */
@@ -20,10 +21,10 @@ export function signedShort(meso: number): string {
   const abs = Math.abs(meso);
   const sign = meso > 0 ? "+" : meso < 0 ? "−" : "";
   if (abs >= 1e12) return sign + eok(abs);
-  if (abs >= 99.95e8) return `${sign}${Math.round(abs / 1e8).toLocaleString("ko-KR")}억`;
+  if (abs >= 99.95e8) return `${sign}${formatNumber(abs / 1e8)}억`;
   if (abs >= 0.995e8) return `${sign}${(abs / 1e8).toFixed(1)}억`;
   if (abs >= 1e4) return `${sign}${Math.round(abs / 1e4)}만`;
-  return sign + Math.round(abs).toLocaleString("ko-KR");
+  return sign + formatNumber(abs);
 }
 export const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
 
@@ -157,6 +158,102 @@ export function RankCard<T>({
   );
 }
 
+/** Records an item window lists at a time; "더 보기" adds as many again. */
+const WINDOW_PAGE = 100;
+
+/**
+ * What an item window (a 모아보기 card or a ranking row opened) shows: the item, its records and how many of them.
+ * The window stays mounted between items (a `key` unmounted it in one frame, before its exit could play), so while it
+ * closes it goes on showing the last item it had. Every opening starts from the first page again, and so does
+ * another item. Closed, it keeps the records it last had: the board's updates (every few hundred ms while records
+ * arrive) do not filter the whole period again for a window nobody sees. `keyOf` must keep its identity.
+ */
+export function useItemWindow<I extends { key: string }, E>(live: I | null, entries: E[], keyOf: (e: E) => string) {
+  const [limit, setLimit] = useState(WINDOW_PAGE);
+  const [kept, setKept] = useState(live);
+  if (live && live !== kept) setKept(live);
+  const item = live ?? kept;
+  const liveKey = live?.key ?? "";
+  const [openKey, setOpenKey] = useState(liveKey);
+  if (liveKey !== openKey) {
+    setOpenKey(liveKey);
+    if (liveKey) setLimit(WINDOW_PAGE);
+  }
+  const [source, setSource] = useState(entries);
+  if (live && source !== entries) setSource(entries);
+  const key = item?.key;
+  const list = useMemo(() => (key === undefined ? [] : source.filter((e) => keyOf(e) === key)), [source, key, keyOf]);
+  return { item, list, shown: list.slice(-limit).reverse(), left: list.length - limit, more: () => setLimit(limit + WINDOW_PAGE) };
+}
+
+/** One of the numbers at the top of an item window. */
+type WindowTile = { label: string; node: ReactNode };
+
+/**
+ * The window both boards open for one item (useItemWindow): its picture, name and a line about it, its numbers
+ * (`tiles`, left out when there are none to show) and anything the board adds under them (`extra`), then its records
+ * newest first with "더 보기". `head` = null while nothing was opened yet.
+ */
+export function ItemWindow({
+  open,
+  onClose,
+  head,
+  rows,
+  left,
+  onMore,
+}: {
+  open: boolean;
+  onClose: () => void;
+  head: { info: ItemInfo; title: string; description: ReactNode; tiles?: WindowTile[]; extra?: ReactNode } | null;
+  rows: ReactNode;
+  left: number;
+  onMore: () => void;
+}) {
+  // Focus goes to the list itself when the window opens. Left to the default it lands on the first button inside,
+  // which is "더 보기" at the very bottom of a long list, and the list opens scrolled down to it.
+  const listRef = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent initialFocus={listRef} className="flex max-h-[86dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl" data-clarity-mask="true">
+        {head && (
+          <>
+            <div className="flex flex-col gap-3 border-b border-border p-4">
+              {/* Room on the right for the close button. */}
+              <div className="flex items-center gap-3 pr-9">
+                <ItemIcon info={head.info} size={44} />
+                <div className="flex min-w-0 flex-col gap-1">
+                  {/* Not cut: this is where a name that is cut in the lists can be read whole. */}
+                  <DialogTitle className="text-base leading-tight font-bold">{head.title}</DialogTitle>
+                  <DialogDescription className="text-xs">{head.description}</DialogDescription>
+                </div>
+              </div>
+              {head.tiles && (
+                <div className="grid grid-cols-3 divide-x divide-border rounded-lg bg-muted py-2.5">
+                  {head.tiles.map((t) => (
+                    <div key={t.label} className="flex min-w-0 flex-col items-center gap-1 px-2">
+                      <span className="text-xs text-muted-foreground">{t.label}</span>
+                      {t.node}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {head.extra}
+            </div>
+            <div ref={listRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
+              {rows}
+              {left > 0 && (
+                <button type="button" onClick={onMore} className="press-static w-full border-t border-border py-3 text-[13px] font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset">
+                  더 보기 ({left.toLocaleString("ko-KR")}건 남음)
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function Delta({ v, className }: { v: number; className?: string }) {
   return (
     <b className={cn("font-num whitespace-nowrap", tone(v), className)}>
@@ -243,6 +340,41 @@ export function ItemIcon({ info, size = 36 }: { info: ItemInfo; size?: number })
 export type EventTally = { count: number; spent: number; delta: number | null };
 
 /**
+ * What the 모아보기 event fields hold (A안, user 2026-11-16), on both boards: the events of the records, the event and
+ * round picked, and once one is picked its records counted the way the cards count them — `build` over all of them
+ * and over each round's, what each adds up to (`tally`), and how many rounds each card (`key`) was in. `picked` =
+ * what the cards show for the pick (null = no event picked). Every function passed must keep its identity.
+ */
+export function useEventPick<E, S>(entries: E[], at: (e: E) => number, kind: (e: E) => string, build: (list: E[]) => S, tally: (s: S) => EventTally, key: (e: E) => string) {
+  const groups = useMemo(() => eventGroups(entries, at, kind), [entries, at, kind]);
+  const [pick, setPick] = useState({ group: "", round: "" });
+  const group = groups.find((g) => g.label === pick.group);
+  const round = group?.rounds.find((r) => r.id === pick.round);
+  const ev = useMemo(() => {
+    const g = groups.find((x) => x.label === pick.group);
+    if (!g) return null;
+    const split = splitGroup(entries, g, at, kind);
+    const all = build(split.all);
+    const rounds = split.rounds.map((list) => build(list));
+    return { all, rounds, tallies: [all, ...rounds].map(tally), cards: roundsPerCard(split.rounds, key) };
+  }, [groups, pick.group, entries, at, kind, build, tally, key]);
+  // Where the pick sits in the event's lists: 0 = the whole event, then its rounds.
+  const place = ev && group ? (round ? group.rounds.indexOf(round) + 1 : 0) : -1;
+  return {
+    groups,
+    pick,
+    onPick: (label: string, roundId: string) => setPick({ group: label, round: roundId }),
+    group,
+    round,
+    /** Handed to an item window so it counts the same records as the card. */
+    scope: group ? { group, round } : undefined,
+    ev,
+    picked: ev && place >= 0 ? (place === 0 ? ev.all : ev.rounds[place - 1]) : null,
+    tally: ev && place >= 0 ? ev.tallies[place] : undefined,
+  };
+}
+
+/**
  * 모아보기 event fields (A안, user 2026-11-16): the event, then the dates of one of its rounds. The second field
  * shows once an event is picked; each of its rows says what that round added up to. The event field names the event
  * only: how many rounds it had is in the dates field next to it ("전체 13회", user 2026-11-16). Both are menus like
@@ -296,7 +428,6 @@ export function EventFields({
       {/* The widths of the row go on the box that comes and goes; the field fills it. */}
       {!!group && (
         <div className={cn("flex min-w-0", className)}>
-        {group && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="세부 날짜" data-tip={round ? roundName(group, round) : rows[0].name} className={cn(MENU_TRIGGER, "flex-1")}>
               <span className="truncate">{round ? roundName(group, round) : rows[0].name}</span>
@@ -323,8 +454,7 @@ export function EventFields({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-      </div>
+        </div>
       )}
     </>
   );

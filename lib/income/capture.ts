@@ -29,7 +29,7 @@ const at = (img: Pixels, x: number, y: number): number => {
 };
 
 /** Every place where all the points of an icon ([dx, dy, rgb, …]) match exactly. */
-export function findIcon(img: Pixels, points: readonly number[]): [number, number][] {
+function findIcon(img: Pixels, points: readonly number[]): [number, number][] {
   let maxX = 0;
   let maxY = 0;
   for (let i = 0; i < points.length; i += 3) {
@@ -79,9 +79,9 @@ function runsOf(ink: (x: number, y: number) => boolean, x0: number, x1: number, 
 // grey. Offsets are from the coin's box.
 export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, tops: [5, 6], rows: 10, left: 18, skip: 12, tail: 9, slack: 3, edge: 3, beyond: 0xd1d4d6, lead: 16, widest: 240, toPoints: 5, toFrame: 6, frame: 0xeeeeee, stack: 24 };
 
-/** The line beside the coin, read at each height it is drawn at: the first that gives a number. */
 /** `stop` = the first column past the white, `end` = the panel's first column after the pill's round edge. */
 type Line = { meso: number | null; box: Box; rows: number[]; stop: number; end: number };
+/** The line beside the coin, read at each height it is drawn at: the first that gives a number. */
 function mesoLine(img: Pixels, coin: [number, number]): Line {
   const tries = MESO_LINE.tops.map((top) => lineAt(img, coin, top));
   return tries.find((t) => t.meso !== null) ?? tries[0];

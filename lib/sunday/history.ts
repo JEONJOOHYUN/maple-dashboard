@@ -1,6 +1,7 @@
 import history from "./data/history.json" with { type: "json" };
 import benefits from "./data/benefits.json" with { type: "json" };
-import { WEEKDAYS } from "../days.ts";
+import { weekdayLetter } from "../days.ts";
+import { kstDate } from "../kst.ts";
 import { bundleOf, type HistoryItem } from "./bundles.ts";
 
 type RawWeek = {
@@ -50,16 +51,10 @@ export function toWeek(w: RawWeek): SundayWeek {
 
 /** Sundays only (the 2023-01 power-up week and the 2024-04-01 Monday edition are left out of the model). */
 export const SUNDAYS: SundayWeek[] = (history.weeks as RawWeek[]).filter((w) => !w.day).map(toWeek);
-export const HISTORY_RANGE = history.range as [string, string];
-
-/** Korea-time calendar date (YYYY-MM-DD) of an instant. */
-export function kstDate(now: Date): string {
-  return new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
-}
 
 /** The Sunday of the current week in Korea time: today if it is Sunday, else the coming one. */
 export function upcomingSunday(now: Date): string {
-  const d = new Date(kstDate(now) + "T00:00:00Z");
+  const d = new Date(kstDate(now.getTime()) + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
   return d.toISOString().slice(0, 10);
 }
@@ -74,9 +69,9 @@ export function predictionTarget(now: Date, weeks: SundayWeek[]): string {
 
 /** "11월 15일(일)" style label. */
 export function dateLabel(date: string, withDay = true): string {
-  const d = new Date(date + "T00:00:00Z");
-  const day = WEEKDAYS[d.getUTCDay()];
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일${withDay ? `(${day})` : ""}`;
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일${withDay ? `(${weekdayLetter(date)})` : ""}`;
 }
 
-export const noticeUrl = (id: number) => `https://maplestory.nexon.com/News/Event/${id}`;
+/** NEXON's list of event notices; a notice is its id under it. */
+export const EVENT_LIST = "https://maplestory.nexon.com/News/Event";
+export const noticeUrl = (id: number) => `${EVENT_LIST}/${id}`;

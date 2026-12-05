@@ -8,9 +8,10 @@
 // days but rank hunting / enhancing bundles better than the statistical model. Weights and models were chosen on
 // 2025-06-01 ~ 2026-05-03 (49 Sundays: 1st 16 -> 23, one-per-kind top 3 29 -> 36) and read once on the comparison
 // site's 28 Sundays 2026-05-10 ~ 2026-11-15 (1st 13, top 3 23 -> 25, any of 5 28, log loss 5.83 -> 5.27).
-import { BUNDLES } from "./bundles.ts";
+import { weekdayOf } from "../days.ts";
+import { BUNDLES, isBigBundle } from "./bundles.ts";
 import type { SundayWeek } from "./history.ts";
-import { SEASON_PATCHES, pickFive, themeOdds, type SeasonPatch, type SundayPrediction } from "./predict.ts";
+import { SEASON_PATCHES, TRAIN_START, pickFive, predictSunday, themeOdds, type SeasonPatch, type SundayPrediction } from "./predict.ts";
 
 /**
  * Stored with the scores and with every logged prediction that used them; change it with the features or settings
@@ -100,17 +101,33 @@ export function blendPrediction(
 ): SundayPrediction {
   const ranked = p.ranked
     .map((r) => {
-      const share = r.id === "shining" || r.id === "miracle" ? wBig : w;
+      const share = isBigBundle(r.id) ? wBig : w;
       const mixed = scores[r.id] === undefined ? r.p : (1 - share) * r.p + share * scores[r.id];
       return { ...r, p: cal ? calibrate(mixed, cal) : mixed };
     })
     .sort((a, b) => b.p - a.p);
-  const pBig = Math.min(0.95, ranked.filter((r) => r.id === "shining" || r.id === "miracle").reduce((s, r) => s + r.p, 0));
+  const pBig = Math.min(0.95, ranked.filter((r) => isBigBundle(r.id)).reduce((s, r) => s + r.p, 0));
   return { ...p, ranked, picks: pickFive(ranked), themes: themeOdds(ranked, pBig), pBig };
 }
 
+/**
+ * The prediction the pages show for `target`: the statistical model, mixed with this model's scores when a row computed
+ * from the same weeks exists (mlFor). One function for the pages and the prediction log, so the logged row is what the
+ * page showed. `ml` = the scores used, null = the statistical model alone.
+ */
+export function shownPrediction(
+  weeks: SundayWeek[],
+  target: string,
+  mlRows: MlScores[],
+  patches: SeasonPatch[] = SEASON_PATCHES,
+): { p: SundayPrediction; ml: MlScores | null } {
+  const ml = mlFor(mlRows, weeks, target, patches);
+  const stats = predictSunday(weeks, target, TRAIN_START, patches);
+  return { p: ml ? blendPrediction(stats, ml.scores) : stats, ml };
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isSunday = (d: unknown): d is string => typeof d === "string" && DATE.test(d) && new Date(d + "T00:00:00Z").getUTCDay() === 0;
+const isSunday = (d: unknown): d is string => typeof d === "string" && DATE.test(d) && weekdayOf(d) === 0;
 
 /** Checks an upload from the weekly job; returns the row or why it was refused. */
 export function parseMlUpload(body: unknown): MlScores | string {

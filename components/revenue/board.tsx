@@ -10,6 +10,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { AUCTION_FEE_OPTIONS, type AuctionFee } from "@/lib/boss-split/boss-split-math";
 import { koreanUnits } from "@/lib/format";
+import { dayStart, kstDate } from "@/lib/kst";
 import {
   bossMoney,
   bossRows,
@@ -35,6 +36,7 @@ import {
   type SchedulerState,
 } from "@/lib/revenue/calc";
 import { BOXES, CATEGORIES, DROPS, ITEMS, MATERIALS, iconSrc, isBox, item, maxParty, type Icon, type ItemId } from "@/lib/revenue/data";
+import { hasPrice } from "@/lib/revenue/settings";
 import { crystalTable, rewardPrices } from "@/lib/site-values/revenue";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
@@ -77,7 +79,6 @@ function warmPictures() {
   for (const src of new Set(icons.map(iconSrc))) new Image().src = src;
 }
 
-/** A row of number buttons, the chosen one filled: party size, auction fee. */
 /** The tray of a row of choices, and one choice in it (the chosen one filled). */
 const segBox = "flex w-max gap-[3px] rounded-[10px] bg-muted p-[3px]";
 const segItem = (on: boolean) => cn("rounded-[7px]", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground");
@@ -120,7 +121,11 @@ const splitRow = "flex min-h-12 items-center justify-between gap-3";
  * it comes to, shared the split calculator's way.
  */
 function SplitRows({ party, split, gross, fee, onSplit }: { party: number; split: DropSplit; gross: number; fee: number; onSplit: (c: SplitChange) => void }) {
-  const [text, setText] = useState(split.cut !== null ? String(split.cut) : "");
+  // The field shows the kept part, so a change from another device shows while the popover is open; only while it
+  // is being edited does it hold what is typed (null = not being edited).
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? (split.cut !== null ? String(split.cut) : "");
+  const setText = (t: string) => setDraft(t);
   const even = split.cut === null;
   return (
     <>
@@ -133,10 +138,10 @@ function SplitRows({ party, split, gross, fee, onSplit }: { party: number; split
           <div className={splitRow}>
             <span className="text-[13px] text-muted-foreground">내 몫</span>
             <div className={segBox} role="group" aria-label="내 몫">
-              <button type="button" aria-pressed={even} onClick={() => (setText(""), onSplit({ cut: null }))} className={cn("h-8 w-16 text-[13px] font-semibold", focus, segItem(even))}>
+              <button type="button" aria-pressed={even} onClick={() => (setDraft(null), onSplit({ cut: null }))} className={cn("h-8 w-16 text-[13px] font-semibold", focus, segItem(even))}>
                 균등
               </button>
-              <label className={cn("grid h-8 w-16 place-items-center focus-within:ring-3 focus-within:ring-focus", segItem(!even))}>
+              <label className={cn("grid h-8 w-16 place-items-center focus-within:ring-3 focus-within:ring-focus", segItem(!even))} onFocus={() => setDraft(text)} onBlur={() => setDraft(null)}>
                 <NumberField
                   value={text}
                   onChange={(t) => {
@@ -172,7 +177,6 @@ function splitTag(split: DropSplit, party: number): string | null {
   if (split.cut !== null) return `${split.cut}%`;
   return split.n < party ? `${split.n}명` : null;
 }
-
 
 type Row = {
   boss: string;
@@ -242,10 +246,14 @@ export function Board({
   const values = useSiteValues();
   const basePrices = rewardPrices(values);
   const crystals = crystalTable(values);
-  const typed: Prices = useMemo(() => typedPrices(priceText), [priceText]);
+  // Only fields with a digit: one holding just "." is still the default, not a price of 0.
+  const typed: Prices = useMemo(() => typedPrices(Object.fromEntries(Object.entries(priceText).filter(([, t]) => hasPrice(t)))), [priceText]);
   const prices: Prices = useMemo(() => ({ ...basePrices, ...typed }), [basePrices, typed]);
   const changed = Object.keys(typed).length;
 
+  // The clock ticks every 30 s; whether a monthly clear counts this week only moves with the KST day, so the rows
+  // are worked out again once a day rather than on every tick.
+  const day = dayStart(kstDate(now));
   const terms: MoneyTerms = useMemo(() => ({ party, marks, prices, crystals, withMaterial: withMat, fee }), [party, marks, prices, crystals, withMat, fee]);
   const views: CharView[] = useMemo(
     () =>
@@ -254,7 +262,7 @@ export function Board({
         // A monthly boss cleared before this week still shows (user 2026-11-24), at the end and without money: its
         // crystal and drops belong to the week it was cleared. Not known yet (last week's scheduler not here): left out.
         const rows: Row[] = bossRows(state).flatMap((r) => {
-          const thisWeek = r.monthly && r.done ? monthlyThisWeek(r.boss, prev[c.ocid], now) : true;
+          const thisWeek = r.monthly && r.done ? monthlyThisWeek(r.boss, prev[c.ocid], day) : true;
           if (thisWeek === null) return [];
           const earlier = !thisWeek;
           const m = bossMoney(c.ocid, r, terms);
@@ -277,7 +285,7 @@ export function Board({
           limit: state?.weekly_boss_clear_limit_count ?? 12,
         };
       }),
-    [chars, states, prev, now, terms]
+    [chars, states, prev, day, terms]
   );
   // This week's drops, most valuable first (the loot card).
   const loot: LootLine[] = useMemo(
@@ -420,7 +428,7 @@ export function Board({
                     placeholder={(basePrices[id] / 10_000).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}
                     suffix="억"
                     decimal
-                    inputClassName={priceText[id]?.trim() ? "text-primary-text" : undefined}
+                    inputClassName={hasPrice(priceText[id]) ? "text-primary-text" : undefined}
                   />
                 </label>
               ))}
@@ -667,11 +675,7 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
   return (
     <div className={doneRow(zebra)}>
       <span className="col-span-4 flex min-w-0 flex-col items-start gap-0.5 @2xl:col-span-1">
-        <span className="flex max-w-full items-center gap-2">
-          <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
-          <DiffChip diff={r.diff} />
-          {r.monthly && <span className={mutedChip}>월간</span>}
-        </span>
+        <BossLine r={r} />
         {mat && (
           <span className={cn("text-xs", withMat ? "text-foreground" : "text-muted-foreground")}>
             {mat.name} {mat.count}개{withMat ? ` · +${won(r.material)}` : ""}
@@ -698,6 +702,17 @@ function DoneRow({ r, zebra, withMat, prices, fee, onParty, markOf, onMarks }: {
         {r.reward > 0 && <span className="text-xs text-primary-text"><Digits>{`+${won(r.reward)}`}</Digits></span>}
       </span>
     </div>
+  );
+}
+
+/** A boss's name with its difficulty (and 월간) on a row of the sheet, cleared or still to clear. */
+function BossLine({ r }: { r: Row }) {
+  return (
+    <span className="flex max-w-full items-center gap-2">
+      <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
+      <DiffChip diff={r.diff} />
+      {r.monthly && <span className={mutedChip}>월간</span>}
+    </span>
   );
 }
 
@@ -730,11 +745,7 @@ function LeftRow({ r, zebra, onParty }: { r: Row; zebra: boolean; onParty: (n: n
   return (
     <div className={doneRow(zebra)}>
       <span className="col-span-4 flex min-w-0 flex-col items-start gap-0.5 @2xl:col-span-1">
-        <span className="flex max-w-full items-center gap-2">
-          <span className="truncate font-semibold" data-tip={r.boss}>{r.boss}</span>
-          <DiffChip diff={r.diff} />
-          {r.monthly && <span className={mutedChip}>월간</span>}
-        </span>
+        <BossLine r={r} />
         <span className="text-xs text-muted-foreground @2xl:hidden">
           잡으면 결정석 <span className="font-num whitespace-nowrap text-foreground">{crystal}</span>
         </span>

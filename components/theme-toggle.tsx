@@ -11,7 +11,7 @@ export function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 서버-클라이언트 하이드레이션 불일치를 피하기 위해 마운트 이후에만 실제 테마를 반영합니다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the theme is known only in the browser: the server's HTML and the first render draw a blank of the same size, so hydration matches.
     setMounted(true);
   }, []);
 

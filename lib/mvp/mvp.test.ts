@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { weekId } from "../kst.ts";
 import {
   auctionWon,
   chargePlan,
   creditPlan,
-  itemRate,
+  mesoMarketRate,
   msToDeadline,
-  mvpState,
+  nextTierOf,
   sellRoute,
   tierOf,
-  weekList,
-  weekStart,
   type ChargeMethod,
   type CreditItem,
   type Market,
@@ -21,34 +20,25 @@ import {
 const NOW = Date.parse("2026-11-08T03:00:00Z");
 
 test("weeks start on Thursday (KST)", () => {
-  assert.equal(weekStart(NOW), "2026-11-05");
+  assert.equal(weekId(NOW), "2026-11-05");
   // Wednesday 23:30 KST still belongs to the week that started the Thursday before.
-  assert.equal(weekStart(Date.parse("2026-11-11T14:30:00Z")), "2026-11-05");
+  assert.equal(weekId(Date.parse("2026-11-11T14:30:00Z")), "2026-11-05");
   // Thursday 00:10 KST starts a new week.
-  assert.equal(weekStart(Date.parse("2026-11-11T15:10:00Z")), "2026-11-12");
-  const { closed, current } = weekList(NOW);
-  assert.equal(closed.length, 13);
-  assert.equal(closed[0], "2026-08-06");
-  assert.equal(closed[12], "2026-10-29");
-  assert.equal(current, "2026-11-05");
+  assert.equal(weekId(Date.parse("2026-11-11T15:10:00Z")), "2026-11-12");
+  assert.equal(weekId(NOW), "2026-11-05");
   // Deadline: Wed 11/11 23:59:59 → Thu 00:00 KST = 2026-11-11T15:00Z.
   assert.equal(msToDeadline(NOW), Date.parse("2026-11-11T15:00:00Z") - NOW);
 });
 
-test("grade now and next Thursday", () => {
-  const amounts: Record<string, number> = {};
-  const { closed, current } = weekList(NOW);
-  [5, 0, 12, 8, 0, 10, 3, 0, 15, 5, 8, 2, 0].forEach((man, i) => (amounts[closed[i]] = man * 10_000));
-  const s = mvpState(amounts, NOW);
-  assert.equal(s.sumNow, 680_000);
-  assert.equal(s.now?.name, "골드");
-  // The oldest week (5만) drops out next Thursday.
-  assert.equal(s.sumNext, 630_000);
-  assert.equal(s.up?.name, "다이아");
-  assert.equal(s.need, 270_000);
-  amounts[current] = 270_000;
-  assert.equal(mvpState(amounts, NOW).next?.name, "다이아");
+test("grade of a 13-week total and the next one above it", () => {
+  assert.equal(tierOf(680_000)?.name, "골드");
+  assert.equal(nextTierOf(630_000)?.name, "다이아");
+  // A threshold reached exactly is that grade.
+  assert.equal(tierOf(900_000)?.name, "다이아");
   assert.equal(tierOf(149_999), null);
+  assert.equal(nextTierOf(149_999)?.name, "브론즈");
+  assert.equal(tierOf(2_500_000)?.name, "블랙");
+  assert.equal(nextTierOf(2_500_000), null);
 });
 
 test("charge plan fills the biggest discount first within caps", () => {
@@ -68,11 +58,10 @@ test("charge plan fills the biggest discount first within caps", () => {
   assert.equal(big.takes.plain, 100_000);
 });
 
-test("sell-back rate", () => {
-  // 플가 5,900 cash · 3억, fee 3 %, 2,900 won per 1억.
-  const r = itemRate(5900, 3, 3, 2900);
-  assert.ok(Math.abs(r - (3 * 0.97 * 2900 * 0.97) / 5900) < 1e-12);
-  assert.equal(itemRate(0, 3, 3, 2900), 0);
+test("meso market rate: won per maple point after the 3 % meso selling fee", () => {
+  // 2,100 points buy 1억, 1억 sells for 1,500 won.
+  assert.ok(Math.abs(mesoMarketRate(2100, 1500) - (1500 * 0.97) / 2100) < 1e-12);
+  assert.equal(mesoMarketRate(0, 1500), 0);
 });
 
 const MARKET: Market = { wonPer100m: 1500, mpPer100m: 2100, auctionFeePct: 3, giftWonPer10k: 7000, creditPct: 5, useCredit: true, creditNow: 0 };

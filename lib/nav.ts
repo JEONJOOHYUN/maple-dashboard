@@ -23,10 +23,8 @@ export type NavItem = {
   short: string;
   href: string;
   icon: LucideIcon;
-  /** Title and line on the home tool card (omit `card` to hide it from home). */
-  card?: { title: string; description: string };
-  /** What the tool needs: shown on the top-right of the home card. */
-  needs?: "로그인" | "API 키" | "PC";
+  /** One line about the tool: the "준비 중" page of a tool not built yet shows it under its title. */
+  description?: string;
   /** false = placeholder "준비 중" page (app/[tool]/page.tsx). */
   ready: boolean;
   /**
@@ -52,7 +50,7 @@ export const homeItem: NavItem = {
 };
 
 // Menu groups and order follow the confirmed redesign (spec §2). Add a tool here
-// and it shows up in the sidebar, the mobile tabs and the home cards.
+// and it shows up in the sidebar and the mobile tabs (and, not ready yet, as its "준비 중" page).
 export const navGroups: NavGroup[] = [
   {
     id: "my",
@@ -64,8 +62,7 @@ export const navGroups: NavGroup[] = [
         short: "내 수익",
         href: "/income",
         icon: Wallet,
-        card: { title: "내 수익", description: "캡처 한 장으로 오늘 · 주간 · 월간 사냥 수익" },
-        needs: "로그인",
+        description: "캡처 한 장으로 오늘 · 주간 · 월간 사냥 수익",
         ready: true,
         prefetch: false,
       },
@@ -75,8 +72,7 @@ export const navGroups: NavGroup[] = [
         short: "숙제",
         href: "/homework",
         icon: ListChecks,
-        card: { title: "숙제 현황", description: "스케줄러로 남은 숙제를 자동으로" },
-        needs: "로그인",
+        description: "스케줄러로 남은 숙제를 자동으로",
         ready: true,
         prefetch: false,
       },
@@ -86,8 +82,7 @@ export const navGroups: NavGroup[] = [
         short: "보스 수익",
         href: "/revenue",
         icon: Gem,
-        card: { title: "보스 수익", description: "이번 주 결정석 · 먹은 보상까지, 파티원 수대로" },
-        needs: "API 키",
+        description: "이번 주 결정석 · 먹은 보상까지, 파티원 수대로",
         ready: true,
       },
       {
@@ -96,8 +91,7 @@ export const navGroups: NavGroup[] = [
         short: "강화 기록",
         href: "/enhance",
         icon: Hammer,
-        card: { title: "강화 기록", description: "스타포스 · 잠재능력, 기댓값보다 얼마나?" },
-        needs: "API 키",
+        description: "스타포스 · 잠재능력, 기댓값보다 얼마나?",
         ready: true,
       },
       {
@@ -106,7 +100,6 @@ export const navGroups: NavGroup[] = [
         short: "알림",
         href: "/alerts",
         icon: Bell,
-        needs: "로그인",
         ready: false,
       },
     ],
@@ -121,7 +114,7 @@ export const navGroups: NavGroup[] = [
         short: "분배금 계산기",
         href: "/boss-split",
         icon: Calculator,
-        card: { title: "분배금 계산기", description: "파티원 몫과 수수료를 한 번에 계산" },
+        description: "파티원 몫과 수수료를 한 번에 계산",
         ready: true,
       },
       {
@@ -130,7 +123,7 @@ export const navGroups: NavGroup[] = [
         short: "기댓값 계산기",
         href: "/ev",
         icon: Star,
-        card: { title: "기댓값 계산기", description: "스타포스 · 잠재 · 추옵 · 소울 · 어빌리티 평균 비용" },
+        description: "스타포스 · 잠재 · 추옵 · 소울 · 어빌리티 평균 비용",
         ready: true,
       },
       {
@@ -139,7 +132,7 @@ export const navGroups: NavGroup[] = [
         short: "MVP 계산기",
         href: "/mvp",
         icon: Crown,
-        card: { title: "MVP 계산기", description: "다음 등급까지 얼마 · 마감까지 남은 시간" },
+        description: "다음 등급까지 얼마 · 마감까지 남은 시간",
         ready: true,
       },
     ],
@@ -154,7 +147,7 @@ export const navGroups: NavGroup[] = [
         short: "썬데이 메이플",
         href: "/sunday",
         icon: Sun,
-        card: { title: "썬데이 메이플", description: "이번 주 썬데이 · 다음 썬데이 테마 예측" },
+        description: "이번 주 썬데이 · 다음 썬데이 테마 예측",
         ready: true,
       },
       {
@@ -163,7 +156,7 @@ export const navGroups: NavGroup[] = [
         short: "숨은 스펙업",
         href: "/spec",
         icon: ShieldAlert,
-        card: { title: "숨은 스펙업", description: "닉네임으로 놓친 스펙 찾기" },
+        description: "닉네임으로 놓친 스펙 찾기",
         ready: true,
       },
       {
@@ -172,8 +165,7 @@ export const navGroups: NavGroup[] = [
         short: "보스 도우미",
         href: "/boss",
         icon: ScanEye,
-        card: { title: "보스 패턴 도우미", description: "화면을 보고 다음 패턴을 소리로 알림" },
-        needs: "PC",
+        description: "화면을 보고 다음 패턴을 소리로 알림",
         ready: false,
       },
     ],
@@ -188,7 +180,7 @@ export const navGroups: NavGroup[] = [
         short: "핀볼 추첨",
         href: "/pinball",
         icon: CircleDot,
-        card: { title: "핀볼 추첨", description: "구슬을 굴려 드롭 주인 · 순서 정하기" },
+        description: "구슬을 굴려 드롭 주인 · 순서 정하기",
         ready: true,
       },
     ],
@@ -203,7 +195,7 @@ export const placeholderPages: { slug: string; title: string; description: strin
   .map((item) => ({
     slug: item.slug,
     title: item.label,
-    description: item.card?.description ?? "",
+    description: item.description ?? "",
     icon: item.icon,
   }));
 

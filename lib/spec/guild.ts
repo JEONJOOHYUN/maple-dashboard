@@ -6,23 +6,24 @@
 // guild looked at again costs nothing. Measured 2026-11-19 with four calls a member: 1,078 members = 4,346 calls (the
 // biggest guild seen), 366 = 1,468.
 import "server-only";
-import { unstable_cache } from "next/cache";
-import { NexonError, liveOrYesterday, nexonGet, nexonGetBulk, nexonOcid, nexonUnionMain } from "@/lib/nexon/api";
+import { NexonError, nexonGet, nexonGetBulk, nexonUnionMain } from "@/lib/nexon/api";
 import { SPEC_DATA, checkSkills, type SkillRaw } from "@/lib/spec/check";
 import { cellOf, type Cell, type MemberRow } from "@/lib/spec/guild-table";
-import { DATED_CACHE_SECONDS, RULES_VERSION, SPEC_CACHE_SECONDS, specTag } from "@/lib/spec/load";
+import { RULES_VERSION, SPEC_CACHE_SECONDS, cachedLiveOrDated, ocidOrNull, specTag } from "@/lib/spec/load";
 
 /** Every world the API takes (2026-11-19: guild/id refuses any other name with OPENAPI00004 — 핼리오스, not 헬리오스). */
-export const WORLDS = ["스카니아", "베라", "루나", "제니스", "크로아", "유니온", "엘리시움", "이노시스", "레드", "오로라", "아케인", "노바", "에오스", "핼리오스", "챌린저스", "챌린저스2", "챌린저스3", "챌린저스4"];
+const WORLDS = ["스카니아", "베라", "루나", "제니스", "크로아", "유니온", "엘리시움", "이노시스", "레드", "오로라", "아케인", "노바", "에오스", "핼리오스", "챌린저스", "챌린저스2", "챌린저스3", "챌린저스4"];
 
 const GUILD_CACHE_SECONDS = 30 * 60;
 /** Members checked at the same time: few enough that members finish one after another (the bar moves steadily). */
 const MEMBERS_AT_ONCE = 25;
 /** Members per streamed piece of the result. */
-export const CHUNK = 10;
+const CHUNK = 10;
 
-/** count = characters; users = accounts, the in-game member count (가몽 2026-11-20: 366 · 137), null for some guilds. */
-/** asOf = the day the member list is of ("2026-11-19") when it is not live: NEXON under maintenance. */
+/**
+ * count = characters; users = accounts, the in-game member count (가몽 2026-11-20: 366 · 137), null for some guilds.
+ * asOf = the day the member list is of ("2026-11-19") when it is not live: NEXON under maintenance.
+ */
 export type GuildHit = { world: string; name: string; level: number; master: string; count: number; users: number | null; members: string[]; asOf?: string };
 
 type GuildBasic = {
@@ -62,9 +63,7 @@ async function lookUp(name: string, date?: string): Promise<GuildHit[]> {
  */
 export function findGuilds(name: string): Promise<GuildHit[]> {
   const key = name.trim();
-  const live = unstable_cache(() => lookUp(key), ["spec-guild", "2", key], { revalidate: GUILD_CACHE_SECONDS });
-  const dated = (date: string) => unstable_cache(() => lookUp(key, date), ["spec-guild-dated", "2", key, date], { revalidate: DATED_CACHE_SECONDS })();
-  return liveOrYesterday(live, dated);
+  return cachedLiveOrDated("spec-guild", ["2", key], GUILD_CACHE_SECONDS, undefined, (date) => lookUp(key, date));
 }
 
 // Bump when a member's row changes shape, so rows cached in the old shape are not served.
@@ -72,13 +71,8 @@ const ROW_VERSION = "5";
 
 /** With a date: that day's data instead of live, for when NEXON is under maintenance. */
 async function loadMember(name: string, eventSkills: string[], date?: string): Promise<MemberRow> {
-  let ocid: string;
-  try {
-    ocid = await nexonOcid(name, nexonGetBulk);
-  } catch (e) {
-    if (e instanceof NexonError && e.kind === "notFound") return { ok: false, name, reason: "notFound" };
-    throw e;
-  }
+  const ocid = await ocidOrNull(name, nexonGetBulk);
+  if (!ocid) return { ok: false, name, reason: "notFound" };
   const q: Record<string, string> = date ? { ocid, date } : { ocid };
   const [basic, skill0, hyperPassive, link, pet, main] = await Promise.all([
     nexonGetBulk<SkillRaw["basic"] & { access_flag?: string }>("character/basic", q),
@@ -116,18 +110,14 @@ async function loadMember(name: string, eventSkills: string[], date?: string): P
 /** A member's row, cached 3 hours under the same tag as the character ("다시 조회" there drops this too). */
 function memberRow(name: string, eventSkills: string[]): Promise<MemberRow> {
   const key = name.trim();
-  const tags = ["spec-check", specTag(key)];
-  const live = unstable_cache(() => loadMember(key, eventSkills), ["spec-guild-member", ROW_VERSION, RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key], {
-    revalidate: SPEC_CACHE_SECONDS,
-    tags,
-  });
   // Yesterday's row is kept apart and only briefly, so it is never served once live data is back.
-  const dated = (date: string) =>
-    unstable_cache(() => loadMember(key, eventSkills, date), ["spec-guild-member-dated", ROW_VERSION, RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key, date], {
-      revalidate: DATED_CACHE_SECONDS,
-      tags,
-    })();
-  return liveOrYesterday(live, dated);
+  return cachedLiveOrDated(
+    "spec-guild-member",
+    [ROW_VERSION, RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key],
+    SPEC_CACHE_SECONDS,
+    ["spec-check", specTag(key)],
+    (date) => loadMember(key, eventSkills, date),
+  );
 }
 
 /**

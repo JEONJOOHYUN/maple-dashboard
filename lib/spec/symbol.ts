@@ -85,13 +85,8 @@ export function symbolGaps(symbols: SymbolIn[]): SymbolGap[] {
   return out;
 }
 
-/** 7,920,000,000 → "79억 2,000만", 670,000 → "67만". */
-export function koreanMeso(n: number): string {
-  // From 1조 the unit changes again ("1조 2,345억").
-  if (n >= 9999.5e8) return koreanUnits(n);
-  const eok = Math.floor(n / 1e8);
-  const man = Math.round((n % 1e8) / 1e4);
-  if (eok && man) return `${eok.toLocaleString("ko-KR")}억 ${man.toLocaleString("ko-KR")}만`;
-  if (eok) return `${eok.toLocaleString("ko-KR")}억`;
-  return `${man.toLocaleString("ko-KR")}만`;
-}
+/**
+ * 7,920,000,000 → "79억 2,000만", 670,000 → "67만": the site's two largest units (lib/format.ts). Its own rounding
+ * used to carry wrong (199,999,999 → "1억 10,000만") and wrote anything under 만 as "0만".
+ */
+export const koreanMeso = (n: number): string => koreanUnits(n, 2);

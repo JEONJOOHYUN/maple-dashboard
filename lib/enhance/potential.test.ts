@@ -855,3 +855,23 @@ test("stats: below legendary an option is worth at most going up a grade, so a u
   const legendary = buildPotStats(potEntries(top, trackPieces(top)), NO_CONV).pieces[0];
   near(legendary.phases[0].expected!, legendary.goalRolls!, 1e-9, "legendary not capped");
 });
+
+test("stats: the totals count every roll once, and pieces of one name are numbered per potential kind", () => {
+  const at = (n: number) => `2026-11-10T10:00:${String(n).padStart(2, "0")}.000+09:00`;
+  const junk = opt("방어력 +7%", "이동속도 +9", "점프력 +9");
+  const other = opt("STR +9%", "STR +9%", "STR +9%");
+  const list = [
+    row({ before_potential_option: junk, after_potential_option: junk, date_create: at(1) }),
+    row({ potential_type: undefined, cube_type: "카르마 블랙 큐브", before_potential_option: junk, after_potential_option: junk, date_create: at(2) }),
+    // Starts from an option no piece has: a second piece of the same name.
+    row({ before_potential_option: other, after_potential_option: other, item_upgrade_result: "성공", date_create: at(3) }),
+    // Additional potential of the same item is a kind of its own.
+    row({ ...ADD, before_additional_potential_option: junk, after_additional_potential_option: junk, date_create: at(4) }),
+  ];
+  const entries = potEntries(list, trackPieces(list));
+  const stats = buildPotStats(entries, NO_CONV);
+  assert.deepEqual([stats.rolls, stats.resets, stats.cubes, stats.ups], [4, 3, 1, 1]);
+  assert.equal(stats.spent, entries.reduce((sum, e) => sum + e.cost, 0));
+  assert.ok(stats.spent > 0);
+  assert.deepEqual(stats.pieces.map((p) => [p.add, p.n, p.of]), [[false, 1, 2], [false, 2, 2], [true, 1, 1]]);
+});

@@ -10,19 +10,18 @@ import { BOUTIQUE_OPEN_ID, CREDIT_PCT, MVP_METHODS, type CREDIT_SHOP, type MVP_I
 import { creditShop, market as marketNow, mvpItems, type Market as Rates } from "@/lib/site-values/values";
 import { useSiteValues } from "@/components/site-values";
 import { weekdayLetter } from "@/lib/days";
+import { DAY, addDays, weekId } from "@/lib/kst";
 import { ticketsPer10 } from "@/lib/mvp/boutique";
 import {
-  MESO_SELL_KEEP,
   MVP_TIERS,
-  addDays,
   auctionWon,
   chargePlan,
   creditWorth,
+  mesoMarketRate,
   msToDeadline,
   nextTierOf,
   sellRoute,
   tierOf,
-  weekList,
   type Market,
   type MvpTier,
   type Route,
@@ -38,7 +37,7 @@ import { SwapLabel } from "@/components/ui/swap-icon";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
-import { koreanUnits } from "@/lib/format";
+import { formatNumber, koreanUnits } from "@/lib/format";
 import { SoftButton } from "@/components/ui/soft-button";
 
 const man = (won: number) => `${(Math.round(won / 1000) / 10).toLocaleString("ko-KR")}만`;
@@ -178,45 +177,17 @@ function Toggle<T extends string>({ value, options, onChange, label }: { value: 
   );
 }
 
-export function MvpCalculator() {
-  const now = useNow();
-  // New shape (2026-11-09 restructure) under a new key so old saved numbers do not mix in.
-  const values = useSiteValues();
-  const cash = mvpItems(values);
-  const rates = marketNow(values);
-  const defaults = useMemo(() => defaultSettings(cash, creditShop(values), rates), [cash, values, rates]);
-  const [settings, setSettings] = useStored<Settings>("mvp:settings2", defaults);
-  const [chargeOpen, setChargeOpen] = useState(false);
-  const [draft, setDraft] = useState({ name: "", cash: "", price: "" });
-  const [shopDraft, setShopDraft] = useState({ name: "", credit: "", price: "" });
-
-  const s = upgrade(settings, defaults, cash);
-  const boutique = useReveal(s.boutiqueShow, LEAVE_MS);
-  // A row cannot be given a height: the box inside its one cell is, and the row follows it.
-  const boutiqueBox = useRef<HTMLDivElement>(null);
-  useSelfGlide(boutiqueBox, s.boutiqueShow);
-  const update = (patch: Partial<Settings>) => setSettings((prev) => ({ ...upgrade(prev, defaults, cash), ...patch }));
-
-  if (now === 0) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader title="MVP 계산기" description="등급 = 최근 13주 결제 합계 · 수요일 23:59 마감, 목요일 반영" />
-        <div className="h-40 animate-pulse rounded-lg bg-muted" />
-      </div>
-    );
-  }
-
-  const { current } = weekList(now);
+/**
+ * What the page works out from the saved numbers alone: the grade, what to pay, how to charge it and the three ways to
+ * sell it back. None of it depends on the clock, so it is worked out again only when the numbers change: sellRoute is
+ * a knapsack (up to 6 million states), and the page re-renders every 30 s for its countdown (useNow).
+ */
+function saleOf(s: Settings, rates: Rates) {
   // Grade from the two numbers people know: the 13-week total and the week that drops out next Thursday.
   const sumNow = Math.max(0, Math.round(parseNum(s.sum13, 0)));
   const sumNext = Math.max(0, sumNow - Math.round(parseNum(s.drop, 0)));
   const up = nextTierOf(sumNext);
   const base = { sumNow, sumNext, now: tierOf(sumNow), up, need: up ? up.min - sumNext : 0 };
-  const nextThu = addDays(current, 7);
-  const left = msToDeadline(now);
-  const days = Math.floor(left / 86400_000);
-  const hours = Math.floor((left % 86400_000) / 3600_000);
-  const mins = Math.floor((left % 3600_000) / 60_000);
 
   // How much to pay this week.
   const above = MVP_TIERS.filter((t) => t.min > base.sumNext);
@@ -251,22 +222,66 @@ export function MvpCalculator() {
   }));
   const shop = s.shop.map((it) => ({ id: it.id, name: it.name, credit: parseNum(it.credit, 0), eok: parseNum(it.price, 0) }));
   const routes = (["best", "mm", "gift"] as const).map((mode) => sellRoute(plan.charged, pay, mode, items, shop, market));
+  return { base, above, target, pay, afterTier, methods, plan, market, items, shop, routes };
+}
+
+export function MvpCalculator() {
+  const now = useNow();
+  // New shape (2026-11-09 restructure) under a new key so old saved numbers do not mix in.
+  const values = useSiteValues();
+  const cash = mvpItems(values);
+  const rates = marketNow(values);
+  const defaults = useMemo(() => defaultSettings(cash, creditShop(values), rates), [cash, values, rates]);
+  const [settings, setSettings] = useStored<Settings>("mvp:settings2", defaults);
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [draft, setDraft] = useState({ name: "", cash: "", price: "" });
+  const [shopDraft, setShopDraft] = useState({ name: "", credit: "", price: "" });
+
+  // Kept between renders (the stored text and the defaults are), so the sale below is worked out only when they change.
+  const s = useMemo(() => upgrade(settings, defaults, cash), [settings, defaults, cash]);
+  // Not before the clock is known: the server render and the first paint show only the placeholder below.
+  const ready = now !== 0;
+  const sale = useMemo(() => (ready ? saleOf(s, rates) : null), [ready, s, rates]);
+  const boutique = useReveal(s.boutiqueShow, LEAVE_MS);
+  // A row cannot be given a height: the box inside its one cell is, and the row follows it.
+  const boutiqueBox = useRef<HTMLDivElement>(null);
+  useSelfGlide(boutiqueBox, s.boutiqueShow);
+  const update = (patch: Partial<Settings>) => setSettings((prev) => ({ ...upgrade(prev, defaults, cash), ...patch }));
+
+  if (now === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader title="MVP 계산기" description="등급 = 최근 13주 결제 합계 · 수요일 23:59 마감, 목요일 반영" />
+        <div className="h-40 animate-pulse rounded-lg bg-muted" />
+      </div>
+    );
+  }
+
+  const current = weekId(now);
+  const { base, above, target, pay, afterTier, methods, plan, market, items, shop, routes } = sale!;
+  const nextThu = addDays(current, 7);
+  const left = msToDeadline(now);
+  const days = Math.floor(left / DAY);
+  const hours = Math.floor((left % DAY) / 3600_000);
+  const mins = Math.floor((left % 3600_000) / 60_000);
   const net = (r: Route) => plan.pay - r.won;
   const best = routes[0];
 
   // Ranking: won back per 10,000 cash, credit included when it is on.
   const cw = market.useCredit ? creditWorth(shop, market) : 0;
   const bonus = market.useCredit ? (10_000 * market.creditPct) / 100 * cw : 0;
+  // The credit comes on top of a sale (items, meso market) that can happen at all: without a price there is none.
+  const withBonus = (base10k: number) => (base10k > 0 ? base10k + bonus : 0);
+  const mm10k = mesoMarketRate(market.mpPer100m, market.wonPer100m) * 10_000;
   const rows = [
     ...s.items.map((it, i) => {
       const it2 = items[i];
       const base10k = it2.cash > 0 ? (auctionWon(it2.eok, market) / it2.cash) * 10_000 : 0;
-      return { kind: "item" as const, id: it.id, item: it, base10k, total: base10k > 0 ? base10k + bonus : 0 };
+      return { kind: "item" as const, id: it.id, item: it, base10k, total: withBonus(base10k) };
     }),
-    { kind: "mm" as const, id: "mm", item: null, base10k: market.mpPer100m > 0 ? ((market.wonPer100m * MESO_SELL_KEEP) / market.mpPer100m) * 10_000 : 0, total: 0 },
+    { kind: "mm" as const, id: "mm", item: null, base10k: mm10k, total: withBonus(mm10k) },
     { kind: "gift" as const, id: "gift", item: null, base10k: market.giftWonPer10k, total: market.giftWonPer10k },
   ];
-  rows[rows.length - 2].total = rows[rows.length - 2].base10k + bonus;
   rows.sort((a, b) => b.total - a.total);
   const top = Math.max(1, ...rows.map((r) => r.total));
   const pga = rows.find((r) => r.id === "pga" && r.total > 0) ?? rows.find((r) => r.kind === "mm");
@@ -280,7 +295,7 @@ export function MvpCalculator() {
     const [mine, other, otherName] = id === "boutique" ? [asIsRow, openRow, "까서"] : [openRow, asIsRow, "그대로"];
     const diff = Math.round(mine.base10k - other.base10k);
     if (diff === 0) return { text: `${otherName} 팔기와 같음`, up: false };
-    return { text: `${otherName} 팔기보다 1만원당 ${diff > 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("ko-KR")}원`, up: diff > 0 };
+    return { text: `${otherName} 팔기보다 1만원당 ${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff))}원`, up: diff > 0 };
   };
   const openItem = s.items.find((it) => it.id === BOUTIQUE_OPEN_ID);
   const asIsItem = s.items.find((it) => it.id === "boutique");
@@ -290,7 +305,6 @@ export function MvpCalculator() {
 
   const setItem = (id: string, patch: Partial<Item>) => update({ items: s.items.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const setShop = (id: string, patch: Partial<ShopItem>) => update({ shop: s.shop.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
-
 
   const chargeText = methods
     .filter((m) => plan.takes[m.id])
@@ -781,8 +795,6 @@ export function MvpCalculator() {
           </div>
         )}
       </section>
-
-
     </div>
   );
 }

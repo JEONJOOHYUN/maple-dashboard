@@ -2,9 +2,9 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
-import { Segment, eok } from "@/components/ev/ui";
-import { BasisButton, BasisRow, PeriodBar, SyncBanners, Toggle, WorldStrip, useGroupsOff, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
-import { Card, Empty, signed, tone } from "@/components/enhance/parts";
+import { Segment } from "@/components/ev/ui";
+import { BasisButton, BasisRow, NothingCounted, PeriodBar, SpentSummary, SyncBanners, Toggle, WorldStrip, inPeriodOf, useGroupsOff, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
+import { Card, signed, tone } from "@/components/enhance/parts";
 import { CalendarView, InsightView, ItemDialog, ItemsView, LogView } from "@/components/enhance/starforce-views";
 import { useItemDict, type Rolled } from "@/components/enhance/use-item-dict";
 import { ViewTabs } from "@/components/ui/view-tabs";
@@ -12,14 +12,12 @@ import { useSiteValues } from "@/components/site-values";
 import { resolveItem, type ItemInfo, type ItemOverrides } from "@/lib/enhance/items";
 import { NO_DISCOUNT, judge, trackCopies, type Discount } from "@/lib/enhance/judge";
 import type { MvpGrade } from "@/lib/ev/starforce";
-import { DAY, dayStart, kstStamp } from "@/lib/enhance/kst";
 import { inGroup, starEventKind, type EventScope } from "@/lib/enhance/events";
 import { buildStats, reachedFloor, type Entry } from "@/lib/enhance/stats";
 import { StarforceSync } from "@/lib/enhance/sync";
 import { groupTallies, worldGroup } from "@/lib/enhance/worlds";
 import { starItems } from "@/lib/site-values/values";
 import { useStored } from "@/lib/use-stored";
-import { cn } from "@/lib/utils";
 
 type View = "insight" | "log" | "items" | "cal";
 const VIEWS: { id: View; label: string }[] = [
@@ -73,11 +71,7 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
 
   // Pieces and restored destroys are read from the item's neighbouring tries, so they need every loaded try, not only the filtered ones.
   const tracked = useMemo(() => trackCopies(snap.rows), [snap.rows]);
-  const inPeriod = useMemo(() => {
-    const start = dayStart(from);
-    const end = dayStart(to) + DAY;
-    return snap.rows.filter((r) => r.t >= start && r.t < end);
-  }, [snap.rows, from, to]);
+  const inPeriod = useMemo(() => inPeriodOf(snap.rows, from, to), [snap.rows, from, to]);
   // Every try of the period is judged, the switched-off world groups too: their meso is shown on the buttons.
   const judged = useMemo<Entry[]>(() => {
     const infos = new Map<string, ItemInfo>();
@@ -129,50 +123,18 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
             </BasisRow>
           </BasisButton>
         }
-        status={
-          snap.at > 0 && (
-            <span>{kstStamp(snap.at)} 조회</span>
-          )
-        }
+        at={snap.at}
       />
-
 
       <SyncBanners snap={snap} unit="일" onRetry={refresh} onForget={onForget} />
 
       {stats.total === 0 ? (
-        snap.status === "done" &&
-        (judged.length > 0 ? (
-          <Card>
-            <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">꺼 둔 월드의 기록만 있음</p>
-          </Card>
-        ) : (
-          <Empty>이 기간에 스타포스 기록 없음</Empty>
-        ))
+        <NothingCounted done={snap.status === "done"} any={judged.length > 0} tallies={groups} off={groupsOff} onToggle={toggleGroup} empty="이 기간에 스타포스 기록 없음" />
       ) : (
         <>
           <Card>
             <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <div className="grid items-end gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:p-7">
-              <div className="flex flex-col gap-1.5">
-                {/* The meso spent is the big number, as on the potential board; the profit is one of the boxes (user, 2026-11-13). */}
-                <span className="text-[13px] text-muted-foreground">사용 메소 · {period.label}</span>
-                <span className="flex flex-wrap items-baseline gap-x-2">
-                  <b className="font-num text-[38px] leading-[1.05] lg:text-[52px]">{eok(stats.spent)}</b>
-                  <span className="text-sm text-muted-foreground">메소</span>
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[1fr_1fr_1fr_1.5fr]">
-                {tiles.map((t) => (
-                  <div key={t.label} className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted px-3 py-2.5">
-                    <span className="text-xs text-muted-foreground">{t.label}</span>
-                    <b className={cn("truncate font-num text-lg", t.css)} data-tip={t.value}>
-                      {t.value}
-                    </b>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} grid="grid grid-cols-2 gap-2.5 sm:grid-cols-[1fr_1fr_1fr_1.5fr]" />
             {/* How many tries the profit counts and how many it leaves out, the way to the items that wait for a
                 level, and under it — next to an info mark — what is left out (user, 2026-11-13). */}
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-5 text-xs text-muted-foreground lg:px-7">

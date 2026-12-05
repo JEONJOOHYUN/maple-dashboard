@@ -1,6 +1,7 @@
-// Supabase client with the service role key: bypasses RLS, so it is used only by server jobs that must write
-// (the Sunday Cron). Never import this from pages or components. The key also covers the nyamnyam schema
-// in the same project, so it stays in env vars only (Vercel Sensitive + .env.local).
+// Supabase client with the service role key: bypasses RLS, so it is used only on the server, where every query
+// names its rows itself (Server Actions, the Cron, server-only libraries such as lib/auth/admin.ts and
+// lib/rate-limit.ts). Never from a Client Component. It reads and writes every table and auth user of this project
+// (only this site's data is in it), so it stays in env vars only (Vercel Sensitive + .env.local).
 // "server-only": the build fails if a Client Component ever imports this file (Next handles the import itself).
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

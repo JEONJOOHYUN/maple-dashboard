@@ -2,8 +2,8 @@
 // right now, kept before the notice so the real record can be scored later. A backtest can be run again; what was
 // shown cannot. Pure: the Cron reads the weeks and writes the row (store.ts).
 import { predictionTarget, type SundayWeek } from "./history.ts";
-import { ML_MODEL, blendPrediction, mlFor, type MlScores } from "./ml.ts";
-import { MODEL_VERSION, SEASON_PATCHES, TRAIN_START, bigDayWindow, predictSunday, shownPicks, type SeasonPatch } from "./predict.ts";
+import { ML_MODEL, shownPrediction, type MlScores } from "./ml.ts";
+import { MODEL_VERSION, SEASON_PATCHES, bigDayWindow, shownPicks, type SeasonPatch } from "./predict.ts";
 
 export type Odds = { id: string; p: number };
 
@@ -27,9 +27,7 @@ const round4 = (x: number) => Math.round(x * 10_000) / 10_000;
  */
 export function predictionRow(weeks: SundayWeek[], now: Date, mlRows: MlScores[] = [], patches: SeasonPatch[] = SEASON_PATCHES): PredictionRow {
   const sunday = predictionTarget(now, weeks);
-  const ml = mlFor(mlRows, weeks, sunday, patches);
-  const stats = predictSunday(weeks, sunday, TRAIN_START, patches);
-  const p = ml ? blendPrediction(stats, ml.scores) : stats;
+  const { p, ml } = shownPrediction(weeks, sunday, mlRows, patches);
   const pOf = new Map(p.ranked.map((r) => [r.id, r.p]));
   const window = (id: string) => {
     const w = bigDayWindow(weeks, id, sunday);

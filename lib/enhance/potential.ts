@@ -8,7 +8,7 @@
 import { CREDIT_SHOP } from "../ev/defaults.ts";
 import { CUBES, NEXT_GRADE, NO_CONV, SLOTS, SOUL_EXTRA, WEAPON_TIERS, addWeaponNeed, addWeaponSumChance, convFor, customChance, emblemUseful, fixFirstLine, gradeUp, lineTables, linesFirstChance, resetMeso, sumChance, weaponChance, weaponTierOf, type CubeId, type CustomCond, type Grade, type StatConv } from "../ev/potential.ts";
 
-export type RawOption = { value?: string; grade?: string };
+type RawOption = { value?: string; grade?: string };
 export type RawPotential = {
   id?: string;
   character_name?: string;
@@ -67,6 +67,8 @@ export type PotRow = {
 const GRADES: Record<string, Grade> = { 레어: "rare", 에픽: "epic", 유니크: "unique", 레전드리: "legendary" };
 const LOWER: Partial<Record<Grade, Grade>> = { epic: "rare", unique: "epic", legendary: "unique" };
 const lines = (list: RawOption[] | undefined) => (Array.isArray(list) ? list.map((o) => o.value ?? "") : []);
+/** "이벤트 적용중" is on; "이벤트 적용되지 않음" or nothing is off. */
+const miracle = (flag: string | undefined) => typeof flag === "string" && flag !== "" && !flag.includes("않");
 
 /** 잠재능력 · 에디셔널 · 소울: the three potentials one item can carry, each rolled and kept on its own. */
 export type PotKind = "main" | "add" | "soul";
@@ -89,7 +91,7 @@ export function parsePotential(raw: RawPotential): PotRow | null {
       soul: true,
       grade: GRADES[raw.soul_potential_grade ?? ""] ?? null,
       up: raw.item_upgrade_result === "성공",
-      mt: typeof raw.miracle_time_flag === "string" && raw.miracle_time_flag !== "" && !raw.miracle_time_flag.includes("않"),
+      mt: miracle(raw.miracle_time_flag),
       before: lines(raw.before_soul_potential_option),
       after: lines(raw.after_soul_potential_option),
     };
@@ -111,7 +113,7 @@ export function parsePotential(raw: RawPotential): PotRow | null {
     add,
     grade: GRADES[(add ? raw.additional_potential_option_grade : raw.potential_option_grade) ?? ""] ?? null,
     up: raw.item_upgrade_result === "성공",
-    mt: typeof raw.miracle_time_flag === "string" && raw.miracle_time_flag !== "" && !raw.miracle_time_flag.includes("않"),
+    mt: miracle(raw.miracle_time_flag),
     before: add ? lines(raw.before_additional_potential_option) : mainBefore,
     after: add ? lines(raw.after_additional_potential_option) : mainAfter,
   };
@@ -278,7 +280,7 @@ export type Goal = {
 // ── Whose gear it is: the stats that count on it ──
 
 /** The job a piece of class gear is for. */
-export type GearJob = "warrior" | "mage" | "archer" | "thief" | "pirate";
+type GearJob = "warrior" | "mage" | "archer" | "thief" | "pirate";
 
 /**
  * The job word in the name of class gear (user, 2026-11-13). 에테르넬 · 아케인셰이드 · 앱솔랩스 use 나이트 · 메이지 ·
@@ -315,12 +317,14 @@ const XENON_STATS: readonly string[] = ["str", "dex", "luk"];
  * Accessories are anyone's whatever they are called (레드 워리어 마이스터 심볼 is a face accessory).
  */
 export function gearJob(item: string, part: string): GearJob | null {
-  const kind = SLOTS.find((x) => x.id === slotOf(part))?.kind;
+  const kind = slotKind(part);
   if (kind === "acc") return null;
   return (kind === "emblem" ? [...EMBLEM_WORDS, ...JOB_WORDS] : JOB_WORDS).find(([re]) => re.test(item))?.[1] ?? null;
 }
 
-const isWeaponLike = (part: string) => ["weapon", "sub", "emblem"].includes(SLOTS.find((x) => x.id === slotOf(part))?.kind ?? "");
+/** The calculator's kind of the slot a part goes in ("armor" · "acc" · "weapon" …), undefined for an unknown part. */
+const slotKind = (part: string) => SLOTS.find((x) => x.id === slotOf(part))?.kind;
+const isWeaponLike = (part: string) => ["weapon", "sub", "emblem"].includes(slotKind(part) ?? "");
 
 /**
  * How the stat lines of an option are read.
@@ -369,9 +373,9 @@ const floor1 = (v: number) => Math.floor(v * 10 + 1e-6) / 10;
 const EPS = 1e-9;
 
 /** All stat % a Xenon gets from an option: its all stat lines plus a third of its STR · DEX · LUK % lines. */
-export const xenonAll = (sums: Record<string, number>) => floor1((sums.all ?? 0) + XENON_STATS.reduce((sum, c) => sum + (sums[c] ?? 0), 0) / 3);
+const xenonAll = (sums: Record<string, number>) => floor1((sums.all ?? 0) + XENON_STATS.reduce((sum, c) => sum + (sums[c] ?? 0), 0) / 3);
 
-export const condLabel = (c: CustomCond) => `${LABEL[c.cat] ?? c.cat} ${c.min}${UNIT[c.cat] ?? "%"}`;
+const condLabel = (c: CustomCond) => `${LABEL[c.cat] ?? c.cat} ${c.min}${UNIT[c.cat] ?? "%"}`;
 
 const LABEL: Record<string, string> = {
   str: "STR", dex: "DEX", int: "INT", luk: "LUK", hp: "HP", all: "올스탯",
@@ -715,7 +719,7 @@ export function goalChance(
     const worth = statWorth(goal, used);
     // One decimal, rounded down, and the chance is of that number or more: typing the number shown into the
     // calculator then gives the same average (10.77 shown as "10.8" was 789 rolls here and 876 there; user 2026-11-12).
-    const shown = Math.floor(worth * 10 + 1e-6) / 10;
+    const shown = floor1(worth);
     // "급" only when something other than the stat's own % lines went into the number.
     const pure = goal.stat !== "" && Math.abs(worth - (goal.sums[goal.stat] ?? 0)) < 1e-9;
     offer(sumChance(std, { type: "stat", min: shown - 1e-9, conv: convFor(conv, row.add), attack }), `${goal.stat ? LABEL[goal.stat] : "주스탯"} ${shown}%${pure || !row.add ? "" : "급"}`);

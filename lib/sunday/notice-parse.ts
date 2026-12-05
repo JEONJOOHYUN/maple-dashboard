@@ -5,17 +5,23 @@ export type EventNotice = {
   url: string;
   notice_id: number;
   date: string;
-  date_event_start: string; // e.g. "2026-11-15T00:00+09:00" (KST)
-  date_event_end: string;
+  // e.g. "2026-11-15T00:00+09:00" (KST). NEXON lists some notices without dates (patches.ts eventSpans drops those).
+  date_event_start: string | null;
+  date_event_end: string | null;
 };
 
 const SUNDAY_TITLE = /[썬선]데이\s*메이플/;
 
-/** The Sunday Maple notice whose event period (KST dates) includes `sunday`; the newest one if several. */
+/**
+ * The Sunday Maple notice whose event period (KST dates) includes `sunday`; the newest one if several. A notice without
+ * dates covers no Sunday (reading `.slice` of a missing date used to throw and fail the whole Cron run).
+ */
 export function pickSundayNotice(list: EventNotice[], sunday: string): EventNotice | null {
-  const hits = list.filter(
-    (n) => SUNDAY_TITLE.test(n.title) && n.date_event_start.slice(0, 10) <= sunday && sunday <= n.date_event_end.slice(0, 10),
-  );
+  const hits = list.filter((n) => {
+    const start = n.date_event_start?.slice(0, 10);
+    const end = n.date_event_end?.slice(0, 10);
+    return SUNDAY_TITLE.test(n.title ?? "") && !!start && !!end && start <= sunday && sunday <= end;
+  });
   return hits.sort((a, b) => b.notice_id - a.notice_id)[0] ?? null;
 }
 

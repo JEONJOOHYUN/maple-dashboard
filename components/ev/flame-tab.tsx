@@ -1,17 +1,23 @@
 "use client";
 
 import { Fragment, useId, useMemo, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { Chip, Label, NumberField, Panel, RESULT_SHELL, Segment, arrowTurn, count, eok, parseNum, pct } from "@/components/ev/ui";
+import { Chip, Label, NumberField, Panel, RESULT_SHELL, Segment, count, eok, parseNum, pct } from "@/components/ev/ui";
+import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { FLAMES, armorChance, bestWeaponGrade, goalChips, hpScore, hpTarget, tierValues, weaponChance, DEFAULT_HP_WEIGHTS, DEFAULT_WEIGHTS, DEFAULT_XENON_WEIGHTS, type FlameJob } from "@/lib/ev/flame";
-import { averageTries, triesAt } from "@/lib/ev/luck";
-import { Reveal } from "@/components/ui/reveal";
+import { LUCK_LEVELS, averageTries, triesAt } from "@/lib/ev/luck";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
-import { koreanUnits } from "@/lib/format";
+import { useSiteValues } from "@/components/site-values";
+import { evPrices } from "@/lib/site-values/values";
+import { formatNumber, koreanUnits } from "@/lib/format";
 
 /** 평균 개수 is 84px: "3만 8,136개" is about 74px and broke in two in the 64px it had. */
 const FLAME_COLS = "grid-cols-[minmax(0,1fr)_72px_84px_84px]";
+/** Default weights as the fields hold them (text): where the page starts and what "기본값으로" puts back. */
+const asText = <T extends Record<string, number>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) as Record<keyof T, string>;
+const WEIGHTS_TEXT = asText(DEFAULT_WEIGHTS);
+const HP_WEIGHTS_TEXT = asText(DEFAULT_HP_WEIGHTS);
+const XENON_WEIGHTS_TEXT = asText(DEFAULT_XENON_WEIGHTS);
 
 export function FlameTab() {
   // Ties each name in the 환산 grid to the field beside it.
@@ -28,16 +34,17 @@ export function FlameTab() {
   // Demon Avenger: the goal is said as "HP n추 + 공 m" and reached through the conversion below (user, 2026-11-13).
   const [hpGrade, setHpGrade] = useState(1);
   const [hpAtkText, setHpAtkText] = useState("0");
-  // Price per try (억 메소): reset is fixed at 300만, abyss flame defaults to 5,000만 and can be changed.
-  const [abyssText, setAbyssText] = useState("0.5");
+  // Price per try (억 메소): reset is fixed at 300만, abyss flame starts from the site's price (/admin) and can be changed.
+  const prices = evPrices(useSiteValues());
+  const [abyssText, setAbyssText] = useState(String(prices.abyssFlameEok));
   // 강력한 환생의 불꽃 has no meso price in game (event / cash); counted only when a price is typed.
   const [strongText, setStrongText] = useState("");
   // Conversion: what is on the item now, and the weights.
   // Xenon example = 커맨더 포스 이어링 of the character 제논 (STR · DEX · LUK 66 each, all stat 7 %; NEXON Open API 2026-11-12).
   const [now, setNow] = useState({ main: "64", sub: "40", atk: "5", all: "3", hp: "4200", hAtk: "6", hStr: "0", xStr: "66", xDex: "66", xLuk: "66", xAtk: "0", xAll: "7" });
-  const [w, setW] = useState({ sub: String(DEFAULT_WEIGHTS.sub), attack: String(DEFAULT_WEIGHTS.attack), allStat: String(DEFAULT_WEIGHTS.allStat) });
-  const [hw, setHw] = useState({ attack: String(DEFAULT_HP_WEIGHTS.attack), str: String(DEFAULT_HP_WEIGHTS.str) });
-  const [xw, setXw] = useState({ attack: String(DEFAULT_XENON_WEIGHTS.attack), allStat: String(DEFAULT_XENON_WEIGHTS.allStat) });
+  const [w, setW] = useState(WEIGHTS_TEXT);
+  const [hw, setHw] = useState(HP_WEIGHTS_TEXT);
+  const [xw, setXw] = useState(XENON_WEIGHTS_TEXT);
   // Closed at first, like the potential tab's "환산 기준" (user, 2026-11-13).
   const [convOpen, setConvOpen] = useState(false);
 
@@ -46,7 +53,8 @@ export function FlameTab() {
   const chips = useMemo(() => (job === "hp" ? [] : goalChips(job, level)), [job, level]);
   const pickedChip = chipIdx !== null ? (chips[chipIdx] ?? null) : null;
   const target = pickedChip ?? parseNum(targetText, 0);
-  const weights = { sub: parseNum(w.sub, 10) || 10, attack: parseNum(w.attack, 4), allStat: parseNum(w.allStat, 10) };
+  // A sub stat worth 0 would divide by zero: the default then.
+  const weights = { sub: parseNum(w.sub, DEFAULT_WEIGHTS.sub) || DEFAULT_WEIGHTS.sub, attack: parseNum(w.attack, DEFAULT_WEIGHTS.attack), allStat: parseNum(w.allStat, DEFAULT_WEIGHTS.allStat) };
   const hpWeights = { attack: parseNum(hw.attack, DEFAULT_HP_WEIGHTS.attack), str: parseNum(hw.str, DEFAULT_HP_WEIGHTS.str) };
   const hpAtk = Math.max(0, parseNum(hpAtkText, 0));
   /** Max HP at "n추" on this level (Lv.200: 1추 4,200 · 2추 3,600 · 3추 3,000). */
@@ -95,9 +103,9 @@ export function FlameTab() {
         ? xenonWeights.attack !== DEFAULT_XENON_WEIGHTS.attack || xenonWeights.allStat !== DEFAULT_XENON_WEIGHTS.allStat
         : weights.sub !== DEFAULT_WEIGHTS.sub || weights.attack !== DEFAULT_WEIGHTS.attack || weights.allStat !== DEFAULT_WEIGHTS.allStat;
   const resetConv = () => {
-    if (job === "hp") setHw({ attack: String(DEFAULT_HP_WEIGHTS.attack), str: String(DEFAULT_HP_WEIGHTS.str) });
-    else if (job === "xenon") setXw({ attack: String(DEFAULT_XENON_WEIGHTS.attack), allStat: String(DEFAULT_XENON_WEIGHTS.allStat) });
-    else setW({ sub: String(DEFAULT_WEIGHTS.sub), attack: String(DEFAULT_WEIGHTS.attack), allStat: String(DEFAULT_WEIGHTS.allStat) });
+    if (job === "hp") setHw(HP_WEIGHTS_TEXT);
+    else if (job === "xenon") setXw(XENON_WEIGHTS_TEXT);
+    else setW(WEIGHTS_TEXT);
   };
   const hpGoal = `HP ${hpGrade}추${hpAtk > 0 ? ` + 공 ${hpAtk}` : ""}`;
   const goalText = equip === "weapon" ? `${grade}추 + ${extra}%급 이상` : job === "hp" ? `${hpGoal} 이상` : `${target}급 이상`;
@@ -169,10 +177,10 @@ export function FlameTab() {
             {job === "hp" ? (
               <>
                 <label className="inline-flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
-                  HP {hpAt(hpGrade).toLocaleString("ko-KR")} + 공
+                  HP {formatNumber(hpAt(hpGrade))} + 공
                   <NumberField label="공격력" value={hpAtkText} onChange={setHpAtkText} inputClassName="w-14" />
                   이상
-                  <span className="font-normal text-muted-foreground">= 환산 {Math.round(hpNeed).toLocaleString("ko-KR")}</span>
+                  <span className="font-normal text-muted-foreground">= 환산 {formatNumber(hpNeed)}</span>
                 </label>
                 {/* The two picks sit together, best first in both (공 7 under 1추); the chosen 공 comes off on a
                     second press = HP alone. */}
@@ -226,35 +234,20 @@ export function FlameTab() {
             )}
 
             {/* At the foot of the panel: the same place for the three jobs, whichever has more chips (user, 2026-11-13). */}
-            <div className="mt-auto flex flex-col gap-2 tile-sm p-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* A line of words to look at; the press area reaches 8px past it (as far as the fields under it). */}
-                <button
-                  type="button"
-                  onClick={() => setConvOpen((o) => !o)}
-                  aria-expanded={convOpen}
-                  className="relative flex items-center gap-1 text-[12px] font-bold after:absolute after:-inset-2 hover:text-primary-text"
-                >
-                  <ChevronDown
-                    size={14}
-                    className={cn("-ml-0.5 shrink-0", arrowTurn, convOpen && "rotate-180")}
-                    aria-hidden="true"
-                  />
-                  지금 내 추옵 환산
-                  {!convOpen && (
-                    <span className="font-normal text-muted-foreground transition-opacity duration-200 ease-out starting:opacity-0">
-                      · {convChanged ? "바꾼 값 사용 중" : "기본값"}
-                    </span>
-                  )}
-                </button>
-                {convOpen && (
-                  <b className="font-num text-sm text-primary-text transition-opacity duration-200 ease-out starting:opacity-0">
-                    <Digits>{Math.round(nowScore).toLocaleString("ko-KR")}</Digits>
-                    {unit}
-                  </b>
-                )}
-              </div>
-              <Reveal open={convOpen} className="flex flex-col gap-2">
+            <ConvDisclosure
+              title="지금 내 추옵 환산"
+              open={convOpen}
+              onToggle={() => setConvOpen((o) => !o)}
+              changed={convChanged}
+              onReset={resetConv}
+              aside={
+                <b className="font-num text-sm text-primary-text transition-opacity duration-200 ease-out starting:opacity-0">
+                  <Digits>{formatNumber(nowScore)}</Digits>
+                  {unit}
+                </b>
+              }
+              className="mt-auto"
+            >
               <div className="grid grid-cols-[minmax(0,1fr)_80px_90px] items-center gap-x-2 gap-y-1.5 text-[13px]">
                 <span className="text-[11px] text-muted-foreground">추옵</span>
                 <span className="text-right text-[11px] text-muted-foreground">붙은 값</span>
@@ -310,13 +303,7 @@ export function FlameTab() {
                   </>
                 )}
               </div>
-              <span className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-muted-foreground">
-                <button type="button" onClick={resetConv} className="relative rounded tile-edge px-2 py-0.5 whitespace-nowrap after:absolute after:-inset-2">
-                  기본값으로
-                </button>
-              </span>
-              </Reveal>
-            </div>
+            </ConvDisclosure>
           </div>
         )}
       </Panel>
@@ -343,13 +330,10 @@ export function FlameTab() {
                 </b>
               </span>
               <span className="text-xs font-semibold opacity-85">
-                {[0.1, 0.5, 0.9]
-                  .map((q, i) => {
-                    const n = triesAt(best.p, q);
-                    const label = ["운 좋으면", "절반은", "운 나쁘면"][i];
-                    return Number.isFinite(bestMeso) ? `${label} ${eok(n * priceOf(best.id))}` : `${label} ${koreanUnits(n)}개`;
-                  })
-                  .join(" · ")}
+                {LUCK_LEVELS.map((l) => {
+                  const n = triesAt(best.p, l.q);
+                  return Number.isFinite(bestMeso) ? `${l.short} ${eok(n * priceOf(best.id))}` : `${l.short} ${koreanUnits(n)}개`;
+                }).join(" · ")}
               </span>
             </>
           ) : (

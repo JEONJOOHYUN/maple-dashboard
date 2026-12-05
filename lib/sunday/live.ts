@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { SUNDAYS, type SundayWeek } from "./history";
 import { ML_MODEL, type MlScores } from "./ml";
 import { mergePatches, type StoredPatch } from "./patches";
+import { mlScoresQuery, patchesQuery, publishedWeeksQuery } from "./queries";
 import { SEASON_PATCHES, type SeasonPatch } from "./predict";
 import { mergeStored, type StoredWeek } from "./stored";
 
@@ -15,11 +16,7 @@ export const SUNDAY_WEEKS_TAG = "sunday-weeks";
 // instead of in the page. A failed read throws, and a thrown error is not cached.
 const loadPublishedRows = unstable_cache(
   async (): Promise<StoredWeek[]> => {
-    const { data, error } = await supabase
-      .from("sunday_weeks")
-      .select("sunday, notice_id, special, items, updated_at, images")
-      .in("status", ["auto", "confirmed"])
-      .order("sunday");
+    const { data, error } = await publishedWeeksQuery(supabase);
     if (error) throw error;
     return (data ?? []) as StoredWeek[];
   },
@@ -41,7 +38,7 @@ export async function loadSundayWeeks(): Promise<SundayWeek[]> {
 // tag when it writes one.
 const loadPatchRows = unstable_cache(
   async (): Promise<StoredPatch[]> => {
-    const { data, error } = await supabase.from("sunday_patches").select("season_key, date, season, confirmed").order("date");
+    const { data, error } = await patchesQuery(supabase);
     if (error) throw error;
     return (data ?? []) as StoredPatch[];
   },
@@ -67,12 +64,7 @@ const ML_ROWS = 64;
 
 const loadMlRows = unstable_cache(
   async (): Promise<MlScores[]> => {
-    const { data, error } = await supabase
-      .from("sunday_ml_scores")
-      .select("sunday, model, data_end, data_hash, scores")
-      .eq("model", ML_MODEL)
-      .order("sunday", { ascending: false })
-      .limit(ML_ROWS);
+    const { data, error } = await mlScoresQuery(supabase, ML_MODEL, ML_ROWS);
     if (error) throw error;
     return (data ?? []) as MlScores[];
   },

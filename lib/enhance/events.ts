@@ -1,7 +1,7 @@
 // Event rounds for the 모아보기 event pick (user, 2026-11-14: "회차별" — one Sunday's 샤타포스, a three-day sale …).
 import type { SfRow } from "./parse.ts";
 import { weekdayLetter } from "../days.ts";
-import { addDays, kstDate } from "./kst.ts";
+import { addDays, kstDate } from "../kst.ts";
 
 /** One round: the KST days it ran on (the days something was done in it), and what it was. */
 export type EventRound = { id: string; label: string; what: string; from: string; to: string; dates: Set<string> };
@@ -21,6 +21,9 @@ export function starEventKind(row: Pick<SfRow, "set" | "sr" | "plus">): string {
 }
 
 const ORDER = ["샤타포스", "30% 할인", "파괴 30% 감소", "100% 성공", "1+1", "미라클 타임"];
+/** Event names in badge order (anything unknown after them), so the same events always read the same. */
+const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
+const byRank = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b, "ko");
 const md = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 
 /** "11월 9일(일)" for one day, "10월 3일 ~ 5일" · "10월 31일 ~ 11월 2일" for more. */
@@ -45,10 +48,9 @@ export function eventRounds<T>(records: T[], at: (r: T) => number, kind: (r: T) 
     byDay.set(day, set);
   }
   const rounds: EventRound[] = [];
-  // One order for the names, whichever record came first that day: the same events read the same on every day.
-  const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
   for (const day of [...byDay.keys()].sort()) {
-    const what = [...byDay.get(day)!].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, "ko")).join(" · ");
+    // One order for the names, whichever record came first that day: the same events read the same on every day.
+    const what = [...byDay.get(day)!].sort(byRank).join(" · ");
     const last = rounds.at(-1);
     if (last && last.what === what && addDays(last.to, 2) >= day) {
       last.to = day;
@@ -69,13 +71,15 @@ const parts = (kind: string) => (kind ? kind.split(" · ") : []);
 
 /** The event choices, in badge order: "이벤트 전체" first when there is more than one event. */
 export function eventGroups<T>(records: T[], at: (r: T) => number, kind: (r: T) => string): EventGroup[] {
-  const names = new Set<string>();
-  for (const r of records) for (const name of parts(kind(r))) names.add(name);
-  const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
-  const groups = [...names]
-    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, "ko"))
-    .map((name) => ({ name, label: name, rounds: eventRounds(records, at, (r) => (parts(kind(r)).includes(name) ? name : "")) }));
-  if (groups.length > 1) groups.unshift({ name: "", label: "이벤트 전체", rounds: eventRounds(records, at, kind) });
+  // Each record's events are read once, not once per event: the boards ask this again on every update while records
+  // arrive. The rounds are then made over the records' places in the list.
+  const kinds = records.map(kind);
+  const split = kinds.map(parts);
+  const names = new Set(split.flat());
+  const places = records.map((_, i) => i);
+  const atOf = (i: number) => at(records[i]);
+  const groups = [...names].sort(byRank).map((name) => ({ name, label: name, rounds: eventRounds(places, atOf, (i) => (split[i].includes(name) ? name : "")) }));
+  if (groups.length > 1) groups.unshift({ name: "", label: "이벤트 전체", rounds: eventRounds(places, atOf, (i) => kinds[i]) });
   return groups;
 }
 

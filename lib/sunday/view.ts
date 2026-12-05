@@ -1,15 +1,14 @@
 import { nexonUrl } from "../nexon/url.ts";
 import { splitBenefit, type BenefitRow } from "./benefit.ts";
 import { THEMES, bundleLabel, bundleTheme, isBigBundle, type ThemeId } from "./bundles.ts";
-import { SUNDAYS, addWeeks, dateLabel, kstDate, noticeUrl, predictionTarget, upcomingSunday, type SundayWeek } from "./history.ts";
+import { DAY, kstDate, kstStamp } from "../kst.ts";
+import { SUNDAYS, addWeeks, dateLabel, noticeUrl, predictionTarget, upcomingSunday, type SundayWeek } from "./history.ts";
 import { HIT_WEEKS, recentHits, type HitRecord } from "./hits.ts";
-import { blendPrediction, mlFor, type MlScores } from "./ml.ts";
+import { shownPrediction, type MlScores } from "./ml.ts";
 import {
   SEASON_PATCHES,
-  TRAIN_START,
   bigDayWindow,
   kindOf,
-  predictSunday,
   shownPicks,
   themesOf,
   type BundleKind,
@@ -78,6 +77,12 @@ export type SundayPageData = {
   dataEnd: string;
 };
 
+/** What the home card shows: the upcoming Sunday and its prediction, without the hit record and the recent weeks. */
+export type SundayHomeData = { thisWeek: SundayPageData["thisWeek"]; prediction: Omit<SundayPageData["prediction"], "hits"> };
+
+/** A probability as both Sunday pages write it: "64%". */
+export const pct = (p: number) => `${Math.round(p * 100)}%`;
+
 /** Theme probability needed before we call the week "○○데이 유력" (theme flags hit ~65% in backtests). */
 const HEADLINE_P = 0.6;
 
@@ -89,11 +94,14 @@ function weekRange(lo: number, hi: number): string {
   return lo >= 2 ? `${lo} ~ ${hi}주 후` : `${weekWord(lo)} ~ ${weekWord(hi)}`;
 }
 
+/** A week whose benefits are all tied to events (its title, and the line under a week with no detail). */
+export const EVENT_ONLY = "이벤트 연계 혜택만";
+
 function weekTitle(w: SundayWeek, themes: ThemeId[]): string {
   const big = [...w.bundles].find(isBigBundle);
   if (big) return bundleLabel(big);
   if (w.bundles.has("sol-erda-time")) return bundleLabel("sol-erda-time");
-  if (!themes.length) return w.items.length ? "선물 · 기타 혜택" : "이벤트 연계 혜택만";
+  if (!themes.length) return w.items.length ? "선물 · 기타 혜택" : EVENT_ONLY;
   const labels = themes.map((id) => THEMES.find((x) => x.id === id)!.label);
   return labels.join(" + ") + "데이";
 }
@@ -125,40 +133,39 @@ export function weekView(w: SundayWeek): WeekView {
 function timeLabel(iso: string): string | null {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
-  const kst = new Date(t + 9 * 3_600_000).toISOString();
-  return `${dateLabel(kst.slice(0, 10))} ${kst.slice(11, 16)}`;
+  // kstStamp ends in the time ("11/13 10:53").
+  return `${dateLabel(kstDate(t))} ${kstStamp(t).slice(-5)}`;
 }
 
 const odds = (r: BundleOdds): OddsView => ({ ...r, label: bundleLabel(r.id), theme: bundleTheme(r.id) ?? null, kind: kindOf(r.id) });
 
-/** `patches` = the season patch dates (live.ts loadSeasonPatches: the bundled list + the ones the Cron found). */
-export function getSundayPageData(
+/**
+ * The home card's part of getSundayPageData, the same numbers without the hit record (52 Sundays predicted again) and
+ * the 16 recent weeks: those cost most of the time and the card shows neither.
+ * `patches` = the season patch dates (live.ts loadSeasonPatches: the bundled list + the ones the Cron found).
+ */
+export function getSundayHomeData(
   now: Date,
   weeks: SundayWeek[] = SUNDAYS,
   mlRows: MlScores[] = [],
   patches: SeasonPatch[] = SEASON_PATCHES,
-): SundayPageData {
-  const today = kstDate(now);
+): SundayHomeData {
+  const today = kstDate(now.getTime());
   const sunday = upcomingSunday(now);
   const recordedWeek = weeks.find((w) => w.date === sunday) ?? null;
   // The notice goes up on Friday 10:00 KST (= Friday 01:00 UTC), two days before the Sunday.
-  const announced = now.getTime() >= Date.parse(sunday) - 2 * 86_400_000 + 3_600_000;
+  const announced = now.getTime() >= Date.parse(sunday) - 2 * DAY + 3_600_000;
   const target = predictionTarget(now, weeks);
-  const ml = mlFor(mlRows, weeks, target, patches);
-  const stats = predictSunday(weeks, target, TRAIN_START, patches);
-  const p = ml ? blendPrediction(stats, ml.scores) : stats;
+  const { p, ml } = shownPrediction(weeks, target, mlRows, patches);
   const themes = THEMES.map((x) => ({ id: x.id, label: x.label, day: x.day, p: p.themes[x.id] }));
   const top = [...themes].sort((a, b) => b.p - a.p)[0];
-  // 16 weeks: phones show the first 8, wide screens fill the height of the odds card next to it and scroll the rest.
-  const recent = weeks.filter((w) => w.date < sunday || w === recordedWeek).slice(-16).reverse();
-  const hits = recentHits(weeks, mlRows, HIT_WEEKS, patches);
 
   return {
     thisWeek: {
       date: sunday,
       label: dateLabel(sunday),
       isToday: today === sunday,
-      daysLeft: Math.round((Date.parse(sunday) - Date.parse(today)) / 86_400_000),
+      daysLeft: Math.round((Date.parse(sunday) - Date.parse(today)) / DAY),
       announced,
       recorded: recordedWeek ? weekView(recordedWeek) : null,
     },
@@ -189,8 +196,25 @@ export function getSundayPageData(
       }),
       missingWeeks: p.missingWeeks,
       ml: ml !== null,
-      hits,
     },
+  };
+}
+
+/** `patches` = the season patch dates (live.ts loadSeasonPatches: the bundled list + the ones the Cron found). */
+export function getSundayPageData(
+  now: Date,
+  weeks: SundayWeek[] = SUNDAYS,
+  mlRows: MlScores[] = [],
+  patches: SeasonPatch[] = SEASON_PATCHES,
+): SundayPageData {
+  const { thisWeek, prediction } = getSundayHomeData(now, weeks, mlRows, patches);
+  // 16 weeks up to this Sunday (itself once recorded): phones show the first 8, wide screens fill the height of the odds
+  // card next to it and scroll the rest.
+  const recent = weeks.filter((w) => w.date <= thisWeek.date).slice(-16).reverse();
+  const hits = recentHits(weeks, mlRows, HIT_WEEKS, patches);
+  return {
+    thisWeek,
+    prediction: { ...prediction, hits },
     recent: recent.map((w) => ({ ...weekView(w), hitCards: hits.cards[w.date] ?? null })),
     dataEnd: weeks.at(-1)?.date ?? "",
   };

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
+import { ABYSS_FLAME_EOK, CREDIT_SHOP, FAME_5K_MAN, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MIRACLE_CIRC_EOK, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
+import { DEFAULT_ETHER_EOK } from "../ev/soul.ts";
 import { CRYSTAL, ITEMS, SPARE_LINK } from "../revenue/data.ts";
 import { CELLS, OWN_REWARDS, cellOf, cleanValue, cleanValues, storedOf, typedOf } from "./cells.ts";
 import { crystalTable, rewardPrices } from "./revenue.ts";
-import { NO_VALUES, creditShop, extraKey, extraName, extras, market, mvpItems, starItems } from "./values.ts";
+import { NO_VALUES, creditShop, evPrices, extraKey, extraName, extras, market, mvpItems, starItems } from "./values.ts";
 
 test("nothing stored: every screen reads the code's own tables", () => {
   for (const values of [undefined, NO_VALUES, {}]) {
@@ -121,4 +122,17 @@ test("an item added from the dictionary joins its level", () => {
   assert.deepEqual(ring, { id: "x:새 반지", name: "새 반지", icons: ["ABCD"], spareEok: 20 });
   assert.deepEqual(items.find((g) => g.level === 275)!.items[0].icons, []);
   assert.equal(STAR_ITEMS.find((g) => g.level === 200)!.items.some((it) => it.name === "새 반지"), false);
+});
+
+test("the 기댓값 calculator's material prices: the code's until the admin page changes one", () => {
+  // Exactly the numbers the tabs had written in (0.5 · 1.5 · 200 · the ether table), so nothing moves with nothing stored.
+  assert.deepEqual(evPrices(NO_VALUES), { abyssFlameEok: 0.5, miracleEok: 1.5, fame5kMan: 200, etherEok: [2.1, 3.4, 4.3, 30.4] });
+  assert.deepEqual(evPrices(), { abyssFlameEok: ABYSS_FLAME_EOK, miracleEok: MIRACLE_CIRC_EOK, fame5kMan: FAME_5K_MAN, etherEok: DEFAULT_ETHER_EOK });
+  const changed = evPrices({ "market|abyssFlame": 0.45, "market|fame5k": 180, "market|ether4": 28 });
+  assert.deepEqual(changed, { abyssFlameEok: 0.45, miracleEok: 1.5, fame5kMan: 180, etherEok: [2.1, 3.4, 4.3, 28] });
+  // Typed and stored in the fields' own units: 억, fame in 만.
+  assert.equal(cellOf("market|abyssFlame")!.unit, "억");
+  assert.equal(cellOf("market|fame5k")!.unit, "만");
+  assert.equal(cleanValue("market|ether1", 2.5), 2.5);
+  assert.equal(cleanValue("market|fame5k", 180.5), null);
 });

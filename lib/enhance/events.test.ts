@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventGroups, eventRounds, inGroup, roundDates, roundName, roundOfDay, roundsPerCard, splitGroup, starEventKind, starEventOn } from "./events.ts";
-import { dayStart } from "./kst.ts";
+import { dayStart } from "../kst.ts";
 
 type Rec = { t: number; k: string };
 // Noon KST on a day, plus minutes so records of one day keep their order.

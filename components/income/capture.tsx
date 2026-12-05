@@ -6,7 +6,7 @@ import type { Box, CaptureRead, Pixels } from "@/lib/income/capture";
 import { cn } from "@/lib/utils";
 
 /** A capture that was pasted or picked, and what was read off it. It stays in this browser: it is never sent anywhere. */
-export type Shot = { url: string; w: number; h: number; read: CaptureRead };
+type Shot = { url: string; w: number; h: number; read: CaptureRead };
 
 // A screenshot of several monitors side by side is well under this; anything larger is not a capture of the game.
 const MOST_SIDE = 8000;
@@ -16,11 +16,13 @@ async function pixelsOf(file: Blob): Promise<Pixels | null> {
   try {
     const bitmap = await createImageBitmap(file, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const { width: w, height: h } = bitmap;
+    // Checked before a canvas of that size is made: a picture this large is turned away without being drawn.
+    if (w > MOST_SIDE || h > MOST_SIDE) return bitmap.close(), null;
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx || w > MOST_SIDE || h > MOST_SIDE) return bitmap.close(), null;
+    if (!ctx) return bitmap.close(), null;
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
     return { w, h, data: ctx.getImageData(0, 0, w, h).data };
@@ -60,8 +62,8 @@ export function useCapture(onRead: (read: CaptureRead) => void, scope = "") {
     if (!file?.type.startsWith("image/")) return;
     const mine = ++turn.current;
     const from = latest.current.scope;
-    const pixels = await pixelsOf(file);
-    const { readCapture } = await import("@/lib/income/capture");
+    // The reader is fetched while the picture is decoded (the first picture waits for both, not one after the other).
+    const [pixels, { readCapture }] = await Promise.all([pixelsOf(file), import("@/lib/income/capture")]);
     if (mine !== turn.current) return;
     const read: CaptureRead = pixels ? readCapture(pixels) : { meso: null, shards: null, shardsSure: false, mesoBox: null, shardBoxes: [] };
     setHeld({ scope: from, shot: { url: URL.createObjectURL(file), w: pixels?.w ?? 0, h: pixels?.h ?? 0, read } });

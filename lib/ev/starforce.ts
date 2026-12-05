@@ -207,7 +207,8 @@ export function starSteps(opt: StarOptions): StarStep[] {
       }
     }
     const best = choices.reduce((a, b) => (b.meso < a.meso ? b : a));
-    steps.push({ star: s, success: p, destroy: wantProtect && best.protect ? 0 : d, tryCost: cost, ...best });
+    // A protected try cannot break (only a protection the star allows is ever chosen).
+    steps.push({ star: s, success: p, destroy: best.protect ? 0 : d, tryCost: cost, ...best });
   }
   return steps;
 }

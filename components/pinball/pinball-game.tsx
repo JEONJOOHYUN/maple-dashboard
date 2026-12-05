@@ -73,8 +73,11 @@ export function PinballGame() {
   const [stored, setEntries] = useStored<Entry[]>("pinball:entries", DEFAULT_ENTRIES);
   // Edits go through this cleaned list (update(i) writes it back), so indexes always match what is shown.
   const entries = useMemo(() => cleanEntries(stored), [stored]);
-  const [rule, setRule] = useState<Rule>("first");
-  const [speed, setSpeed] = useState(1);
+  // The rule and speed picked last time in this browser, checked when read (a hand-edited value means the default).
+  const [storedRule, setRule] = useStored<Rule>("pinball:rule", "first");
+  const rule: Rule = storedRule === "last" ? "last" : "first";
+  const [storedSpeed, setSpeed] = useStored<number>("pinball:speed", 1);
+  const speed = SPEEDS.includes(storedSpeed) ? storedSpeed : 1;
   // The map of the course on the board: open unless it was closed in this browser.
   const [mapOpen, setMapOpen] = useStored<boolean>("pinball:map", true);
   const [open, setOpen] = useState(-1);
@@ -198,9 +201,17 @@ export function PinballGame() {
   }
 
   // One rank per person: by their first marble in (1등) or their last marble in (꼴등).
+  // The finish order is gone through once, each name collecting its places in order: this runs every 200 ms while
+  // marbles fall, and copying a list for every marble of every person grew with the square of the marbles.
+  const placesOf = new Map<string, number[]>();
+  snap.finished.forEach((n, k) => {
+    const places = placesOf.get(n);
+    if (places) places.push(k);
+    else placesOf.set(n, [k]);
+  });
   const ranking = people.map((p, i) => {
     const name = p.name.trim();
-    const done = snap.finished.reduce<number[]>((acc, n, k) => (n === name ? [...acc, k] : acc), []);
+    const done = placesOf.get(name) ?? [];
     const decided = rule === "first" ? done.length > 0 : done.length >= p.count;
     const key = rule === "first" ? Math.min(...done, 1e9) : Math.max(...done, -1);
     const liveIdx = snap.live.indexOf(name);

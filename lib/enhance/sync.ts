@@ -2,15 +2,13 @@
 // range: days already fetched come from IndexedDB, the rest is fetched newest first and saved as it arrives.
 // A day that is over never changes, so it is fetched once; today (and a day fetched before it was over) is refreshed.
 import { ApiError, createApi, fetchCharacters, fetchEquipment, fetchHistoryDay, fetchInsight, type Api, type ApiErrorKind } from "./client.ts";
-import { idbAny, idbDeletePrefix, idbGet, idbPut, idbRange } from "./idb.ts";
+import { VERSION, idbGet, idbPut, idbRange } from "./idb.ts";
 import { knownItem, type FoundItem } from "./items.ts";
-import { DAY, datesBetween, dayStart } from "./kst.ts";
+import { DAY, datesBetween, dayStart } from "../kst.ts";
 import { once } from "../nexon/open-api.ts";
 import { parseStarforce, type RawStarforce, type SfRow } from "./parse.ts";
 import { parsePotential, type PotRow, type RawPotential } from "./potential.ts";
 
-// Bump when the saved rows change shape: older saved days are then fetched again.
-const VERSION = "1";
 /** The API can lag (star force up to 5 minutes, potential up to 30), so a day counts as closed a while after midnight. */
 const CLOSE_LAG = 35 * 60_000;
 /** An open day is fetched again when the saved copy is older than this. */
@@ -55,7 +53,7 @@ export class HistorySync<T extends Row> {
   private readonly api: Api;
   private readonly account: string;
   private readonly sources: Source<T>[];
-  /** True when the equipment lookup could still tell us something about this row's item. */
+  /** True when the equipment lookup could still tell us something about this row's item (it reads `row.item` only). */
   private readonly lacks: (row: T, found: Record<string, FoundItem>) => boolean;
   private snap: SyncSnap<T> = EMPTY;
   private listeners = new Set<() => void>();
@@ -114,9 +112,11 @@ export class HistorySync<T extends Row> {
       dates
         .flatMap((d) => this.sources.flatMap((s) => days.get(`${s.tag}|${d}`)?.rows ?? []))
         .sort((a, b) => a.t - b.t);
-    const found = await this.savedEquipment(rows());
+    // Sorted once for both: nothing is fetched before the update.
+    const loaded = rows();
+    const found = await this.savedEquipment(loaded);
     if (signal.aborted) return;
-    this.set({ status: todo.length ? "loading" : "done", done, total, rows: rows(), found, error: null, at: todo.length ? this.snap.at : now });
+    this.set({ status: todo.length ? "loading" : "done", done, total, rows: loaded, found, error: null, at: todo.length ? this.snap.at : now });
 
     // Days older than what the API keeps answer "invalid parameter": everything older is skipped too.
     const floor = new Map<string, string>();
@@ -167,12 +167,14 @@ export class HistorySync<T extends Row> {
     };
     await Promise.all(Array.from({ length: WORKERS }, next));
     if (signal.aborted) return;
-    this.set({ done, rows: rows() });
+    // Every worker has ended: the rows do not change any more, so they are sorted once for the screen and the lookup.
+    const all = rows();
+    this.set({ done, rows: all });
     if (failure) throw failure;
 
     // Item levels and icons: a nice-to-have, so a failure here never fails the page.
     try {
-      this.set({ found: await this.refreshEquipment(rows(), found, signal) });
+      this.set({ found: await this.refreshEquipment(all, found, signal) });
     } catch (e) {
       if (signal.aborted) return;
       if (e instanceof ApiError && e.kind === "badKey") throw e;
@@ -199,12 +201,20 @@ export class HistorySync<T extends Row> {
     const now = Date.now();
     // Set once a lookup fails for a reason that will fail again (network, quota, maintenance): no more asking this time.
     let blocked = false;
+    // One row per character and item: `lacks` asks about the row's item, so the other tries of it tell nothing more
+    // (two years of tries went through the item table once per try, for every character).
+    const byWho = new Map<string, Map<string, T>>();
+    for (const r of rows) {
+      let items = byWho.get(r.who);
+      if (!items) byWho.set(r.who, (items = new Map()));
+      if (!items.has(r.item)) items.set(r.item, r);
+    }
     for (const who of this.characters(rows)) {
       const saved = await idbGet<SavedEquip>(equipKey(this.account, who));
       // What was saved counts even when NEXON is not asked again (a period whose records are new, the cache not).
       if (saved) Object.assign(out, saved.items);
       // Ask again only when this character has an item we still know nothing about, at most once a day.
-      const missing = rows.some((r) => r.who === who && this.lacks(r, out));
+      const missing = [...(byWho.get(who)?.values() ?? [])].some((r) => this.lacks(r, out));
       if (blocked || (saved && (!missing || now - saved.at < EQUIP_TTL))) continue;
       let items: Record<string, FoundItem> = {};
       try {
@@ -344,8 +354,3 @@ export async function characterInsights(key: string, account: string, names: str
   return out;
 }
 
-/** Remove the saved records of a key without building a sync for it. */
-export const clearAccount = (account: string) => idbDeletePrefix(`${VERSION}|${account}|`);
-/** The records of every key this browser has seen (also ones whose key was not remembered, or saved in an older shape). */
-export const clearEverything = () => idbDeletePrefix("");
-export const hasRecords = () => idbAny();

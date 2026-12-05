@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { LUCK_LEVELS, triesAt } from "@/lib/ev/luck";
-import { koreanUnits } from "@/lib/format";
+import { formatNumber, koreanUnits } from "@/lib/format";
 import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore } from "@/lib/number-text";
 import { Digits } from "@/components/ui/digits";
 import { pickWithArrows, tabStop } from "@/components/ui/roving";
@@ -68,6 +68,13 @@ export function Chip({
     </button>
   );
 }
+
+/**
+ * The dark note that shows over a control on hover or keyboard focus, hidden until then: the caller places it and says
+ * which hover or focus shows it (a group-…:opacity-100).
+ */
+export const HINT_BUBBLE =
+  "pointer-events-none absolute z-10 rounded-md bg-foreground px-2 py-1 text-[11px] font-medium whitespace-nowrap text-background opacity-0 shadow-sm transition-opacity duration-150 ease-out";
 
 /**
  * Segmented control (tabs inside a muted track). `hint` = a short note shown above the option on mouse hover or
@@ -137,7 +144,8 @@ export function Segment<T extends string>({
             <span
               aria-hidden="true"
               className={cn(
-                "pointer-events-none absolute bottom-full z-10 mb-1.5 rounded-md bg-foreground px-2 py-1 text-[11px] font-medium whitespace-nowrap text-background opacity-0 shadow-sm transition-opacity duration-150 ease-out group-focus-within/seg:opacity-100 group-hover/seg:opacity-100",
+                HINT_BUBBLE,
+                "bottom-full mb-1.5 group-focus-within/seg:opacity-100 group-hover/seg:opacity-100",
                 i === 0 ? "left-0" : i === options.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"
               )}
             >
@@ -262,10 +270,10 @@ export const arrowTurn = "transition-[rotate] duration-200 ease-out";
 /** One hover for every dashed button of the calculators: the edge turns orange and the words darken. */
 export const dashedHover = "hover:border-primary/60 hover:text-foreground";
 
-/** Big orange result card. */
 /** The orange card a tab's answer sits on: the same shell on every tab, each with its own lines inside. */
 export const RESULT_SHELL = "flex flex-col rounded-[1rem] bg-primary px-5 py-4 text-primary-foreground";
 
+/** Big orange result card. */
 export function ResultCard({ label, big, unit, side, foot }: { label: ReactNode; big: ReactNode; unit?: string; side?: ReactNode; foot?: ReactNode }) {
   return (
     <div className={cn(RESULT_SHELL, "gap-1.5 shadow-[0_10px_30px_var(--primary-soft)]")}>
@@ -313,10 +321,6 @@ export function LuckBox({ label, value, sub, onPage }: { label: string; value: s
   );
 }
 
-export function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>;
-}
-
 export function pct(x: number): string {
   if (!Number.isFinite(x) || x <= 0) return "불가";
   const v = x * 100;
@@ -331,7 +335,7 @@ export function eok(meso: number): string {
   if (!Number.isFinite(meso)) return "—";
   if (meso === 0) return "0";
   const abs = Math.abs(meso);
-  if (abs < 1e4) return Math.round(meso).toLocaleString("ko-KR");
+  if (abs < 1e4) return formatNumber(meso);
   if (abs < 9999.5e4) return `${Math.round(meso / 1e4).toLocaleString("ko-KR")}만`;
   const e = meso / 1e8;
   if (abs < 999.995e8) return `${(Math.round(e * 100) / 100).toLocaleString("ko-KR")}억`;

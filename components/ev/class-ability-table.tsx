@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Label, Panel } from "@/components/ev/ui";
+import { HINT_BUBBLE, Label, Panel } from "@/components/ev/ui";
 import { Input } from "@/components/ui/input";
 import { BUILD_LETTERS, type AbilityMode } from "@/lib/ev/ability";
 import type { ClassAbility } from "@/lib/ev/ability-classes";
@@ -89,7 +89,7 @@ export function ClassAbilityTable({
                       *
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-full z-10 ml-1.5 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-[11px] font-medium whitespace-nowrap text-background opacity-0 shadow-sm transition-opacity duration-150 ease-out group-hover/star:opacity-100 group-focus-visible/row:opacity-100"
+                        className={cn(HINT_BUBBLE, "top-1/2 left-full ml-1.5 -translate-y-1/2 group-hover/star:opacity-100 group-focus-visible/row:opacity-100")}
                       >
                         콜렉터를 쓸 때만 이 조합이 더 셈
                       </span>

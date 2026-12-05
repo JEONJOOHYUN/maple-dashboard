@@ -30,22 +30,6 @@ export function koreanUnits(value: number, keep = 2): string {
   return sign + parts.join(" ");
 }
 
-export function formatKrw(value: number): string {
-  return `${formatNumber(value)}원`;
-}
-
-// 좁은 공간(달력 칸 등)에 큰 메소 값을 표시하기 위한 축약 표기입니다.
-export function formatCompactMeso(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_0000_0000) {
-    return `${(value / 1_0000_0000).toFixed(1)}억`;
-  }
-  if (abs >= 1_0000) {
-    return `${(value / 1_0000).toFixed(0)}만`;
-  }
-  return formatNumber(value);
-}
-
 // 입력값 확인용으로 "5억 메소", "1조 2,345억 4,750만 메소"처럼 만 · 억 · 조 · 경 단위로 풀어 씁니다.
 export function formatKoreanMeso(value: number, { spaced = false } = {}): string {
   const rounded = Math.round(value);

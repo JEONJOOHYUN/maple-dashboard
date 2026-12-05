@@ -9,6 +9,8 @@ export class ParticleManager {
   }
 
   update(deltaTime: number) {
+    // Runs every physics step; with no confetti there is nothing to copy.
+    if (!this._particles.length) return;
     this._particles.forEach((particle) => {
       particle.update(deltaTime);
     });
@@ -16,7 +18,11 @@ export class ParticleManager {
   }
 
   render(ctx: CanvasRenderingContext2D) {
+    if (!this._particles.length) return;
+    // One save / restore around the burst instead of one per particle: each particle only sets alpha and fill.
+    ctx.save();
     this._particles.forEach((particle) => particle.render(ctx));
+    ctx.restore();
   }
 
   shot(x: number, y: number) {

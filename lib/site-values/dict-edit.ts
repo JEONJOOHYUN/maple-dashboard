@@ -1,9 +1,10 @@
 // A row of the shared item dictionary (public.item_dict) as the admin page edits it. Visitors' browsers add rows
 // (name · level · icon · part); the admin may correct them, give an item a spare price, or block a name.
 // Pure: the page works out what changed with these, and the server checks what it is sent with the same ones.
+import { cleanName } from "../enhance/dict.ts";
 import { KNOWN_NAMES } from "./values.ts";
 
-export const DICT = "dict|";
+const DICT = "dict|";
 export const dictKey = (name: string) => `${DICT}${name}`;
 
 /** What can be changed in a row. `spareEok` null = no price of its own; `blocked` = taken out (the name stays put). */
@@ -17,11 +18,35 @@ const MAX_EOK = 1_000_000;
 const ICON = /^[A-Za-z0-9]{0,40}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
-/** The item name of a dictionary key, or null when the key is not one or the name could not be a row's. */
+/**
+ * The item name of a dictionary key, or null when the key is not one or the name could not be a row's: the same
+ * rule a visitor's report goes through (lib/enhance/dict.ts `cleanName`: trimmed, no control character, 60 at
+ * most, not a key of every object).
+ */
 export function dictName(key: string): string | null {
   if (!key.startsWith(DICT)) return null;
   const name = key.slice(DICT.length);
-  return name.length >= 1 && name.length <= MAX_NAME && name === name.trim() && !CONTROL.test(name) ? name : null;
+  return name.length >= 1 && name.length <= MAX_NAME && cleanName(name) === name && !CONTROL.test(name) ? name : null;
+}
+
+/** A name as two spellings of it are compared: trimmed, every run of white space one space. */
+export const spacedName = (text: string) => text.trim().replace(/\s+/g, " ");
+
+/** Why a typed name cannot become a new dictionary row. */
+export type NameProblem = "empty" | "control" | "long" | "reserved";
+
+/**
+ * A name typed on the admin page as it would be added (trimmed, runs of white space made one space), or why it
+ * cannot be. A tab or a line break is refused, not turned into a space: it is never part of an item's name, so
+ * it was pasted from somewhere by mistake. The server takes exactly what this gives (`dictName`).
+ */
+export function newDictName(text: string): { name: string } | { bad: NameProblem } {
+  const trimmed = text.trim();
+  if (!trimmed) return { bad: "empty" };
+  if (CONTROL.test(trimmed)) return { bad: "control" };
+  const name = spacedName(trimmed);
+  if (name.length > MAX_NAME) return { bad: "long" };
+  return dictName(dictKey(name)) === null ? { bad: "reserved" } : { name };
 }
 
 /** Whether an item may carry a price of its own: one the code lists has its price there (one price, one place). */

@@ -2,17 +2,15 @@ import { Check, ExternalLink, Sparkles, Star, Sun, Swords, TriangleAlert, type L
 import { PageHeader } from "@/components/page-header";
 import { NoticeImage } from "@/components/sunday/notice-image";
 import { THEMES, type ThemeId } from "@/lib/sunday/bundles";
-import { dateLabel } from "@/lib/sunday/history";
+import { EVENT_LIST, dateLabel } from "@/lib/sunday/history";
 import { hitChange, hitChangeLabel, hitRate, type HitKey, type WeekHit } from "@/lib/sunday/hits";
-import type { OddsView, RecentWeekView, SundayPageData, WeekView } from "@/lib/sunday/view";
+import { EVENT_ONLY, pct, type OddsView, type RecentWeekView, type SundayPageData, type WeekView } from "@/lib/sunday/view";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
 
 const THEME_ICON: Record<ThemeId, LucideIcon> = { starforce: Star, enhance: Sparkles, hunt: Swords };
-const pct = (p: number) => `${Math.round(p * 100)}%`;
-const EVENT_LIST = "https://maplestory.nexon.com/News/Event";
 
-export function ThemeChip({ id, className }: { id: ThemeId; className?: string }) {
+function ThemeChip({ id, className }: { id: ThemeId; className?: string }) {
   const Icon = THEME_ICON[id];
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-md bg-primary-soft pr-2 pl-1.5 py-0.5 text-xs font-semibold text-primary-text", className)}>
@@ -352,15 +350,20 @@ function HitDots({ marks, pick }: { marks: WeekHit[]; pick: HitKey }) {
       role="img"
       aria-label={`최근 ${marks.length}주 중 ${hit}주 적중`}
     >
+      {/* The date in the site's bubble (components/tip-layer.tsx), the browser's title box before. */}
       {marks.map((m, i) =>
         m[pick] ? (
-          <circle key={m.date} cx={3.5 + i * 10} cy={4} r={3.5} className="fill-primary-text">
-            <title>{`${dateLabel(m.date)} 적중`}</title>
-          </circle>
+          <circle key={m.date} cx={3.5 + i * 10} cy={4} r={3.5} className="fill-primary-text" data-tip={`${dateLabel(m.date)} 적중`} />
         ) : (
-          <circle key={m.date} cx={3.5 + i * 10} cy={4} r={2.75} strokeWidth={1.5} className="fill-none stroke-muted-foreground">
-            <title>{`${dateLabel(m.date)} 빗나감`}</title>
-          </circle>
+          <circle
+            key={m.date}
+            cx={3.5 + i * 10}
+            cy={4}
+            r={2.75}
+            strokeWidth={1.5}
+            className="fill-none stroke-muted-foreground"
+            data-tip={`${dateLabel(m.date)} 빗나감`}
+          />
         ),
       )}
     </svg>
@@ -388,7 +391,7 @@ function Outlook({ bigDays, last }: { bigDays: SundayPageData["prediction"]["big
         <section className={OUTLOOK_CARD}>
           <h2 className="text-xs font-normal text-muted-foreground">지난 썬데이 · {last.label}</h2>
           <b className="font-num text-2xl leading-tight">{last.title}</b>
-          <span className="text-xs leading-normal text-pretty text-muted-foreground">{last.detail || "이벤트 연계 혜택만"}</span>
+          <span className="text-xs leading-normal text-pretty text-muted-foreground">{last.detail || EVENT_ONLY}</span>
         </section>
       )}
     </div>
@@ -432,7 +435,7 @@ function RecentRow({ week, current, wideOnly }: { week: RecentWeekView; current:
       </span>
       {week.hitCards && <HitChip cards={week.hitCards} />}
       {/* Under the title and the chip both: the chip column takes no width from the benefits. */}
-      <span className="col-span-2 col-start-2 text-xs leading-normal text-pretty text-muted-foreground">{week.detail || "이벤트 연계 혜택만"}</span>
+      <span className="col-span-2 col-start-2 text-xs leading-normal text-pretty text-muted-foreground">{week.detail || EVENT_ONLY}</span>
     </li>
   );
 }

@@ -1,19 +1,22 @@
 "use client";
 
 import { asOfLabel } from "@/lib/spec/as-of";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, RotateCw, Search, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Check, ExternalLink, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { refreshSpec } from "@/app/spec/actions";
 import { Message } from "@/components/message";
 import { PageHeader } from "@/components/page-header";
+import { SPEC_DESCRIPTION, SearchBar, useRecent } from "@/components/spec/search-bar";
 import { SpecTabs } from "@/components/spec/spec-tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon, SwapLabel } from "@/components/ui/swap-icon";
 import type { Miss, SpecResult, Tier, Tile } from "@/lib/spec/check";
-import { periodGroups } from "@/lib/spec/period-rows";
-import { useStored } from "@/lib/use-stored";
+import { MAX_CHARACTER_NAME } from "@/lib/spec/guild-table";
+import { periodGroups, type PeriodGroup } from "@/lib/spec/period-rows";
+import { NBSP, whatText } from "@/lib/spec/what-text";
+import { kstStamp } from "@/lib/kst";
 import { Reveal, useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useSelfGlide } from "@/components/ui/glide";
 import { Digits } from "@/components/ui/digits";
@@ -34,42 +37,15 @@ import { SoftButton } from "@/components/ui/soft-button";
 export type SpecView =
   | { kind: "empty" }
   | { kind: "result"; result: SpecResult; at: number; /** The day the data is of, when NEXON was under maintenance. */ asOf?: string; optimizer: string | null }
-  | { kind: "notFound" | "quota" | "maintenance" | "failed"; name: string };
-
-/** One line for both tabs, so switching tabs never moves the tab row. */
-export const SPEC_DESCRIPTION = "닉네임 · 길드 → 돈 거의 안 들이고 채울 수 있는데 놓친 스펙 찾기";
+  | { kind: "notFound" | "limit" | "quota" | "maintenance" | "failed"; name: string };
 
 // Recent characters (this browser only): people come back to check a fix (user, 2026-11-16).
 const RECENT_KEY = "spec-recent";
-const RECENT_MAX = 8;
-
-// A recent search is a pill of two buttons (open it · drop it), shared with the 길드 tab. The pill, not the words in
-// it, answers the pointer and the press, so both buttons stay still themselves.
-export const RECENT_PILL = "inline-flex items-center rounded-full border text-[13px] transition-[background-color,scale] has-[button:active]:scale-[0.96]";
-export const RECENT_PILL_ON = "border-primary bg-primary-soft text-primary-text [@media(hover:hover)]:has-[button:first-child:enabled:hover]:bg-primary/20";
-export const RECENT_PILL_OFF = "tile-edge bg-card [@media(hover:hover)]:has-[button:first-child:enabled:hover]:bg-muted";
-export const RECENT_NAME = "press-static rounded-l-full py-1.5 pr-1 pl-3 font-semibold disabled:opacity-50";
-export const RECENT_DROP = "press-static rounded-r-full py-1.5 pr-2.5 pl-1 opacity-60 transition-opacity hover:opacity-100";
-// The search field of both tabs: the box draws the edge (and the ring on focus), the input inside none. Searched with
-// nothing in it, the edge and the words in it turn red until something is typed.
-export const SEARCH_BOX =
-  "flex h-[50px] min-w-0 flex-1 items-center gap-2.5 rounded-lg tile-edge bg-card px-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-focus";
-// Important: the edge's own rules (`tile-edge`, the focus ring) are as specific as these.
-export const SEARCH_BOX_EMPTY = "border-destructive! ring-destructive/40!";
-export const SEARCH_INPUT = "h-[46px] min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground aria-invalid:placeholder:text-destructive";
+const isName = (x: unknown): x is string => typeof x === "string";
+const sameName = (a: string, b: string) => a === b;
 
 const CHECKED =
   "공용 · 직업 0차 스킬 · 성향 · 유니온 아티팩트 · 칭호 · 주문서 강화 · 캐시 장비 · 펫 기간 · 펫 장비 · 마스터라벨 · 마스터라벨 플러스 · 5차 · 하이퍼 스탯 · 하이퍼 패시브 · 펫 버프 · 링크 · 어빌리티";
-
-const kstTime = (ms: number) =>
-  new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
-    .formatToParts(new Date(ms))
-    .reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {} as Record<string, string>);
-
-function fetchedAt(ms: number) {
-  const t = kstTime(ms);
-  return `${t.month}/${t.day} ${t.hour}:${t.minute}`;
-}
 
 /**
  * "부족: 공격력/마력 Lv.1 · 크리티컬 확률 Lv.10" — each " · " item keeps to one line and breaks only between items,
@@ -94,8 +70,6 @@ function splitItems(text: string): string[] {
   }
   return out;
 }
-
-const NBSP = "\u00a0";
 
 /** DetailLine's " · " list for any text: pieces break between them, and the dot ends a line, never starts one. */
 export function Pieces({ text, className }: { text: string; className?: string }) {
@@ -126,15 +100,6 @@ export function Pieces({ text, className }: { text: string; className?: string }
     </span>
   );
 }
-
-/** A title like "24포인트 남음 (1번 프리셋)" or "여제의 축복 24 / 30": the bracket and the "a / b" each keep together. */
-export const whatText = (what: string) =>
-  what
-    .replace(/\([^)]*\)/g, (m) => m.replaceAll(" ", NBSP))
-    .replace(/(\d+) \/ (\d+)/g, `$1${NBSP}/${NBSP}$2`)
-    .replace(/(\d\S*) (남음|미만|부위)/g, `$1${NBSP}$2`)
-    // a last word of one or two letters ("넣을 자리 없음" → "없음") never sits alone
-    .replace(/ (\S{1,2})$/, `${NBSP}$1`);
 
 // How much a line takes to fill (user, 2026-11-17): the chip on every line. The list comes already in this order.
 const TIER: Record<Tier, { label: string; className: string }> = {
@@ -398,9 +363,8 @@ function Lines({ items, chip }: { items: Miss[]; chip: boolean }) {
  * closer in height (user, 2026-11-17: "좌우 밸런스"). Rough heights are enough, and the answer comes from the result
  * alone, so nothing jumps to the other column when a line is opened.
  */
-function cardsUnderCharacter(result: SpecResult, cards: number, lines: number, optimizer: boolean) {
+function cardsUnderCharacter(result: SpecResult, periods: PeriodGroup[], cards: number, lines: number, optimizer: boolean) {
   if (!cards || !lines) return false;
-  const periods = periodGroups(result.periods ?? [], result.labelPlus ?? null);
   const character = 300 + (periods.length ? 44 + periods.reduce((sum, g) => sum + 40 + g.rows.length * 26, 0) : 0) + (optimizer ? 56 : 0);
   const asRows = 34 + cards * 92;
   const asGrid = 34 + 250;
@@ -418,8 +382,7 @@ function ListTitle({ title, note }: { title: string; note: string }) {
 }
 
 /** Stat cash items · pets · 마스터라벨 플러스 (시안 B, user 2026-11-17): title per kind, rows of what · date · days. */
-function Periods({ result }: { result: SpecResult }) {
-  const groups = periodGroups(result.periods ?? [], result.labelPlus ?? null);
+function Periods({ groups }: { groups: PeriodGroup[] }) {
   if (!groups.length) return null;
   return (
     <div className="flex flex-col divide-y divide-border rounded-lg tile-edge">
@@ -454,7 +417,9 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
   const top = result.misses.filter(fitsCard).slice(0, CARD_MAX);
   const topKeys = lineKeys(top);
   const rest = result.misses.filter((m) => !top.includes(m));
-  const under = cardsUnderCharacter(result, top.length, rest.length, !!optimizer);
+  // Worked out once: the box on the left shows them, and the column balance below counts their rows.
+  const periods = periodGroups(result.periods ?? [], result.labelPlus ?? null);
+  const under = cardsUnderCharacter(result, periods, top.length, rest.length, !!optimizer);
   // The lists and the "open it" note trade places: one shrinks away as the other grows in (useSelfGlide), so the column
   // under them slides instead of jumping (user, 2026-11-23).
   const listOpen = n > 0 && open;
@@ -511,8 +476,8 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
               onClick={onRefresh}
               disabled={refreshing}
               // The time is in the name too: a title alone never reaches a keyboard or a screen reader.
-              aria-label={`다시 조회, ${fetchedAt(at)} 조회`}
-              data-tip={`${fetchedAt(at)} 조회`}
+              aria-label={`다시 조회, ${kstStamp(at)} 조회`}
+              data-tip={`${kstStamp(at)} 조회`}
               // after: the press area reaches 6px past the 32px button. With the words beside it, the icon's side is 2px tighter.
               className="absolute top-4 right-4 inline-flex h-8 items-center gap-1 rounded-md tile-edge px-2 text-xs font-semibold whitespace-nowrap after:absolute after:-inset-1.5 disabled:opacity-50 @sm:pl-1.5 sm:top-5 sm:right-5"
             >
@@ -546,7 +511,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
             </div>
           )}
 
-          <Periods result={result} />
+          <Periods groups={periods} />
 
           <div className="flex flex-col gap-1 text-xs text-muted-foreground">
             {presetText && <span>보스 프리셋: {presetText}</span>}
@@ -612,34 +577,13 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
 export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [text, setText] = useState(name);
-  const [recent, setRecent] = useStored<string[]>(RECENT_KEY, []);
   const [refreshNote, setRefreshNote] = useState("");
 
-  // Only characters that were found are remembered, newest first, under the name NEXON returned.
+  // Only characters that were found are remembered, under the name NEXON returned.
   const found = view.kind === "result" ? view.result.name : null;
-  useEffect(() => {
-    if (found) setRecent((prev) => [found, ...(Array.isArray(prev) ? prev : []).filter((n) => n !== found)].slice(0, RECENT_MAX));
-  }, [found, setRecent]);
-  const recentList = Array.isArray(recent) ? recent.filter((n): n is string => typeof n === "string") : [];
+  const recent = useRecent(RECENT_KEY, isName, sameName, found);
 
   const go = (q: string) => startTransition(() => router.push(`/spec?name=${encodeURIComponent(q)}`));
-
-  // The button stays on with an empty field: pressing it says what is missing, in the field itself (no line pushed in).
-  const [empty, setEmpty] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const q = text.trim();
-    if (q) return go(q);
-    setEmpty(true);
-    field.current?.focus();
-  };
-
-  const pick = (n: string) => {
-    setText(n);
-    go(n);
-  };
 
   // The saved result is keyed by the name in the address, so that is the one dropped.
   const refresh = () => {
@@ -654,72 +598,25 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
     <div className="flex flex-col gap-2">
       <PageHeader title="숨은 스펙업" description={SPEC_DESCRIPTION} aside={<SpecTabs on="person" />} />
 
-      <form onSubmit={submit} className="flex gap-2" role="search">
-        {/* The button's corner, and on focus the site's ring in place of the edge (the input itself draws none). */}
-        <label className={cn(SEARCH_BOX, empty && SEARCH_BOX_EMPTY)}>
-          <Search className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="sr-only">캐릭터 닉네임</span>
-          <input
-            ref={field}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setEmpty(false);
-            }}
-            placeholder={empty ? "닉네임 먼저 입력" : "캐릭터 닉네임"}
-            aria-invalid={empty || undefined}
-            maxLength={12}
-            autoComplete="off"
-            spellCheck={false}
-            className={SEARCH_INPUT}
-          />
-          {empty && (
-            <span role="alert" className="sr-only">
-              닉네임 먼저 입력
-            </span>
-          )}
-        </label>
-        <SoftButton
-          type="submit"
-          disabled={pending}
-          className="flex h-[50px] shrink-0 items-center justify-center rounded-lg bg-primary px-[22px] text-[15px] font-bold text-primary-foreground disabled:opacity-50"
-        >
-          {/* Both states share one box, so the button keeps its width and the field beside it does not shrink. */}
-          <SwapLabel
-            on={pending}
-            from="검색"
-            to={
-              <>
-                <Spinner />
-                조회 중
-              </>
-            }
-          />
-        </SoftButton>
-      </form>
-
-      {/* The browser's list is not known to the server, so the row is there only after the page loads. It just shows:
-          an entrance on something the visitor did not ask for was noise (user, 2026-11-22). */}
-      {recentList.length > 0 && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-xs text-muted-foreground">최근 검색</span>
-          {recentList.map((n) => (
-            <span key={n} className={cn(RECENT_PILL, n === found ? RECENT_PILL_ON : RECENT_PILL_OFF)}>
-              <SoftButton type="button" onClick={() => pick(n)} disabled={pending} className={RECENT_NAME}>
-                {n}
-              </SoftButton>
-              <button
-                type="button"
-                onClick={() => setRecent((prev) => (Array.isArray(prev) ? prev : []).filter((x) => x !== n))}
-                aria-label={`${n} 최근 검색에서 지우기`}
-                className={RECENT_DROP}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
+      <SearchBar
+        initial={name}
+        label="캐릭터 닉네임"
+        emptyText="닉네임 먼저 입력"
+        maxLength={MAX_CHARACTER_NAME}
+        pending={pending}
+        onSearch={go}
+        recent={{
+          label: "최근 검색",
+          items: recent.items,
+          keyOf: (n) => n,
+          isOn: (n) => n === found,
+          textOf: (n) => n,
+          nameOf: (n) => n,
+          dropLabel: (n) => `${n} 최근 검색에서 지우기`,
+          open: go,
+          drop: recent.drop,
+        }}
+      />
 
       <div className={cn("transition-opacity", pending && "opacity-50")} aria-busy={pending}>
         {view.kind === "result" && (
@@ -736,6 +633,7 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
         )}
         {view.kind === "empty" && <Message title="닉네임 검색" sub="보스 프리셋 기준으로 공용 스킬 · 아티팩트 · 5차 · 링크 · 어빌리티 등 확인" />}
         {view.kind === "notFound" && <Message title={`“${view.name}” 캐릭터 없음`} sub="닉네임 확인 · 2023년 12월 이후 접속 기록이 있어야 조회됨" />}
+        {view.kind === "limit" && <Message title="닉네임 검색 잠시 멈춤" sub="짧은 시간에 너무 많이 검색 → 10분 안에 다시 됨" />}
         {view.kind === "quota" && <Message title="오늘 조회 한도 다 씀" sub="넥슨 API 하루 한도 → 내일 다시 · 이미 조회한 캐릭터는 3시간 동안 바로 보임" />}
         {view.kind === "maintenance" && <Message title="넥슨 점검 중" sub="점검이 끝나면 다시 조회" />}
         {view.kind === "failed" && <Message title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}

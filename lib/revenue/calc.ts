@@ -1,6 +1,7 @@
 // Boss revenue arithmetic, kept apart from the screen so it can be tested.
 import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
-import { weekId, weekStart } from "../enhance/kst.ts";
+import { monthLength } from "../days.ts";
+import { DAY, addDays, kstDate, weekId, weekStart } from "../kst.ts";
 import { parseNum } from "../number-text.ts";
 import { BOXES, CATEGORIES, CRYSTAL, DIFFICULTY, DROPS, ITEMS, MATERIALS, PER_BOX, dropCategory, isBox, maxParty, type BoxId, type Category, type Drop, type ItemId } from "./data.ts";
 
@@ -90,7 +91,7 @@ export const priceOf = (id: ItemId, prices: Prices): number => (prices[id] ?? IT
 /** The prices a visitor typed (억 메소, as text by item id) in 만 메소; an empty field is left out (= the default). */
 export function typedPrices(text: Readonly<Record<string, string | undefined>>): Prices {
   const out: Prices = {};
-  for (const [id, t] of Object.entries(text)) if (t && t.trim()) out[id as ItemId] = Math.round(parseNum(t) * 10_000);
+  for (const [id, t] of Object.entries(text)) if (t && /\d/.test(t)) out[id as ItemId] = Math.round(parseNum(t) * 10_000);
   return out;
 }
 
@@ -150,9 +151,9 @@ export function materialValue(key: string, prices: Prices): number {
   return m ? Math.floor((priceOf(m.box, prices) * m.count) / PER_BOX) : 0;
 }
 
-/** The sale price of what a cell holds (0 = nothing checked). */
 /** The item a cell holds this week (a box's item, or the single item taken), or null. */
 export const takenId = (c: Cell): ItemId | null => (c.kind === "item" ? (c.on ? c.id : null) : c.kind === "box" ? c.got : null);
+/** The sale price of what a cell holds (0 = nothing checked). */
 export function cellPrice(c: Cell, prices: Prices): number {
   const id = takenId(c);
   return id ? priceOf(id, prices) : 0;
@@ -201,13 +202,10 @@ export function cellLoot(c: Cell, prices: Prices, feePercent: number): { id: Ite
   return id && c.kind !== "none" ? { id, n: c.split.n, share: dropShare(priceOf(id, prices), c.split, feePercent) } : null;
 }
 
-const DAY = 86_400_000;
-const KST = 9 * 3_600_000;
-
 /** The last day of this month (KST): a monthly boss can be cleared until then. */
 export function monthEnd(now: number): { month: number; day: number } {
-  const d = new Date(now + KST);
-  return { month: d.getUTCMonth() + 1, day: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() };
+  const month = kstDate(now).slice(0, 7);
+  return { month: Number(month.slice(5)), day: monthLength(month) };
 }
 // The boss week (Thursday 00:00 KST) and its id ("YYYY-MM-DD" of its Thursday: checks of an older week are not
 // shown) live with the dates, for the pages that need the week without the boss tables.
@@ -219,7 +217,7 @@ export function untilReset(now: number): { days: number; hours: number } {
 }
 
 /** KST date of the last day of the previous boss week (Wednesday): its scheduler tells what was cleared before this week. */
-export const lastWeekDate = (now: number): string => new Date(weekStart(now) - 1 + KST).toISOString().slice(0, 10);
+export const lastWeekDate = (now: number): string => kstDate(weekStart(now) - 1);
 
 /**
  * Whether a monthly boss cleared now was cleared this week. Its clear stays on the scheduler all month, so it would
@@ -230,7 +228,7 @@ export const lastWeekDate = (now: number): string => new Date(weekStart(now) - 1
  * have been cleared on last week's last day).
  */
 export function monthlyThisWeek(boss: string, prev: SchedulerState | null | undefined, now: number): boolean | null {
-  const month = new Date(now + KST).toISOString().slice(0, 7);
+  const month = kstDate(now).slice(0, 7);
   if (lastWeekDate(now).slice(0, 7) !== month) return true;
   if (!prev) return null;
   // The day before was last month's last day (last week's last day is the 1st): its clears were last month's.
@@ -249,7 +247,7 @@ export async function lastWeekOr<T extends SchedulerState>(date: string, read: (
     return await read(date);
   } catch (e) {
     if (!notReady(e)) throw e;
-    const before = new Date(Date.parse(date) - DAY).toISOString().slice(0, 10);
+    const before = addDays(date, -1);
     return { ...(await read(before)), asOf: before };
   }
 }

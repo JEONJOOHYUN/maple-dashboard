@@ -5,7 +5,7 @@
 // Visitors are told to register a service-stage application (500 calls per second, 20,000,000 per day), so calls
 // start close together. A development-stage key allows 5 per second and 1,000 per day: the first "too many requests"
 // answer drops this key to that pace, and the browser remembers it for the key.
-import { BASE, CODE_KINDS, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, pacer, refusedWait, unlessGivenUp } from "../nexon/open-api.ts";
+import { BASE, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, characterEntries, kindOf, pacer, refusedWait, unlessGivenUp, type RawCharacterList } from "../nexon/open-api.ts";
 import type { FoundItem } from "./items.ts";
 
 /** A refusal while this few requests were started in the last second can only be a development-stage key. */
@@ -73,7 +73,8 @@ export function createApi(key: string, account?: string): Api {
         if (res.ok) return (await res.json()) as T;
         const body = (await res.json().catch(() => null)) as { error?: { name?: string } } | null;
         const code = body?.error?.name ?? "";
-        const kind: ApiErrorKind = CODE_KINDS[code] ?? (res.status === 429 ? "quota" : "failed");
+        // "param" is kept: a day outside what NEXON keeps is told apart on the page.
+        const kind: ApiErrorKind = kindOf(res.status, code, true);
         // Refused: from here on the development-stage pace. It is remembered for the key only when it cannot have
         // been a service-stage key going over 500 a second (another tab fetching with the same key).
         if (kind === "quota" && !slow) {
@@ -163,20 +164,23 @@ export async function fetchEquipment(api: Api, character: string, signal?: Abort
   return out;
 }
 
-export type RawCharacterList = { account_list?: { character_list?: { ocid?: string; character_name?: string; world_name?: string; character_class?: string; character_level?: number }[] }[] };
+// The answer's shape lives with the other NEXON details (lib/nexon/open-api.ts); re-exported for the callers here.
+export type { RawCharacterList };
+
+// The maps below read every named entry, with or without an id (unlike listedOf, which needs one to ask about a
+// character): a name is enough to name a key or to know a character's world.
 
 /** The highest-level character of the account (the first one on a tie), "" when there is none. */
 export function mainCharacter(body: RawCharacterList): string {
   let name = "";
   let level = -1;
-  for (const account of body.account_list ?? [])
-    for (const c of account.character_list ?? []) {
-      const lv = typeof c.character_level === "number" ? c.character_level : 0;
-      if (c.character_name && lv > level) {
-        name = c.character_name;
-        level = lv;
-      }
+  for (const c of characterEntries(body)) {
+    const lv = typeof c.character_level === "number" ? c.character_level : 0;
+    if (c.character_name && lv > level) {
+      name = c.character_name;
+      level = lv;
     }
+  }
   return name;
 }
 
@@ -188,21 +192,21 @@ export async function fetchMainCharacter(api: Api, signal?: AbortSignal): Promis
 /** Character → the world it is in today. */
 export function characterWorldsOf(body: RawCharacterList): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const account of body.account_list ?? []) for (const c of account.character_list ?? []) if (c.character_name && c.world_name) out[c.character_name] = c.world_name;
+  for (const c of characterEntries(body)) if (c.character_name && c.world_name) out[c.character_name] = c.world_name;
   return out;
 }
 
 /** Character → its job (e.g. "제논"). */
-export function characterClassesOf(body: RawCharacterList): Record<string, string> {
+function characterClassesOf(body: RawCharacterList): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const account of body.account_list ?? []) for (const c of account.character_list ?? []) if (c.character_name && c.character_class) out[c.character_name] = c.character_class;
+  for (const c of characterEntries(body)) if (c.character_name && c.character_class) out[c.character_name] = c.character_class;
   return out;
 }
 
 /** Character → its id for the per-character endpoints. */
 export function characterIdsOf(body: RawCharacterList): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const account of body.account_list ?? []) for (const c of account.character_list ?? []) if (c.character_name && c.ocid) out[c.character_name] = c.ocid;
+  for (const c of characterEntries(body)) if (c.character_name && c.ocid) out[c.character_name] = c.ocid;
   return out;
 }
 

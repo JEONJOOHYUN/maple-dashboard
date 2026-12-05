@@ -5,7 +5,7 @@
 // database problem never reaches a screen: it then shows the code's own values.
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { kstDate } from "@/lib/enhance/kst";
+import { kstDate } from "@/lib/kst";
 import { supabase } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { CELLS, cellOf, cleanValue, cleanValues } from "./cells";
@@ -55,7 +55,7 @@ export async function siteValues(): Promise<SiteValues> {
 export type Change = { key: string; from: unknown; to: unknown };
 export type HistoryRow = { id: number; at: string; who: string; note: string; changes: Change[] };
 export type AdminRow = { id: string; name: string; role: "owner" | "editor"; since: string };
-export type AdminData = {
+type AdminData = {
   /** The cells of site_values (the dictionary's prices are in `dict`). */
   values: SiteValues;
   dict: DictRow[];
@@ -111,8 +111,8 @@ export async function adminData(): Promise<AdminData | null> {
   };
 }
 
-export const MAX_CHANGES = CELLS.length + 500;
-export const MAX_NOTE = 200;
+const MAX_CHANGES = CELLS.length + 500;
+const MAX_NOTE = 200;
 
 export type ApplyResult = "ok" | "stale" | "invalid" | "failed";
 

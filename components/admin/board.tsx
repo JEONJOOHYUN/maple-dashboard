@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useTransition,
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addSiteAdmin, applySiteValues, removeSiteAdmin } from "@/app/admin/actions";
-import { DictSection } from "@/components/admin/dict-section";
+import { DictSection, FIELD_BAD, FIELD_ON } from "@/components/admin/dict-section";
 import { ItemSearch, Pic, type RowHit } from "@/components/admin/item-search";
 import { NumberField, Segment, parseNum } from "@/components/ev/ui";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -12,7 +12,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { plainName } from "@/lib/enhance/dict";
 import { knownItem } from "@/lib/enhance/items";
-import { DAY, dayStart, kstDate, kstFull, kstShort } from "@/lib/enhance/kst";
+import { daysBetween, kstDate, kstFull, kstShort } from "@/lib/kst";
 import { CREDIT_SHOP, MVP_ITEMS, itemImage } from "@/lib/ev/defaults";
 import { CRYSTAL, ITEMS, iconSrc } from "@/lib/revenue/data";
 import { CELLS, CODE_DATES, OWN_REWARDS, cellOf, numberAt, sectionOf, storedOf, typedOf, unitFor, type Cell, type CrystalUnit, type Section } from "@/lib/site-values/cells";
@@ -38,6 +38,10 @@ const MARKET = [
   { cell: cellOf("market|mesoMp")!, title: "메소마켓 1억 = 메이플포인트" },
   { cell: cellOf("market|giftWon")!, title: "선물 1만 캐시 = 원" },
   { cell: cellOf("market|shard")!, title: "솔 에르다 조각 1개 = 메소" },
+  { cell: cellOf("market|abyssFlame")!, title: "심연의 환생의 불꽃 1개 = 억" },
+  { cell: cellOf("market|miracleCirc")!, title: "미라클 서큘레이터 1개 = 억" },
+  { cell: cellOf("market|fame5k")!, title: "명성치 5,000 = 만" },
+  ...[1, 2, 3, 4].map((n) => ({ cell: cellOf(`market|ether${n}`)!, title: `소울 증폭 ${n}단계 에테르 1개 = 억` })),
 ];
 const SETS = CELLS.filter((c) => c.group === "set");
 const REWARDS = OWN_REWARDS.map((id) => ({ cell: cellOf(`reward|${id}`)!, img: iconSrc(ITEMS[id].icon) }));
@@ -105,8 +109,10 @@ const Field = memo(function Field({
       placeholder={placeholder}
       decimal={decimal}
       suffix={suffix}
+      // The red edge alone said "this will not be sent" to the eye only.
+      invalid={look === "invalid"}
       className={cn("flex min-w-0 whitespace-nowrap", className)}
-      inputClassName={cn("w-full", look === "changed" && "border-primary text-primary-text ring-1 ring-primary", look === "invalid" && "border-destructive text-destructive")}
+      inputClassName={cn("w-full", look === "changed" && FIELD_ON, look === "invalid" && FIELD_BAD)}
     />
   );
 });
@@ -261,6 +267,8 @@ export function AdminBoard({
   );
 
   const byName = useMemo(() => new Map(dict.map((r) => [r.name, r])), [dict]);
+  // Shown twice (the jump link and the part's head): counted once per dictionary, not on every keystroke.
+  const dictCount = useMemo(() => dict.filter((r) => !r.blocked).length, [dict]);
   const changes = useMemo(() => {
     const out: Change[] = [];
     for (const cell of CELLS) {
@@ -299,7 +307,7 @@ export function AdminBoard({
     return last;
   }, [history]);
   const age = (part: Section) => {
-    const days = Math.max(0, Math.round((dayStart(today) - dayStart(ages[part])) / DAY));
+    const days = Math.max(0, daysBetween(ages[part], today));
     return days === 0 ? "오늘 고침" : `${days}일 전에 고침`;
   };
 
@@ -453,7 +461,7 @@ export function AdminBoard({
           { href: "#crystal", name: "보스 결정석", count: CRYSTAL_COUNT },
           { href: "#items", name: "아이템 노작값", count: itemCount },
           { href: "#shop", name: "큐브 · 캐시", count: SHOP.length },
-          { href: "#dict", name: "아이템 사전", count: dict.filter((r) => !r.blocked).length },
+          { href: "#dict", name: "아이템 사전", count: dictCount },
         ].map((j) => (
           <a key={j.href} href={j.href} className="inline-flex h-[34px] items-center gap-1.5 rounded-full tile-edge bg-card px-3.5 text-[13px] font-bold whitespace-nowrap">
             {j.name} <span className="font-medium text-muted-foreground">{j.count}</span>
@@ -473,7 +481,8 @@ export function AdminBoard({
                 </label>
                 <CellField cell={cell} label={`${cell.name}, ${cell.unit}`} suffix={cell.unit} {...editing} />
                 {/* Its room is always there, so the cards keep one height. */}
-                <span className="min-h-4 text-xs text-primary-text">{lookOf(cell, current, edits[cell.key], cell.scale) === "changed" && `지금 ${num(current)}${cell.unit}`}</span>
+                {/* In the cell's own unit: 솔 에르다 조각 is stored in meso but typed and read in 만. */}
+                <span className="min-h-4 text-xs text-primary-text">{lookOf(cell, current, edits[cell.key], cell.scale) === "changed" && `지금 ${num(typedOf(cell, current))}${cell.unit}`}</span>
               </div>
             );
           })}
@@ -556,7 +565,7 @@ export function AdminBoard({
       <section id="dict" className={tile}>
         <DictSection
           key={jump}
-          head={<Head title="아이템 사전" sub={`${dict.filter((r) => !r.blocked).length}줄`} right={age("dict")} below="방문자 브라우저가 올린 이름 · 레벨 · 그림 · 부위 — 강화 기록의 그림 · 레벨. 노작값을 적으면 강화 기록 · 기댓값 계산기 목록의 기본값" />}
+          head={<Head title="아이템 사전" sub={`${dictCount}줄`} right={age("dict")} below="방문자 브라우저가 올린 이름 · 레벨 · 그림 · 부위 — 강화 기록의 그림 · 레벨. 노작값을 적으면 강화 기록 · 기댓값 계산기 목록의 기본값" />}
           rows={dict}
           fresh={fresh}
           edits={dictEdits}

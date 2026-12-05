@@ -3,12 +3,20 @@ import type { StageDef } from './stage';
 import type { IPhysics } from './IPhysics';
 import type { MapEntity, MapEntityState } from './types/MapEntity.type';
 
+// maple-dashboard: every `new b2*` mallocs on the wasm heap and is kept in the class's JS wrapper cache until
+// Box2D.destroy(). The original never destroyed its temporaries, and impact() made one b2Vec2 per marble on the board
+// at every impact: with 550 marbles a one-minute race left about 56 MB on the wasm heap (which never shrinks) and
+// 3.6 million cached wrappers (~430 MB of JS heap) behind it (measured in Node, 2026-12-05). Temporaries are now
+// destroyed once Box2D has copied them, and the per-impact / per-shake vector is one scratch b2Vec2.
 export class Box2dPhysics implements IPhysics {
   private Box2D!: typeof Box2D & EmscriptenModule;
   private gravity!: Box2D.b2Vec2;
   private world!: Box2D.b2World;
+  /** Reused for impulses: Box2D reads it by value, so nothing keeps a reference to it between calls. */
+  private scratch!: Box2D.b2Vec2;
 
   private marbleMap: { [id: number]: Box2D.b2Body } = {};
+  // The entity's state object is handed to the renderer as is (getEntities), its angle refreshed each frame.
   private entities: ({ body: Box2D.b2Body } & MapEntityState)[] = [];
 
   private deleteCandidates: Box2D.b2Body[] = [];
@@ -17,6 +25,7 @@ export class Box2dPhysics implements IPhysics {
     this.Box2D = await Box2DFactory();
     this.gravity = new this.Box2D.b2Vec2(0, 10);
     this.world = new this.Box2D.b2World(this.gravity);
+    this.scratch = new this.Box2D.b2Vec2(0, 0);
     console.log('box2d ready');
   }
 
@@ -43,45 +52,61 @@ export class Box2dPhysics implements IPhysics {
       kinematic: this.Box2D.b2_kinematicBody,
     } as const;
 
+    // CreateBody copies the body def, CreateFixture clones the shape and SetTwoSided / SetTransform copy the vectors,
+    // so every temporary is freed right after use (the stage is built again at every setMembers).
+    const { destroy } = this.Box2D;
     entities.forEach((entity) => {
       const bodyDef = new this.Box2D.b2BodyDef();
       bodyDef.set_type(bodyTypes[entity.type]);
       const body = this.world.CreateBody(bodyDef);
+      destroy(bodyDef);
 
       const fixtureDef = new this.Box2D.b2FixtureDef();
       fixtureDef.set_density(entity.props.density);
       fixtureDef.set_restitution(entity.props.restitution);
 
-      let shape;
       switch (entity.shape.type) {
-        case 'box':
-          shape = new this.Box2D.b2PolygonShape();
+        case 'box': {
+          const shape = new this.Box2D.b2PolygonShape();
           shape.SetAsBox(entity.shape.width, entity.shape.height, 0, entity.shape.rotation);
           fixtureDef.set_shape(shape);
           body.CreateFixture(fixtureDef);
+          destroy(shape);
           break;
-        case 'polyline':
-          shape = new this.Box2D.b2EdgeShape();
+        }
+        case 'polyline': {
+          // (The original also made one unused b2EdgeShape here.)
+          const v1 = new this.Box2D.b2Vec2(0, 0);
+          const v2 = new this.Box2D.b2Vec2(0, 0);
+          const edge = new this.Box2D.b2EdgeShape();
           for (let i = 0; i < entity.shape.points.length - 1; i++) {
             const p1 = entity.shape.points[i];
             const p2 = entity.shape.points[i + 1];
-            const v1 = new this.Box2D.b2Vec2(p1[0], p1[1]);
-            const v2 = new this.Box2D.b2Vec2(p2[0], p2[1]);
-            const edge = new this.Box2D.b2EdgeShape();
+            v1.Set(p1[0], p1[1]);
+            v2.Set(p2[0], p2[1]);
             edge.SetTwoSided(v1, v2);
             body.CreateFixture(edge, 1);
           }
+          destroy(edge);
+          destroy(v2);
+          destroy(v1);
           break;
-        case 'circle':
-          shape = new this.Box2D.b2CircleShape();
+        }
+        case 'circle': {
+          const shape = new this.Box2D.b2CircleShape();
           shape.set_m_radius(entity.shape.radius);
           fixtureDef.set_shape(shape);
           body.CreateFixture(fixtureDef);
+          destroy(shape);
           break;
+        }
       }
+      destroy(fixtureDef);
 
       body.SetAngularVelocity(entity.props.angularVelocity);
-      body.SetTransform(new this.Box2D.b2Vec2(entity.position.x, entity.position.y), 0);
+      const at = this.scratch;
+      at.Set(entity.position.x, entity.position.y);
+      body.SetTransform(at, 0);
       this.entities.push({
         body,
         x: entity.position.x,
@@ -101,24 +126,32 @@ export class Box2dPhysics implements IPhysics {
   }
 
   createMarble(id: number, x: number, y: number): void {
+    const { destroy } = this.Box2D;
     const circleShape = new this.Box2D.b2CircleShape();
     circleShape.set_m_radius(0.25);
 
     const bodyDef = new this.Box2D.b2BodyDef();
     bodyDef.set_type(this.Box2D.b2_dynamicBody);
-    bodyDef.set_position(new this.Box2D.b2Vec2(x, y));
+    const at = this.scratch;
+    at.Set(x, y);
+    bodyDef.set_position(at);
 
     const body = this.world.CreateBody(bodyDef);
     body.CreateFixture(circleShape, 1 + Math.random());
     body.SetAwake(false);
     body.SetEnabled(false);
     this.marbleMap[id] = body;
+    // Copied by CreateBody / cloned by CreateFixture: up to 550 of each at every setMembers otherwise.
+    destroy(bodyDef);
+    destroy(circleShape);
   }
 
   shakeMarble(id: number): void {
     const body = this.marbleMap[id];
     if (body) {
-      body.ApplyLinearImpulseToCenter(new this.Box2D.b2Vec2(Math.random() * 10 - 5, Math.random() * 10 - 5), true);
+      const push = this.scratch;
+      push.Set(Math.random() * 10 - 5, Math.random() * 10 - 5);
+      body.ApplyLinearImpulseToCenter(push, true);
     }
   }
 
@@ -147,23 +180,27 @@ export class Box2dPhysics implements IPhysics {
     return { x: pos.x, y: pos.y };
   }
 
+  /**
+   * The map's entities with their current angle. Called every frame: the state objects are updated in place instead
+   * of copied (the original spread a new object per entity per frame). Callers only read them during the frame.
+   */
   getEntities(): MapEntityState[] {
-    return this.entities.map((entity) => {
-      return {
-        ...entity,
-        angle: entity.body.GetAngle(),
-      };
-    });
+    for (const entity of this.entities) entity.angle = entity.body.GetAngle();
+    return this.entities;
   }
 
   impact(id: number): void {
     const src = this.marbleMap[id];
     if (!src) return;
 
-    Object.values(this.marbleMap).forEach((body) => {
-      if (body === src) return;
+    // Same order as Object.values (integer keys ascend), without copying the map at every impact.
+    const distVector = this.scratch;
+    for (const key in this.marbleMap) {
+      const body = this.marbleMap[key];
+      if (body === src) continue;
 
-      const distVector = new this.Box2D.b2Vec2(body.GetPosition().x, body.GetPosition().y);
+      const pos = body.GetPosition();
+      distVector.Set(pos.x, pos.y);
       distVector.op_sub(src.GetPosition());
       const distSq = distVector.LengthSquared();
 
@@ -173,7 +210,7 @@ export class Box2dPhysics implements IPhysics {
         distVector.op_mul(power * power * 5);
         body.ApplyLinearImpulseToCenter(distVector, true);
       }
-    });
+    }
   }
 
   start(): void {

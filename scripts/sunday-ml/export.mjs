@@ -32,17 +32,17 @@ function setOutput(name, value) {
 
 const asked = process.argv[2];
 if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) throw new Error("argument must be YYYY-MM-DD");
-const stored = await rest("sunday_weeks?select=sunday,notice_id,special,items,updated_at,images&status=in.(auto,confirmed)&order=sunday");
+// The weeks and the season patch dates the pages use (lib/sunday/patches.ts: the bundled list + the ones the Cron
+// found), asked for together. If the patch rows cannot be read, the bundled list, as the pages fall back to; a mismatch
+// only makes the pages use the statistical model until the next run.
+const [stored, patchRows] = await Promise.all([
+  rest("sunday_weeks?select=sunday,notice_id,special,items,updated_at,images&status=in.(auto,confirmed)&order=sunday"),
+  rest("sunday_patches?select=season_key,date,season,confirmed&order=date").catch((e) => {
+    console.log(`sunday_patches not read (${e.message}): using the bundled patch dates`);
+    return [];
+  }),
+]);
 const weeks = mergeStored(SUNDAYS, stored);
-// The season patch dates the pages use (lib/sunday/patches.ts): the bundled list + the ones the Cron found. If the rows
-// cannot be read, the bundled list, as the pages fall back to; a mismatch only makes the pages use the statistical
-// model until the next run.
-let patchRows = [];
-try {
-  patchRows = await rest("sunday_patches?select=season_key,date,season,confirmed&order=date");
-} catch (e) {
-  console.log(`sunday_patches not read (${e.message}): using the bundled patch dates`);
-}
 const patches = mergePatches(SEASON_PATCHES, patchRows);
 const sunday = asked || predictionTarget(new Date(), weeks);
 const dataEnd = weeks.filter((w) => w.date < sunday).at(-1)?.date;

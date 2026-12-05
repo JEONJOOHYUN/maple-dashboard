@@ -3,6 +3,8 @@
 // Wording on screen: short noun phrases + arrows, no "~해요" (user, 2026-11-09).
 import classesJson from "./data/classes.json" with { type: "json" };
 import iconsJson from "./data/icons.json" with { type: "json" };
+import { formatNumber } from "../format.ts";
+import { DAY } from "../kst.ts";
 import { SKILL_KEY } from "./guild-table.ts";
 import { PERIOD_WARN_DAYS } from "./period-rows.ts";
 import { koreanMeso, symbolGaps, type SymbolIn } from "./symbol.ts";
@@ -108,7 +110,6 @@ const HP_CLASS = "데몬어벤져";
 const TITLE_WARN_DAYS = 7;
 // Hyper stat points left: a few spare points are normal, warn from 10 (user, 2026-11-16).
 const HYPER_WARN_POINTS = 10;
-export { PERIOD_WARN_DAYS };
 /** A character keeps up to three pets out, and each pet holds two pet buffs. */
 const PET_SLOTS = 3;
 const BUFFS_PER_PET = 2;
@@ -129,7 +130,7 @@ const COMBAT_PLUS: [number, number][] = [
 /** Whole days until `at`, rounded up ("6.5일" → 7); anything already past (even an hour) or "expired" = −1. */
 function daysTo(at: string, now: Date): number {
   const ms = at === "expired" ? -1 : new Date(at).getTime() - now.getTime();
-  return ms > 0 ? Math.ceil(ms / 86_400_000) : -1;
+  return ms > 0 ? Math.ceil(ms / DAY) : -1;
 }
 
 /**
@@ -438,8 +439,8 @@ function zeroSkillMisses(raw: SkillRaw, rule: ClassRule | undefined, data: Data,
       add(SKILL_KEY.atkBuff, "quest", "공용 스킬", `${rule.atkBuff.join(" / ")} 안 배움`, "공격력 · 마력 4%").icon = tableIcon(rule.atkBuff[0]);
     for (const s of rule.skills0) {
       const lv = skillLv(s.name);
-      if (lv === undefined) add(SKILL_KEY.skill0, "quest", "직업 0차 스킬", `${s.name} 안 배움`, s.effect).icon = skillIcon(s.name);
-      else if (lv < s.max) add(SKILL_KEY.skill0, "quest", "직업 0차 스킬", `${s.name} ${lv} / ${s.max}`, s.effect).icon = skillIcon(s.name);
+      if (lv !== undefined && lv >= s.max) continue;
+      add(SKILL_KEY.skill0, "quest", "직업 0차 스킬", lv === undefined ? `${s.name} 안 배움` : `${s.name} ${lv} / ${s.max}`, s.effect).icon = skillIcon(s.name);
     }
   }
   return out;
@@ -797,6 +798,7 @@ export function checkSpec(raw: SpecRaw, now: Date = new Date(), data: Data = SPE
       return [String(sym.symbol_name ?? "").split(":").pop()!.trim(), sym.symbol_icon] as const;
     }),
   );
+  const statText = ([k, v]: [string, number]) => `${k} +${formatNumber(v)}`;
   if (gaps.length) {
     const totalMeso = gaps.reduce((s, g) => s + (g.meso ?? 0), 0);
     const statSum = new Map<string, number>();
@@ -807,14 +809,14 @@ export function checkSpec(raw: SpecRaw, now: Date = new Date(), data: Data = SPE
     tips.push({
       cat: "심볼",
       what: `메소만 내면 올릴 수 있음 · ${koreanMeso(totalMeso)}`,
-      detail: [`늘어나는 스탯: ${[...statSum].map(([k, v]) => `${k} +${v.toLocaleString("ko-KR")}`).join(" · ")}`],
+      detail: [`늘어나는 스탯: ${[...statSum].map(statText).join(" · ")}`],
       tier: "long",
       rowIcons: gaps.map((g) => apiIcon(symbolIcons.get(g.region))),
       rows: gaps.map((g) => [
         g.region,
         `Lv.${g.level} → ${g.to}`,
         g.meso === null ? "-" : koreanMeso(g.meso),
-        g.stats.map(([k, v]) => `${k} +${v.toLocaleString("ko-KR")}`).join(" · ") || "-",
+        g.stats.map(statText).join(" · ") || "-",
       ]),
     });
   }

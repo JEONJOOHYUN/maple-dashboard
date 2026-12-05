@@ -12,13 +12,13 @@ import { FLOOR_STAR, MVP_DISCOUNT, PC_DISCOUNT, baseCost, rates, restorePrice, s
 import type { SfRow } from "./parse.ts";
 
 /** Rules changed on 2025-03-20 (client 1.2.401: no star drop, 30 stars). That day is left out as well. */
-export const REVAMP_END = Date.parse("2025-03-21T00:00:00+09:00");
+const REVAMP_END = Date.parse("2025-03-21T00:00:00+09:00");
 
 /**
  * The star catch mini game was removed on 2026-03-19 (user, 2026-11-12): since then every try gets its bonus,
  * and the API leaves starcatch_result empty. Before that the record says whether it was caught.
  */
-export const STARCATCH_ALWAYS = Date.parse("2026-03-19T00:00:00+09:00");
+const STARCATCH_ALWAYS = Date.parse("2026-03-19T00:00:00+09:00");
 export const caught = (row: Pick<SfRow, "sc" | "t">) => row.sc || row.t >= STARCATCH_ALWAYS;
 
 const RESTORE_TOP = 22;
@@ -64,7 +64,7 @@ function stepsFor(level: number, row: SfRow, spare: number, maxStar: number | un
   return steps;
 }
 
-export type JudgeItem = { level: number; spare: number; maxStar?: number };
+type JudgeItem = { level: number; spare: number; maxStar?: number };
 
 /** `restored` = this destroy was followed by a try at the same star (see trackCopies). */
 export function judge(row: SfRow, item: JudgeItem, restored = false, discount: Discount = NO_DISCOUNT): Judged {
@@ -126,7 +126,7 @@ export function starAfter(row: SfRow, restored: boolean): number {
 /** Same item = same character + same item name (the API has no item id). */
 export const itemKey = (row: Pick<SfRow, "who" | "item">) => `${row.who}\u0000${row.item}`;
 
-export type Tracked = {
+type Tracked = {
   /** Try id → which piece of that item name it belongs to (1, 2, …). */
   copy: Map<string, number>;
   /** Destroys that were restored on the spot. */

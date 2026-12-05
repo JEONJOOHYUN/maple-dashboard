@@ -15,10 +15,11 @@ export function triesAt(p: number, q: number, cap = 0): number {
   return cap > 0 ? Math.min(cap, n) : n;
 }
 
+/** `short` = the words alone, for a line that names all three in a row (the flame tab's result card). */
 export const LUCK_LEVELS = [
-  { label: "운 좋으면 (상위 10%)", q: 0.1 },
-  { label: "절반은 (상위 50%)", q: 0.5 },
-  { label: "운 나쁘면 (상위 90%)", q: 0.9 },
+  { label: "운 좋으면 (상위 10%)", short: "운 좋으면", q: 0.1 },
+  { label: "절반은 (상위 50%)", short: "절반은", q: 0.5 },
+  { label: "운 나쁘면 (상위 90%)", short: "운 나쁘면", q: 0.9 },
 ] as const;
 
 /** Percentile of a discrete distribution given as P(N = k + 1) for k = 0, 1, … */

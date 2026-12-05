@@ -20,7 +20,8 @@ import { enhanceAccounts, enhanceKey } from "@/app/enhance/member-actions";
 import { isMemberMarked } from "@/lib/auth/member-hint";
 import { accountId, forgetPace } from "@/lib/enhance/client";
 import { keyLabel, withKey, withName, withoutKey, type SavedKey } from "@/lib/enhance/keys";
-import { clearAccount, clearEverything } from "@/lib/enhance/sync";
+// Straight from the store: lib/enhance/sync brings the cube tables, which only the boards (loaded on demand) need.
+import { clearAccount, clearEverything } from "@/lib/enhance/idb";
 import { useNow } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 

@@ -72,6 +72,33 @@ test("a dated call that is refused does not close the live one (the ranking righ
   );
 });
 
+test("every call carries its own time limit, so a NEXON that never answers does not hold the page", async () => {
+  process.env.NEXON_API_KEY = "test-key";
+  const realFetch = globalThis.fetch;
+  const signals: (AbortSignal | null | undefined)[] = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    signals.push(init?.signal);
+    // Answers only when the call is given up, as a hung connection would.
+    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+  }) as typeof fetch;
+  const realTimeout = AbortSignal.timeout;
+  // The real limit is seconds long: here it runs out at once, and the value asked for is kept.
+  const asked: number[] = [];
+  AbortSignal.timeout = (ms: number) => {
+    asked.push(ms);
+    return realTimeout.call(AbortSignal, 1);
+  };
+  try {
+    await assert.rejects(nexonGet("character/hang", { ocid: "1" }), (e) => e instanceof DOMException && e.name === "TimeoutError");
+  } finally {
+    globalThis.fetch = realFetch;
+    AbortSignal.timeout = realTimeout;
+  }
+  assert.equal(signals.length, 1, "a call that timed out is not sent again");
+  assert.ok(signals[0] instanceof AbortSignal);
+  assert.deepEqual(asked, [8000]);
+});
+
 // Half past ten in the morning in Korea, a Thursday.
 const NOW = Date.parse("2026-11-26T10:30:00+09:00");
 const maintenance = () => new NexonError("maintenance", "x", "OPENAPI00010");

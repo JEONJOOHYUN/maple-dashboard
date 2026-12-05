@@ -38,7 +38,7 @@ export type Patch = {
 /** Entries one map may hold (36 characters × every boss and difficulty is well under it). */
 export const MAX_ENTRIES = 4000;
 /** Picked characters kept: those of accounts not on screen now stay picked, so more than the 36 shown. */
-export const MAX_PICKED_KEPT = 200;
+const MAX_PICKED_KEPT = 200;
 const MAX_AUTO = 40;
 
 const OCID = "[0-9a-f]{32,64}";
@@ -74,8 +74,10 @@ const whole = (v: unknown, lo: number, hi: number) => (typeof v === "number" && 
 /** A check (`true` or the item that came out), or beside it how many shared the drop (1 … 6) or this character's part (0 … 100 %). */
 const markValue = (v: unknown, k: string): string | true | number | undefined =>
   k.endsWith("|n") ? whole(v, 1, 6) : k.endsWith("|%") ? whole(v, 0, 100) : v === true || (typeof v === "string" && v in ITEMS) ? (v as string | true) : undefined;
-/** A cleared field is the default price again. */
-const priceValue = (v: unknown) => (typeof v !== "string" ? undefined : !v.trim() ? null : PRICE_TEXT.test(v) ? v : undefined);
+/** A price field says a price only with a digit in it: "", "." or "," is a cleared field (= the default), never 0. */
+export const hasPrice = (text: string | undefined): text is string => !!text && /\d/.test(text);
+/** A cleared field (or one with no digit) is the default price again; anything else not a price is left out. */
+const priceValue = (v: unknown) => (typeof v !== "string" ? undefined : !v.trim() ? null : PRICE_TEXT.test(v) ? (hasPrice(v) ? v : null) : undefined);
 
 /**
  * What a browser sent, down to what may be kept: entries that are not well formed are left out one by one (an old

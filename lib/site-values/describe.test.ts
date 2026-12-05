@@ -26,6 +26,14 @@ test("a change reads as the admin page writes it", () => {
   assert.equal(changeText("spare|sin", "x", 2), "");
 });
 
+test("솔 에르다 조각 is stored in meso but shown in 만, the unit it is typed in", () => {
+  const shard = cellOf("market|shard")!;
+  // The admin page's "지금 …만" under a changed cell reads the value this way (it once wrote 5,500,000만).
+  assert.equal(`${typedOf(shard, 5_500_000)}${shard.unit}`, "550만");
+  assert.equal(storedOf(shard, typedOf(shard, 5_500_000)), 5_500_000);
+  assert.equal(describeChange("market|shard", 5_500_000, 6_000_000), "솔 에르다 조각 550 → 600만");
+});
+
 test("a crystal is typed in 억 from 1억 up, in 만 under it", () => {
   const big = cellOf("crystal|림보|익스트림")!;
   assert.deepEqual(shownAs(big, 7_500_000_000), { unit: "억", scale: 100_000_000 });

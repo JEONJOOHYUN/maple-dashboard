@@ -6,28 +6,18 @@
 // line's right end.
 import { asOfLabel } from "@/lib/spec/as-of";
 import Link from "next/link";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, CornerDownRight, Search, X } from "lucide-react";
 import { Chip } from "@/components/ev/ui";
 import { Message } from "@/components/message";
 import { PageHeader } from "@/components/page-header";
-import {
-  RECENT_DROP,
-  RECENT_NAME,
-  RECENT_PILL,
-  RECENT_PILL_OFF,
-  RECENT_PILL_ON,
-  SEARCH_BOX,
-  SEARCH_BOX_EMPTY,
-  SEARCH_INPUT,
-  SPEC_DESCRIPTION,
-  whatText,
-} from "@/components/spec/spec-check";
+import { SPEC_DESCRIPTION, SearchBar, useRecent } from "@/components/spec/search-bar";
 import { SpecTabs } from "@/components/spec/spec-tabs";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import type { Tier } from "@/lib/spec/check";
+import { whatText } from "@/lib/spec/what-text";
 import {
   CLASS_COLUMNS,
   GUILD_COLUMNS,
@@ -46,12 +36,15 @@ import {
 import { useStored } from "@/lib/use-stored";
 import { useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useRowGlide } from "@/components/ui/glide";
+import { formatNumber } from "@/lib/format";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
 
-/** count = characters; users = accounts (the in-game member count), null when NEXON gives none. */
-/** asOf = the day the member list is of, when NEXON was under maintenance. */
+/**
+ * count = characters; users = accounts (the in-game member count), null when NEXON gives none. asOf = the day the
+ * member list is of, when NEXON was under maintenance.
+ */
 export type GuildInfo = { world: string; name: string; level: number; master: string; count: number; users: number | null; asOf?: string };
 
 export type GuildView =
@@ -64,16 +57,16 @@ export type GuildView =
 // Recent guilds (this browser only), like the recent characters of the 개인 tab.
 type Recent = { name: string; world: string };
 const RECENT_KEY = "spec-guild-recent";
-const RECENT_MAX = 8;
 const isRecent = (x: unknown): x is Recent =>
   !!x && typeof x === "object" && typeof (x as Recent).name === "string" && typeof (x as Recent).world === "string";
+const sameGuild = (a: Recent, b: Recent) => a.name === b.name && a.world === b.world;
 
 /** Rows shown at first and added by each "더 보기". */
 const PAGE = 50;
 
 const guildHref = (name: string, world?: string) =>
   `/spec?guild=${encodeURIComponent(name)}${world ? `&world=${encodeURIComponent(world)}` : ""}`;
-const n = (v: number) => v.toLocaleString("ko-KR");
+const n = formatNumber;
 
 // A miss is orange whatever it takes, except what cannot be filled right away (여제 under 24 = raising other
 // characters, pet buffs with no free place): outlined.
@@ -203,10 +196,6 @@ function SubsToggle({ person, open, onToggle }: { person: Person; open: boolean;
   );
 }
 
-/**
- * One character's line. A player's main heads it, the open / close button at its end (end); the player's other
- * characters (sub) come under it, set in, on the page's own ground. Both ends stay put while the columns scroll.
- */
 type RevealAttrs = ReturnType<typeof useReveal>["attrs"];
 
 /**
@@ -231,6 +220,10 @@ function SubLines({ open, subs, cols, me, handRef }: { open: boolean; subs: Memb
   return subs.map((r) => <MemberLine key={r.name} row={r} cols={cols} sub reveal={attrs} group={group} />);
 }
 
+/**
+ * One character's line. A player's main heads it, the open / close button at its end (end); the player's other
+ * characters (sub) come under it, set in, on the page's own ground. Both ends stay put while the columns scroll.
+ */
 function MemberLine({
   row,
   cols,
@@ -323,8 +316,9 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
   // Rows as the pieces arrive. A new set of pieces (다시 확인) starts over: state is set aside per set.
-  const [got, setGot] = useState<{ from: Promise<MemberRow[]>[]; rows: MemberRow[]; eta: number | null }>({ from: pieces, rows: [], eta: null });
-  if (got.from !== pieces) setGot({ from: pieces, rows: [], eta: null });
+  // `broken`: a piece failed (the stream cut off): the rest never comes, so the wait ends and the failure is said.
+  const [got, setGot] = useState<{ from: Promise<MemberRow[]>[]; rows: MemberRow[]; eta: number | null; broken: boolean }>({ from: pieces, rows: [], eta: null, broken: false });
+  if (got.from !== pieces) setGot({ from: pieces, rows: [], eta: null, broken: false });
   // The view (order, filter, search, lines open, rows shown) lives in this tab's storage: the server renders it new,
   // the browser brings back what this tab last had of the guild.
   const [stored, setStored] = useStored<unknown>(viewKey(guild), NEW_VIEW, "session");
@@ -347,6 +341,8 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
         const left = guild.count - done;
         const eta = left > 0 ? ((performance.now() - started) / done) * left : 0;
         setGot((g) => (g.from === pieces ? { ...g, rows: [...g.rows, ...more], eta } : g));
+      }, () => {
+        if (live) setGot((g) => (g.from === pieces ? { ...g, broken: true } : g));
       });
     return () => {
       live = false;
@@ -356,7 +352,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
   // (A render with older rows is thrown away: the reset above makes React render again before it shows anything.)
   const rows = got.rows;
   const done = rows.length;
-  const loading = done < guild.count;
+  const loading = !got.broken && done < guild.count;
   const people = useMemo(() => groupPeople(rows), [rows]);
   // The columns, the counts and "많이 놓친 순" go by the mains; the other characters are under them.
   const mains = useMemo(() => people.map((p) => p.head), [people]);
@@ -413,26 +409,28 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
 
       {asOf && <p className="px-0.5 text-xs font-semibold text-primary-text">{asOfLabel(asOf)}</p>}
 
+      {got.broken && <Message title="조회 실패" sub="넥슨 API 응답 오류 → 잠시 뒤 다시" />}
+
       {/* It fades out before it leaves, so the table under it does not jump the moment the last member arrives. */}
       {loading && (
         <div className="flex flex-col gap-2 tile px-4 py-3.5">
-        <div className="flex items-baseline justify-between gap-2 text-sm">
-          <b>
-            길드원 확인 중 · {n(done)} / {n(guild.count)}명
-          </b>
-          {got.eta !== null && got.eta >= 1000 && <span className="shrink-0 text-xs text-muted-foreground">약 {Math.ceil(got.eta / 1000)}초 남음</span>}
+          <div className="flex items-baseline justify-between gap-2 text-sm">
+            <b>
+              길드원 확인 중 · {n(done)} / {n(guild.count)}명
+            </b>
+            {got.eta !== null && got.eta >= 1000 && <span className="shrink-0 text-xs text-muted-foreground">약 {Math.ceil(got.eta / 1000)}초 남음</span>}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="길드원 확인"
+            aria-valuemin={0}
+            aria-valuemax={guild.count}
+            aria-valuenow={done}
+            className="h-2.5 overflow-hidden rounded-full bg-secondary"
+          >
+            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${(done / guild.count) * 100}%` }} />
+          </div>
         </div>
-        <div
-          role="progressbar"
-          aria-label="길드원 확인"
-          aria-valuemin={0}
-          aria-valuemax={guild.count}
-          aria-valuenow={done}
-          className="h-2.5 overflow-hidden rounded-full bg-secondary"
-        >
-          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${(done / guild.count) * 100}%` }} />
-        </div>
-      </div>
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -584,113 +582,44 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
 export function GuildCheck({ name, view }: { name: string; view: GuildView }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [text, setText] = useState(name);
-  const [recent, setRecent] = useStored<Recent[]>(RECENT_KEY, []);
 
-  // Only guilds that were opened are remembered, newest first.
+  // Only guilds that were opened are remembered. One object per guild, so it is remembered once, not on every render.
   const foundName = view.kind === "guild" ? view.guild.name : null;
   const foundWorld = view.kind === "guild" ? view.guild.world : null;
-  useEffect(() => {
-    if (!foundName || !foundWorld) return;
-    setRecent((prev) =>
-      [{ name: foundName, world: foundWorld }, ...(Array.isArray(prev) ? prev.filter(isRecent) : []).filter((g) => g.name !== foundName || g.world !== foundWorld)].slice(
-        0,
-        RECENT_MAX,
-      ),
-    );
-  }, [foundName, foundWorld, setRecent]);
-  const recentList = (Array.isArray(recent) ? recent : []).filter(isRecent);
+  const found = useMemo(() => (foundName && foundWorld ? { name: foundName, world: foundWorld } : null), [foundName, foundWorld]);
+  const recent = useRecent(RECENT_KEY, isRecent, sameGuild, found);
 
   const go = (href: string) => startTransition(() => router.push(href));
-  // As on the 캐릭터 tab: an empty search says what is missing, in the field.
-  const [empty, setEmpty] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const q = text.trim();
-    if (q) return go(guildHref(q));
-    setEmpty(true);
-    field.current?.focus();
-  };
 
   return (
     <div className="flex flex-col gap-2">
       <PageHeader title="숨은 스펙업" description={SPEC_DESCRIPTION} aside={<SpecTabs on="guild" />} />
 
-      <form onSubmit={submit} className="flex gap-2" role="search">
-        <label className={cn(SEARCH_BOX, empty && SEARCH_BOX_EMPTY)}>
-          <Search className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="sr-only">길드 이름</span>
-          <input
-            ref={field}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setEmpty(false);
-            }}
-            placeholder={empty ? "길드 이름 먼저 입력" : "길드 이름"}
-            aria-invalid={empty || undefined}
-            maxLength={MAX_GUILD_NAME}
-            autoComplete="off"
-            spellCheck={false}
-            className={SEARCH_INPUT}
-          />
-          {empty && (
-            <span role="alert" className="sr-only">
-              길드 이름 먼저 입력
-            </span>
-          )}
-        </label>
-        <SoftButton
-          type="submit"
-          disabled={pending}
-          className="flex h-[50px] shrink-0 items-center justify-center rounded-lg bg-primary px-[22px] text-[15px] font-bold text-primary-foreground disabled:opacity-50"
-        >
-          <SwapLabel
-            on={pending}
-            from="검색"
-            to={
-              <>
-                <Spinner />
-                조회 중
-              </>
-            }
-          />
-        </SoftButton>
-      </form>
-
-      {recentList.length > 0 && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-xs text-muted-foreground">최근 길드</span>
-          {recentList.map((g) => {
-            const on = g.name === foundName && g.world === foundWorld;
-            return (
-              <span key={`${g.name}@${g.world}`} className={cn(RECENT_PILL, on ? RECENT_PILL_ON : RECENT_PILL_OFF)}>
-                <SoftButton
-                  type="button"
-                  onClick={() => {
-                    setText(g.name);
-                    go(guildHref(g.name, g.world));
-                  }}
-                  disabled={pending}
-                  className={RECENT_NAME}
-                >
-                  {g.name}
-                  <span className="font-normal opacity-70"> · {g.world}</span>
-                </SoftButton>
-                <button
-                  type="button"
-                  onClick={() => setRecent((prev) => (Array.isArray(prev) ? prev.filter(isRecent) : []).filter((x) => x.name !== g.name || x.world !== g.world))}
-                  aria-label={`${g.name} ${g.world} 최근 길드에서 지우기`}
-                  className={RECENT_DROP}
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {/* As on the 캐릭터 tab: an empty search says what is missing, in the field. */}
+      <SearchBar
+        initial={name}
+        label="길드 이름"
+        emptyText="길드 이름 먼저 입력"
+        maxLength={MAX_GUILD_NAME}
+        pending={pending}
+        onSearch={(q) => go(guildHref(q))}
+        recent={{
+          label: "최근 길드",
+          items: recent.items,
+          keyOf: (g) => `${g.name}@${g.world}`,
+          isOn: (g) => g.name === foundName && g.world === foundWorld,
+          textOf: (g) => g.name,
+          nameOf: (g) => (
+            <>
+              {g.name}
+              <span className="font-normal opacity-70"> · {g.world}</span>
+            </>
+          ),
+          dropLabel: (g) => `${g.name} ${g.world} 최근 길드에서 지우기`,
+          open: (g) => go(guildHref(g.name, g.world)),
+          drop: recent.drop,
+        }}
+      />
 
       <div className={cn("transition-opacity", pending && "opacity-50")} aria-busy={pending}>
         {view.kind === "guild" && <GuildResult guild={view.guild} pieces={view.pieces} others={view.others} />}

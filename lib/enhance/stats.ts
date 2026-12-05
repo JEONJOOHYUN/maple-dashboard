@@ -3,7 +3,7 @@ import { FLOOR_STAR } from "../ev/starforce.ts";
 import { starEventOn } from "./events.ts";
 import type { ItemInfo } from "./items.ts";
 import { itemKey, starAfter, type Judged, type SkipReason } from "./judge.ts";
-import { kstDate, kstWeekday } from "./kst.ts";
+import { kstDate, kstWeekday } from "../kst.ts";
 import type { SfRow } from "./parse.ts";
 
 /** `copy` = which piece of that item name the try belongs to (trackCopies). */
@@ -47,7 +47,7 @@ export type ItemStat = {
   skip?: SkipReason;
 };
 
-export type OddsRow = {
+type OddsRow = {
   star: number;
   n: number;
   /** Average chance the game gave these tries. */
@@ -58,8 +58,8 @@ export type OddsRow = {
   destroy: number;
 };
 
-export type DayStat = { date: string; delta: number; tries: number; event: boolean; best: { label: string; delta: number } | null };
-export type MonthStat = { ym: string; delta: number; tries: number; event: boolean };
+type DayStat = { date: string; delta: number; tries: number; event: boolean; best: { label: string; delta: number } | null };
+type MonthStat ={ ym: string; delta: number; tries: number; event: boolean };
 
 export type Stats = {
   total: number;
@@ -220,8 +220,8 @@ export function buildStats(entries: Entry[]): Stats {
   }
   // How many pieces each character has of one item name.
   const pieces = new Map<string, number>();
-  for (const it of items.values()) pieces.set(`${it.who}\u0000${it.item}`, Math.max(pieces.get(`${it.who}\u0000${it.item}`) ?? 0, it.copy));
-  for (const it of items.values()) it.copies = pieces.get(`${it.who}\u0000${it.item}`) ?? 1;
+  for (const it of items.values()) pieces.set(itemKey(it), Math.max(pieces.get(itemKey(it)) ?? 0, it.copy));
+  for (const it of items.values()) it.copies = pieces.get(itemKey(it)) ?? 1;
   const sd = Math.sqrt(variance);
   return {
     total: entries.length,

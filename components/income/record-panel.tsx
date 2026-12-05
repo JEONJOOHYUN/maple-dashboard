@@ -6,7 +6,7 @@ import { Segment } from "@/components/ev/ui";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { formatNumber, koreanUnits } from "@/lib/format";
-import { FIRST_DAY, SHARD_FEE, huntMeso, wonOf, yearOf, type HuntDay } from "@/lib/income/calc";
+import { FIRST_DAY, SHARD_FEE, dayHunt, pricesOfDay, yearOf, type HuntDay } from "@/lib/income/calc";
 import { heldOf, overHeld, textOfMeso, type DayInput } from "@/lib/income/records";
 import type { PricesNow } from "@/lib/income/server";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,9 @@ const LAST_STEP = STEPS.length - 1;
 const ROW = "grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2.5";
 /** A day already kept is added to (a second hunt) or corrected; a day with nothing kept is simply recorded. */
 type Mode = "add" | "fix";
+/** The two results share one grid cell (see the result block). */
+const RESULT = "col-start-1 row-start-1 flex flex-col gap-1";
+const BIG = "font-num text-[34px] leading-[1.1] whitespace-nowrap text-primary-text sm:text-[40px]";
 const MODES: { id: Mode; label: string }[] = [
   { id: "add", label: "더하기" },
   { id: "fix", label: "고치기" },
@@ -72,6 +75,15 @@ export function RecordPanel({
   // before the day's year is read: what was typed would stand in for the record that comes, and be saved over it.
   const slot = `${day}|${mode}`;
   const [typed, setTyped] = useState<Record<string, { meso: string; shards: string }>>({});
+  // Past KST midnight with the page open, the panel that was on the old today moves on to the new one, unless
+  // something was typed for the old day: those numbers belong to it and stay with it (the panel then names that
+  // day's date instead of 오늘), never carried over to the new day.
+  const [onToday, setOnToday] = useState(today);
+  if (onToday !== today) {
+    setOnToday(today);
+    const typedThere = Object.entries(typed).some(([k, f]) => k.startsWith(`${onToday}|`) && !!(f.meso.trim() || f.shards.trim()));
+    if (day === onToday && !typedThere) setDay(today);
+  }
   const fields = typed[slot] ?? { meso: kept && !adding ? textOfMeso(kept.meso) : "", shards: kept && !adding ? String(kept.shards) : "" };
   // Which of the two came off a capture, for the day and tab on show: typing in a field makes it the person's own again.
   const [marked, setMarked] = useState<{ slot: string; marks: Marks }>({ slot, marks: {} });
@@ -103,17 +115,17 @@ export function RecordPanel({
   const overShards = held.overShards || (adding && sumOver.overShards);
   const over = overMeso || overShards || tooMuch;
   const empty = !fields.meso.trim() && !fields.shards.trim();
-  const priced = (m: number, s: number) => {
-    const total = huntMeso({ meso: m, shards: s, shardPrice: prices.shardPrice, fee: SHARD_FEE });
-    return { meso: total, won: wonOf(total, prices.wonPerEok) };
-  };
+  // At the prices the record will be kept with (calc.ts pricesOfDay, the server's rule too): a kept past day its own,
+  // today and a new day those in force now. dayHunt is the one reading of a day's money.
+  const use = pricesOfDay(day, today, kept, { shardPrice: prices.shardPrice, fee: SHARD_FEE, wonPerEok: prices.wonPerEok });
+  const priced = (m: number, s: number) => dayHunt({ meso: m, shards: s, ...use });
   const here = priced(meso, shards);
-  // 더하기 shows the day at the prices in force now, as it will be kept.
+  // 더하기 shows the day at those same prices, as it will be kept.
   const before = priced(keptMeso, keptShards);
   const after = priced(keptMeso + meso, keptShards + shards);
   // What the day gains: the difference, so the three lines add up (원 is rounded on the sum, not on each part).
   const gain = { meso: after.meso - before.meso, won: after.won - before.won };
-  const same = !adding && !!kept && kept.meso === meso && kept.shards === shards && kept.shardPrice === prices.shardPrice && kept.wonPerEok === prices.wonPerEok;
+  const same = !adding && !!kept && kept.meso === meso && kept.shards === shards && kept.shardPrice === use.shardPrice && kept.fee === use.fee && kept.wonPerEok === use.wonPerEok;
   const nothing = adding && meso === 0 && shards === 0;
   const pick = (next: Mode) => {
     setModes((m) => ({ ...m, [day]: next }));
@@ -204,31 +216,37 @@ export function RecordPanel({
           </span>
           <ShardField id={shardsId} value={fields.shards} onChange={setField("shards")} disabled={!ready} mark={marks.shards} invalid={overShards} describedBy={overShards ? overId : undefined} />
         </label>
-        <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3.5">
-          {adding && (
-            <dl className="mb-1.5 flex flex-col gap-1 text-[13px] text-muted-foreground">
-              <div className="flex justify-between gap-3">
-                <dt>{dayWord} 지금까지</dt>
-                <dd className="font-num">{money(before, unit)}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt>이번 사냥</dt>
-                <dd className="font-num">+ {money(gain, unit)}</dd>
-              </div>
-            </dl>
+        <div className="mt-auto grid border-t border-border pt-3.5">
+          {/* With the two tabs, both results take the same cell and the one not on show is only hidden: the panel
+              keeps the taller one's height, so switching tabs never moves what is below. */}
+          {kept && (
+            <div className={cn(RESULT, !adding && "invisible")} aria-hidden={!adding} inert={!adding}>
+              <dl className="mb-1.5 flex flex-col gap-1 text-[13px] text-muted-foreground">
+                <div className="flex justify-between gap-3">
+                  <dt>{dayWord} 지금까지</dt>
+                  <dd className="font-num">{money(before, unit)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>이번 사냥</dt>
+                  <dd className="font-num">+ {money(gain, unit)}</dd>
+                </div>
+              </dl>
+              <span className="text-xs font-semibold text-muted-foreground">더하면 {dayWord} 사냥 수익</span>
+              <span className={BIG}>{money(after, unit)}</span>
+            </div>
           )}
-          <span className="text-xs font-semibold text-muted-foreground">{adding ? `더하면 ${dayWord} 사냥 수익` : `${dayWord} 사냥 수익`}</span>
-          <span className="font-num text-[34px] leading-[1.1] whitespace-nowrap text-primary-text sm:text-[40px]">{money(adding ? after : here, unit)}</span>
-          {!adding && (
+          <div className={cn(RESULT, adding && "invisible")} aria-hidden={adding} inert={adding}>
+            <span className="text-xs font-semibold text-muted-foreground">{dayWord} 사냥 수익</span>
+            <span className={BIG}>{money(here, unit)}</span>
             <span className="flex flex-col text-xs text-muted-foreground">
               <span>
-                {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {mesoShort(prices.shardPrice)} × {(100 - SHARD_FEE) / 100}
+                {koreanUnits(meso)} + 조각 {formatNumber(shards)}개 × {mesoShort(use.shardPrice)} × {(100 - use.fee) / 100}
               </span>
               <span>
-                = {koreanUnits(here.meso)} 메소 × 1억당 {formatNumber(prices.wonPerEok)}원
+                = {koreanUnits(here.meso)} 메소 × 1억당 {formatNumber(use.wonPerEok)}원
               </span>
             </span>
-          )}
+          </div>
         </div>
         {over && <Problem id={overId}>{OVER_HELD}</Problem>}
         {failed && !tooMuch && <Problem>{NOT_SAVED}</Problem>}

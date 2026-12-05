@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Ban, Check, ImageOff, Plus, Search, Undo2, X } from "lucide-react";
+import { unconfirmedDict } from "@/app/admin/actions";
 import { Pic } from "@/components/admin/item-search";
 import { NumberField } from "@/components/ev/ui";
 import { MenuSelect } from "@/components/ui/menu-select";
@@ -9,7 +10,7 @@ import { pickWithArrows } from "@/components/ui/roving";
 import { Pager, usePage } from "@/components/pager";
 import { iconUrl, plainName } from "@/lib/enhance/dict";
 import { num } from "@/lib/site-values/describe";
-import { canPrice, dictKey, editedState, sameDict, stateOf, type DictEdit, type DictRow } from "@/lib/site-values/dict-edit";
+import { canPrice, dictKey, editedState, newDictName, sameDict, spacedName, stateOf, type DictEdit, type DictRow, type NameProblem } from "@/lib/site-values/dict-edit";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
@@ -17,10 +18,17 @@ import { cn } from "@/lib/utils";
 // look through, correct, price or block. Nothing is written here: the parent keeps what is typed and the bar at
 // the bottom applies it with everything else.
 
-type Status = "all" | "unchecked" | "priced" | "noicon" | "blocked";
+type Status = "all" | "unchecked" | "unconfirmed" | "priced" | "noicon" | "blocked";
 const PAGE = 30;
-const FIELD_BAD = "border-destructive text-destructive";
-const FIELD_ON = "border-primary text-primary-text ring-1 ring-primary";
+/** Why a typed name is not offered as a new item (an empty one just offers nothing). */
+const NAME_PROBLEMS: Record<Exclude<NameProblem, "empty">, string> = {
+  control: "탭 · 줄바꿈이 든 이름은 넣을 수 없음 → 지우고 다시",
+  long: "이름은 60자까지",
+  reserved: "이 이름은 넣을 수 없음",
+};
+/** A field that will not be sent, and one that would change: the same look for every cell of the admin page. */
+export const FIELD_BAD = "border-destructive text-destructive";
+export const FIELD_ON = "border-primary text-primary-text ring-1 ring-primary";
 const iconButton = "relative grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1 hover:bg-muted hover:text-foreground";
 
 /** A row's icon button, named in the site's bubble (components/tip-layer.tsx) on hover or keyboard focus. */
@@ -60,19 +68,38 @@ export function DictSection({
   const [part, setPart] = useState("");
   const [level, setLevel] = useState("");
   const top = useRef<HTMLDivElement>(null);
+  // Rows only their first reporter is served (migration 020): asked once, apart from the page's data. Until it
+  // answers, or when it cannot (before the migration), there are simply none. A row the admin checks is served from
+  // then on, so `checked` (which the page's data keeps up to date) wins over this list.
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    let live = true;
+    unconfirmedDict()
+      .then((names) => live && names && setUnconfirmed(new Set(names)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const waiting = (r: DictRow) => !r.checked && unconfirmed.has(r.name);
 
   const open = useMemo(() => rows.filter((r) => !r.blocked), [rows]);
   const parts = useMemo(() => [...new Set(open.map((r) => r.part).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")), [open]);
   const levels = useMemo(() => [...new Set(open.map((r) => r.level))].sort((a, b) => a - b), [open]);
   const partOptions = useMemo(() => [{ value: "", label: "모든 부위" }, ...parts.map((p) => ({ value: p, label: p }))], [parts]);
   const levelOptions = useMemo(() => [{ value: "", label: "모든 레벨" }, ...levels.map((l) => ({ value: String(l), label: `${l}제` }))], [levels]);
-  const counts: Record<Status, number> = {
-    all: open.length,
-    unchecked: open.filter((r) => !r.checked).length,
-    priced: open.filter((r) => r.spareEok !== null).length,
-    noicon: open.filter((r) => !r.icon).length,
-    blocked: rows.length - open.length,
-  };
+  // The page draws this part again on every keystroke of any cell: the counts only change with the rows.
+  const counts = useMemo<Record<Status, number>>(
+    () => ({
+      all: open.length,
+      unchecked: open.filter((r) => !r.checked).length,
+      unconfirmed: open.filter((r) => !r.checked && unconfirmed.has(r.name)).length,
+      priced: open.filter((r) => r.spareEok !== null).length,
+      noicon: open.filter((r) => !r.icon).length,
+      blocked: rows.length - open.length,
+    }),
+    [rows, open, unconfirmed]
+  );
 
   const q = plainName(query);
   const list = useMemo(
@@ -81,19 +108,23 @@ export function DictSection({
         (r) =>
           (status === "blocked" ? r.blocked : !r.blocked) &&
           (status !== "unchecked" || !r.checked) &&
+          (status !== "unconfirmed" || (!r.checked && unconfirmed.has(r.name))) &&
           (status !== "priced" || r.spareEok !== null) &&
           (status !== "noicon" || !r.icon) &&
           (!part || r.part === part) &&
           (!level || r.level === Number(level)) &&
           (!q || plainName(r.name).includes(q))
       ),
-    [rows, status, part, level, q]
+    [rows, status, part, level, q, unconfirmed]
   );
   const pager = usePage(`${status}|${part}|${level}|${q}`, list.length, PAGE);
   const page = list.slice(pager.from, pager.to);
   const pending = page.filter((r) => !r.checked && !checks.includes(r.name)).map((r) => r.name);
-  const typed = query.trim();
-  const canAdd = typed.length > 0 && typed.length <= 60 && !rows.some((r) => r.name === typed) && !fresh.includes(typed);
+  // The name as it would be added, compared the way two spellings of one name are (a doubled space is the same name).
+  const typed = newDictName(query);
+  const typedName = "name" in typed ? typed.name : "";
+  const canAdd = typedName !== "" && !rows.some((r) => spacedName(r.name) === typedName) && !fresh.some((n) => spacedName(n) === typedName);
+  const nameProblem = "bad" in typed && typed.bad !== "empty" ? NAME_PROBLEMS[typed.bad] : null;
 
   const line = (name: string, row: DictRow | null) => {
     const edit = edits[name] ?? {};
@@ -119,7 +150,7 @@ export function DictSection({
             {name}
           </b>
           <span className="truncate text-xs text-muted-foreground">
-            {!row ? "새 아이템 · 레벨을 적어야 반영" : [changed && "고치는 중", row.checked ? "확인함" : checks.includes(name) ? "확인 표시 대기" : "아직 안 봄", !priceable && "가격 = 위 아이템 목록"].filter(Boolean).join(" · ")}
+            {!row ? "새 아이템 · 레벨을 적어야 반영" : [changed && "고치는 중", row.checked ? "확인함" : checks.includes(name) ? "확인 표시 대기" : waiting(row) ? "확인 전 · 다른 방문자에게 아직 안 감" : "아직 안 봄", !priceable && "가격 = 위 아이템 목록"].filter(Boolean).join(" · ")}
           </span>
         </span>
         <span className="flex items-center justify-end gap-0.5 lg:order-last">
@@ -153,6 +184,7 @@ export function DictSection({
             onChange={(text) => onEdit(name, { level: text })}
             placeholder={row ? String(row.level) : "레벨"}
             suffix="제"
+            invalid={bad.includes("level")}
             className="flex min-w-0 whitespace-nowrap"
             inputClassName={cn("w-full", on("level", row?.level))}
           />
@@ -162,6 +194,7 @@ export function DictSection({
             onChange={(e) => onEdit(name, { part: e.target.value })}
             placeholder="부위"
             maxLength={20}
+            aria-invalid={bad.includes("part") || undefined}
             // 16px on a phone: a smaller input makes iOS zoom the page in on focus.
             className={cn("h-9 w-full min-w-0 rounded-lg border border-control bg-background px-2.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-focus sm:text-[13px]", on("part", row?.part))}
           />
@@ -174,6 +207,7 @@ export function DictSection({
             decimal
             suffix="억"
             disabled={!priceable}
+            invalid={bad.includes("spare")}
             className="flex min-w-0 whitespace-nowrap"
             inputClassName={cn("w-full disabled:opacity-50", on("spare", row?.spareEok))}
           />
@@ -206,6 +240,7 @@ export function DictSection({
           [
             ["all", "전체"],
             ["unchecked", "안 본 것"],
+            ["unconfirmed", "확인 전"],
             ["priced", "가격 있음"],
             ["noicon", "그림 없음"],
             ["blocked", "막은 것"],
@@ -249,12 +284,16 @@ export function DictSection({
           {canAdd && (
             <button
               type="button"
-              onClick={() => onFresh(typed, true)}
+              onClick={() => onFresh(typedName, true)}
               className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-[10px] border border-dashed border-border px-3 text-[13px] font-bold text-muted-foreground hover:border-primary/60 hover:text-foreground"
             >
-              <Plus className="size-4 shrink-0" aria-hidden="true" /> <span className="truncate">“{typed}” 새 아이템으로 넣기</span>
+              <Plus className="size-4 shrink-0" aria-hidden="true" /> <span className="truncate">“{typedName}” 새 아이템으로 넣기</span>
             </button>
           )}
+          {/* Always there, so a screen reader hears the sentence when it appears; out of the layout while empty. */}
+          <p aria-live="polite" className="flex h-9 items-center text-[13px] text-destructive empty:sr-only">
+            {nameProblem}
+          </p>
         </div>
         <Pager page={pager.page} pages={pager.pages} onPage={pager.go} anchor={top} />
       </div>

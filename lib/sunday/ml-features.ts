@@ -4,8 +4,9 @@
 // three columns: the event age (new weeks read by the Cron carry no event name), the weeks since a game update (it came
 // from another site's list) and the lunar-holiday flag (a date list to keep up; the backtest was as good without it).
 // ml-features.test.ts pins the port to the experiment's numbers.
+import { monthLength } from "../days.ts";
 import { bundleTheme, isBigBundle } from "./bundles.ts";
-import type { SundayWeek } from "./history.ts";
+import { weekIndex, type SundayWeek } from "./history.ts";
 import { SEASON_PATCHES, seasonCall, sundayAfter, type SeasonPatch } from "./predict.ts";
 
 /** Columns in file order; `bid` is categorical (bundle index), the rest numeric. */
@@ -59,13 +60,12 @@ function rowsFor(
   types: string[],
   j: number,
   date: string,
-  t: number,
+  T: number,
   bids: string[],
   truth: Set<string> | null,
   patches: SeasonPatch[],
 ): MlRow[] {
   const hist = weeks.slice(0, j);
-  const T = t;
   const app = new Map<string, number[]>();
   const kindLast = new Map<Kind4, number>();
   for (const w of hist) {
@@ -104,10 +104,9 @@ function rowsFor(
     }
   }
   const prevHunt = [...prev].filter((b) => bundleTheme(b) === "hunt").length;
-  const d = new Date(date + "T00:00:00Z");
-  const day = d.getUTCDate();
-  const mon = d.getUTCMonth() + 1;
-  const dim = new Date(Date.UTC(d.getUTCFullYear(), mon, 0)).getUTCDate();
+  const day = Number(date.slice(8, 10));
+  const mon = Number(date.slice(5, 7));
+  const dim = monthLength(date.slice(0, 7));
   const first = day <= 7 ? 1 : 0;
   const lastW = day > dim - 7 ? 1 : 0;
   const vac = mon === 1 || mon === 2 || mon === 7 || mon === 8 || (mon === 12 && day >= 20) ? 1 : 0;
@@ -163,6 +162,5 @@ export function mlRows(
   for (let j = ML_MIN_HISTORY; j < before.length; j++) {
     train.push(...rowsFor(before, types, j, before[j].date, before[j].t, bids, before[j].bundles, patches));
   }
-  const t = Math.round(Date.parse(target) / 604_800_000);
-  return { bids, train, target: rowsFor(before, types, before.length, target, t, bids, null, patches) };
+  return { bids, train, target: rowsFor(before, types, before.length, target, weekIndex(target), bids, null, patches) };
 }

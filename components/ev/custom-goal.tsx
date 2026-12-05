@@ -3,14 +3,14 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus, X } from "lucide-react";
 import { arrowTurn, dashedHover, pct, stepButton } from "@/components/ev/ui";
-import { OPTION_GROUPS, type CustomCond, type SlotOption } from "@/lib/ev/potential";
+import { ALL_STAT_CATS, OPTION_GROUPS, type CustomCond, type SlotOption } from "@/lib/ev/potential";
 import { useFocusAfter } from "@/components/ui/focus-after";
 import { Reveal } from "@/components/ui/reveal";
 import { Digits } from "@/components/ui/digits";
+import { SoftButton } from "@/components/ui/soft-button";
 import { cn } from "@/lib/utils";
 
 const MAX_SETS = 4;
-const STAT_CATS = new Set(["str", "dex", "int", "luk"]);
 const MAX_CONDS = 3;
 
 /** "보스 데미지 60%" · "공격력 +32" · "쓸만한 샤프 아이즈 1줄" (for the goal line). */
@@ -20,15 +20,16 @@ export function condText(option: SlotOption | undefined, min: number): string {
   return `${option.label.replace(/ %$/, "")} ${min}${option.unit}`;
 }
 
-// Off, it looks and acts like a disabled button but keeps the focus: `disabled` under the focus drops it to the page.
-const step = cn(stepButton, "size-10 rounded-lg bg-card aria-disabled:pointer-events-none aria-disabled:opacity-40");
+// Off at the end of the totals, it keeps the focus (SoftButton). No pointer events while off: no hand cursor over a
+// press that does nothing (`disabled:` matches SoftButton's data-disabled; stepButton dims it).
+const step = cn(stepButton, "size-10 rounded-lg bg-card disabled:pointer-events-none");
 
 /** − / + of a row: off at the end of the totals. */
 function Step({ label, off, onPress, children }: { label: string; off: boolean; onPress: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} aria-disabled={off} onClick={() => !off && onPress()} className={step}>
+    <SoftButton type="button" aria-label={label} disabled={off} onClick={onPress} className={step}>
       {children}
-    </button>
+    </SoftButton>
   );
 }
 
@@ -238,7 +239,7 @@ export function CustomGoal({
                   })}
                 </Reveal>
                 {conds.length === 0 && <span className="text-[11px] text-pretty text-muted-foreground">{slotLabel}에 뜨는 옵션만 · 한 세트에 3개까지</span>}
-                {conds.some((c) => STAT_CATS.has(c.cat)) && <span className="text-[11px] text-pretty text-muted-foreground">STR · DEX · INT · LUK % 는 올스탯 % 줄도 더해서 셈</span>}
+                {conds.some((c) => ALL_STAT_CATS.has(c.cat)) && <span className="text-[11px] text-pretty text-muted-foreground">STR · DEX · INT · LUK % 는 올스탯 % 줄도 더해서 셈</span>}
                 {conds.length >= MAX_CONDS && !open && <span className="text-[11px] text-pretty text-muted-foreground">옵션을 누르면 다른 옵션으로 바꿈</span>}
               </div>
             </div>

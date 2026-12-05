@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SUNDAYS } from "./history.ts";
+import { ML_MODEL, mlDataHash } from "./ml.ts";
 import { MODEL_VERSION } from "./predict.ts";
 import { predictionRow } from "./prediction-log.ts";
 import { mergeStored } from "./stored.ts";
+import { getSundayPageData } from "./view.ts";
 
 const nov15 = {
   sunday: "2026-11-15",
@@ -38,4 +40,27 @@ test("prediction row: the Sunday the page predicts, its five picks in page order
     { id: "sol-erda-hunt", p: 0.2016 },
   ]);
   assert.deepEqual(sun.big_days.miracle, { last: "2026-09-27", minWeeks: 8, maxWeeks: 10 });
+});
+
+test("the logged row and the page show the same mix of the model scores (shownPrediction)", () => {
+  const now = new Date("2026-11-10T03:00:00Z");
+  const weeks = SUNDAYS.filter((w) => w.date <= "2026-11-08");
+  const scores = { rune: 0.6, soul: 0.4, "monster-park": 0.1, shining: 0.3 };
+  const ml = [{ sunday: "2026-11-15", model: ML_MODEL, data_end: "2026-11-08", data_hash: mlDataHash(weeks, "2026-11-15"), scores }];
+  const row = predictionRow(weeks, now, ml);
+  const page = getSundayPageData(now, weeks, ml);
+  assert.equal(row.model, `${MODEL_VERSION}+${ML_MODEL}`);
+  assert.equal(page.prediction.ml, true);
+  assert.deepEqual(
+    row.picks.map((x) => x.id),
+    page.prediction.picks.map((x) => x.id),
+  );
+  assert.deepEqual(
+    row.picks.map((x) => x.p),
+    page.prediction.picks.map((x) => Math.round(x.p * 10_000) / 10_000),
+  );
+  // A row made from other weeks is not used by either.
+  const stale = [{ ...ml[0], data_hash: "stale" }];
+  assert.equal(predictionRow(weeks, now, stale).model, MODEL_VERSION);
+  assert.equal(getSundayPageData(now, weeks, stale).prediction.ml, false);
 });

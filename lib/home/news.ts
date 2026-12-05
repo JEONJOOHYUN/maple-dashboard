@@ -24,10 +24,14 @@ const trim = (list: RawNotice[] | undefined): RawNotice[] =>
 // A failed read throws, and a thrown error is not cached.
 const loadRaw = unstable_cache(
   async (): Promise<RawNews> => {
-    const notice = await nexonGet<{ notice: RawNotice[] }>("notice", {});
-    const update = await nexonGet<{ update_notice: RawNotice[] }>("notice-update", {});
-    const event = await nexonGet<{ event_notice: RawNotice[] }>("notice-event", {});
-    const cashshop = await nexonGet<{ cashshop_notice: RawNotice[] }>("notice-cashshop", {});
+    // Asked together: nexonGet already spaces request starts by the key's rate (lib/nexon/api.ts), so four at once
+    // stay well inside it, and the page waits for the slowest list instead of the sum of all four.
+    const [notice, update, event, cashshop] = await Promise.all([
+      nexonGet<{ notice: RawNotice[] }>("notice", {}),
+      nexonGet<{ update_notice: RawNotice[] }>("notice-update", {}),
+      nexonGet<{ event_notice: RawNotice[] }>("notice-event", {}),
+      nexonGet<{ cashshop_notice: RawNotice[] }>("notice-cashshop", {}),
+    ]);
     return { notice: trim(notice.notice), update: trim(update.update_notice), event: trim(event.event_notice), cashshop: trim(cashshop.cashshop_notice) };
   },
   // "-v2": the rows carry the start times (rows cached before them would come back without).

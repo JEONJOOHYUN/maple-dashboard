@@ -3,9 +3,8 @@ import { ExternalLink } from "lucide-react";
 import { PILL_LINK, PillArrow } from "@/components/home/more-link";
 import { NoticeImage } from "@/components/sunday/notice-image";
 import { cn } from "@/lib/utils";
-import type { SundayPageData } from "@/lib/sunday/view";
+import { pct, type SundayHomeData } from "@/lib/sunday/view";
 
-const pct = (p: number) => `${Math.round(p * 100)}%`;
 /** Benefits listed on the tile; a Sunday with more says how many are left ("자세히" has them all). */
 const MAX_ROWS = 4;
 
@@ -16,7 +15,7 @@ const MAX_ROWS = 4;
  * along the bottom, so a Sunday with many benefits does not make the tile much taller (user, 2026-11-22).
  * The whole tile opens /sunday; "공지사항" goes to NEXON's notice, "원본 그림" opens the notice's picture in a window.
  */
-export function SundayHomeCard({ week, prediction }: { week: SundayPageData["thisWeek"]; prediction: SundayPageData["prediction"] }) {
+export function SundayHomeCard({ week, prediction }: { week: SundayHomeData["thisWeek"]; prediction: SundayHomeData["prediction"] }) {
   const recorded = week.recorded;
   const dday = week.daysLeft <= 0 ? "오늘" : `D-${week.daysLeft}`;
   const title = recorded ? recorded.title : (prediction.headline ?? "뚜렷한 테마 없음");

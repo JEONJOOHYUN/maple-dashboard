@@ -6,7 +6,7 @@ import { ThumbCarousel } from "@/components/home/thumb-carousel";
 import { SundayHomeCard } from "@/components/sunday/home-card";
 import { loadHomeNews } from "@/lib/home/news";
 import { loadMlScores, loadSeasonPatches, loadSundayWeeks } from "@/lib/sunday/live";
-import { getSundayPageData } from "@/lib/sunday/view";
+import { getSundayHomeData } from "@/lib/sunday/view";
 
 const NEXON_NEWS = "https://maplestory.nexon.com/News";
 
@@ -18,7 +18,8 @@ export default async function Home() {
   await connection();
   const now = new Date();
   const [weeks, ml, patches, news] = await Promise.all([loadSundayWeeks(), loadMlScores(), loadSeasonPatches(), loadHomeNews(now)]);
-  const sunday = getSundayPageData(now, weeks, ml, patches);
+  // The card's part only: the hit record and the recent weeks belong to /sunday.
+  const sunday = getSundayHomeData(now, weeks, ml, patches);
   return (
     <div className="flex flex-col gap-2">
       <h1 className="sr-only">메이플 대시보드</h1>

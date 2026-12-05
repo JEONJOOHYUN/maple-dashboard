@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ICON_BASE, MAX_NAMES, MAX_REPORT, cleanItem, cleanNames, cleanReport, fillOf, iconCode, iconUrl, reportOf } from "./dict.ts";
+import { ICON_BASE, MAX_NAMES, MAX_REPORT, cleanItem, cleanName, cleanNames, cleanReport, confirms, fillOf, iconCode, iconUrl, reportOf } from "./dict.ts";
 import { itemIcon, resolveItem } from "./items.ts";
 
 const icon = (code: string) => ICON_BASE + code;
@@ -115,4 +115,45 @@ test("a part NEXON spells two ways is saved one way", () => {
   assert.equal(cleanItem({ name: "페어리 하트", level: 100, icon: "", part: "기계 심장" })?.part, "기계심장");
   assert.equal(cleanItem({ name: "리튬 하트", level: 120, icon: "", part: "기계심장" })?.part, "기계심장");
   assert.equal(cleanItem({ name: "앱솔랩스 숄더", level: 160, icon: "", part: "어깨장식" })?.part, "어깨장식");
+});
+
+test("names that are keys of every object are refused everywhere a name comes in", () => {
+  for (const name of ["__proto__", "constructor", "prototype", " __proto__ "]) {
+    assert.equal(cleanName(name), null, name);
+    assert.equal(cleanItem({ name, level: 200, icon: "", part: "" }), null, name);
+  }
+  assert.deepEqual(cleanNames(["__proto__", "constructor", "가"]), ["가"]);
+  // Only the exact words: an item whose name merely holds one is a name like any other.
+  assert.equal(cleanName("constructor 링"), "constructor 링");
+});
+
+test("a report reads only the dictionary's own names, never what every object has", () => {
+  // "toString" is not refused as a name, and a plain object has it through its prototype: it is still "not in the
+  // dictionary", so it is reported, not taken as saved.
+  const rolled = [{ item: "toString", level: 200, part: "" }];
+  assert.deepEqual(reportOf({}, rolled, {}), [{ name: "toString", level: 200, icon: "", part: "" }]);
+  // A reserved name never gets as far as a report.
+  assert.deepEqual(reportOf({}, [{ item: "constructor", level: 200, part: "모자" }], {}), []);
+});
+
+test("a row is confirmed by a second address with the same level", () => {
+  const row = { level: 250, icon: "KEPFIGLI", part: "신발", blocked: false, confirmed: false, firstBy: "aaa" };
+  const same = { level: 250, icon: "KEPFIGLI", part: "신발" };
+  assert.equal(confirms(row, same, "bbb"), true);
+  // The first address cannot confirm its own report, however often it sends it.
+  assert.equal(confirms(row, same, "aaa"), false);
+  // A different level never confirms (and never replaces: the first stays, unconfirmed).
+  assert.equal(confirms(row, { ...same, level: 200 }, "bbb"), false);
+  // A different picture does not either; a missing one on either side does not stand in the way.
+  assert.equal(confirms(row, { ...same, icon: "OTHER" }, "bbb"), false);
+  assert.equal(confirms(row, { ...same, icon: "" }, "bbb"), true);
+  assert.equal(confirms({ ...row, icon: "" }, same, "bbb"), true);
+  // A part is not weighed: the equipment and the potential history name some parts differently.
+  assert.equal(confirms(row, { ...same, part: "방패" }, "bbb"), true);
+  // Blocked or already confirmed rows are left alone, and a report without an address tag confirms nothing.
+  assert.equal(confirms({ ...row, blocked: true }, same, "bbb"), false);
+  assert.equal(confirms({ ...row, confirmed: true }, same, "bbb"), false);
+  assert.equal(confirms(row, same, ""), false);
+  // Rows from before the rule (and rows the admin made) have no first address: any visitor's agreement counts.
+  assert.equal(confirms({ ...row, firstBy: "" }, same, "bbb"), true);
 });

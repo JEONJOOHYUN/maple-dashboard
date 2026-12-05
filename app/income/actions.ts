@@ -1,7 +1,7 @@
 "use server";
 
 import { getMember } from "@/lib/auth/server";
-import { addDays, kstDate } from "@/lib/enhance/kst";
+import { addDays, kstDate } from "@/lib/kst";
 import { syncBoss } from "@/lib/income/boss";
 import type { HuntDay } from "@/lib/income/calc";
 import { cleanDate, cleanDay, cleanPrices, cleanYear } from "@/lib/income/records";

@@ -13,8 +13,7 @@
 // 25% on the big days, 75% on the other bundles, then calibrated); this file stays the statistical part and the fallback.
 import { THEMES, bundleTheme, isBigBundle, type ThemeId } from "./bundles.ts";
 import patchData from "./data/patches.json" with { type: "json" };
-import type { SundayWeek } from "./history.ts";
-import { weekIndex } from "./history.ts";
+import { weekIndex, type SundayWeek } from "./history.ts";
 
 /** Stored with every logged prediction (sunday_predictions.model); change it whenever the scores change. */
 export const MODEL_VERSION = "2026-11-15";

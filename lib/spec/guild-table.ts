@@ -5,6 +5,8 @@ import type { Miss, Tier } from "./check.ts";
 
 /** Longer input is not looked up (a guild name is short; this only keeps junk away from the API). */
 export const MAX_GUILD_NAME = 20;
+/** MapleStory character names are at most 12 characters: anything longer cannot exist, so it is not looked up. */
+export const MAX_CHARACTER_NAME = 12;
 
 /** Keys of the lines that are not one common skill (those are keyed by their own name, e.g. "연합의 의지"). */
 export const SKILL_KEY = {
@@ -63,12 +65,12 @@ export function cellOf(m: Miss): Cell | null {
 }
 
 /** Everything a member missed, counted thing by thing (4 hyper passives = 4). */
-export const missCount = (r: MemberRow) => (r.ok ? r.cells.reduce((s, c) => s + c.n, 0) : 0);
+const missCount = (r: MemberRow) => (r.ok ? r.cells.reduce((s, c) => s + c.n, 0) : 0);
 /**
  * How many columns a member missed. "많이 놓친 순" goes by this first, then by missCount: a character wearing no link
  * at all (a link-holder alt, 2026-11-20 가몽) is 12 links, and by things alone such alts filled the top of the table.
  */
-export const missColumns = (r: MemberRow) => (r.ok ? new Set(r.cells.map((c) => c.key)).size : 0);
+const missColumns = (r: MemberRow) => (r.ok ? new Set(r.cells.map((c) => c.key)).size : 0);
 const byMisses = (a: MemberRow, b: MemberRow) => missColumns(b) - missColumns(a) || missCount(b) - missCount(a);
 
 export type SortBy = "miss" | "level" | "name" | "class" | `col:${string}`;

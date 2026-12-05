@@ -94,3 +94,12 @@ test("matchKey reads a letter O between digits as zero and drops short notes in 
   assert.equal(matchKey("접속 시 'VIP 부스터' 1O개 지급"), "접속시VIP부스터10개지급");
   assert.equal(matchKey("룬 경험치 버프 효과 +100%(기본 경험치의 3배)"), "룬경험치버프효과+100%");
 });
+
+test("a line whose benefit was already found on another line is claimed, not raised as an unknown title", () => {
+  // The second line is closest to the 2배 name but its first digits agree with 3배, which the other line already gave.
+  const names = [{ name: "보상 경험치 2배 증가" }, { name: "보상 경험치 3배 증가" }];
+  const lines: OcrLine[] = [{ t: "3 보상 경험치 2배 증가" }, { t: "보상 경험치 3배 증가" }];
+  const r = matchNotice(lines, "2026-11-29", names);
+  assert.deepEqual(r.items.map((i) => i.name), ["보상 경험치 3배 증가"]);
+  assert.deepEqual(r.review, []);
+});

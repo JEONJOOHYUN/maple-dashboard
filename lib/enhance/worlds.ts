@@ -37,7 +37,7 @@ export function groupTallies(items: { world: string; spent: number }[]): GroupTa
 }
 
 /** A stretch of one character's star force tries in one world. */
-export type WorldRun = { from: number; to: number; world: string };
+type WorldRun = { from: number; to: number; world: string };
 
 /** Each character's tries as runs of one world, oldest first. */
 export function worldRuns(tries: { t: number; who: string; world: string }[]): Map<string, WorldRun[]> {

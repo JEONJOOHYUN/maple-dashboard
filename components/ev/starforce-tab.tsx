@@ -18,6 +18,7 @@ import {
 import {
   CUSTOM_LEVEL,
   MULTIPLIERS,
+  SPARE_EOK,
   itemImage,
 } from "@/lib/ev/defaults";
 import { market, starItems, type StarGroup } from "@/lib/site-values/values";
@@ -164,7 +165,7 @@ export function StarforceTab() {
   const [unit, setUnit] = useState<"meso" | "won">("meso");
   const [rateText, setRateText] = useState(String(defaultRate));
   const [spareText, setSpareText] = useState(
-    String(findItem(DEFAULT_ITEM)?.spareEok ?? 10),
+    String(findItem(DEFAULT_ITEM)?.spareEok ?? SPARE_EOK),
   );
   const [start, setStart] = useState(12);
   const [more, setMore] = useState(false);
@@ -178,8 +179,11 @@ export function StarforceTab() {
   const tableClass = cn(ZEBRA_SCROLL, rangeWide === null ? "hidden @min-[32.5rem]:block" : "block");
   const [quoteBox, quoteSteps] = useBoxSteps(QUOTE_STEPS);
   const quoteWide = quoteSteps === null ? null : quoteSteps >= 1;
-  const [mult, setMult] = useState(1.07);
+  // The multiplier is read from its field on every render (no second number kept beside it): clearing the field or
+  // typing 0 used to leave the quote on the last good value while the field showed something else.
   const [multText, setMultText] = useState("1.07");
+  const multTyped = parseNum(multText, 1);
+  const mult = multTyped > 0 ? multTyped : 1;
   const [cart, setCart] = useState<CartItem[]>([]);
   // Quote rows opened in the narrow list (ids).
   const [openRows, setOpenRows] = useState<string[]>([]);
@@ -208,7 +212,7 @@ export function StarforceTab() {
   const rate = parseNum(rateText, defaultRate);
   const spareMeso = parseNum(spareText, 0) * 1e8;
 
-  // Cheap (30 steps): recomputed every render, the React compiler memoizes it.
+  // Recomputed on every render, not memoized: 30 steps is cheap work.
   const options: StarOptions = {
     level,
     maxStar: itemMax,
@@ -221,7 +225,9 @@ export function StarforceTab() {
     protect: optimize ? "auto" : protect,
     restore: optimize ? "auto" : restore,
   };
-  const steps = level > 0 ? starSteps(options) : [];
+  // "목록에 없는 장비" with no level yet: no rows (they would all read 0 meso and could still go in the quote).
+  const noLevel = level < 1;
+  const steps = noLevel ? [] : starSteps(options);
 
   const recommended = {
     protect: steps.filter((s) => s.protect).map((s) => s.star),
@@ -235,7 +241,7 @@ export function StarforceTab() {
   const fold = Math.max(22, startStar + 3);
   const lastRow = moreShown ? maxStar : Math.min(maxStar, fold);
   const allRows = [];
-  for (let to = startStar + 1; to <= maxStar; to++) {
+  for (let to = startStar + 1; !noLevel && to <= maxStar; to++) {
     const from = view === "cum" ? startStar : to - 1;
     allRows.push({ from, to, ...starRange(steps, from, to) });
   }
@@ -244,12 +250,9 @@ export function StarforceTab() {
   /** The rows "더 보기" opens: their room is kept under the button, so opening them never makes the panel taller. */
   const foldedRows = allRows.filter((r) => r.to > lastRow);
 
-  const money = (meso: number) =>
-    unit === "won"
-      ? `${koreanUnits((meso / 1e8) * rate)}원`
-      : eok(meso);
   const won = (meso: number) =>
     `${koreanUnits((meso / 1e8) * rate)}원`;
+  const money = (meso: number) => (unit === "won" ? won(meso) : eok(meso));
   const condText = (o: StarOptions) =>
     [
       EVENTS.find((e) => e.id === o.event)!.label,
@@ -275,6 +278,11 @@ export function StarforceTab() {
     }),
     { meso: 0, destroys: 0, tries: 0 },
   );
+
+  const removeFromCart = (id: string) => setCart((prev) => prev.filter((x) => x.id !== id));
+  // The quote's last lines, on the page and in the picture alike.
+  const finalTitle = `최종 견적 (×${mult})`;
+  const beforeMult = `배율 전 ${eok(sum.meso)} 메소 · ${won(sum.meso)}`;
 
   const add = (from: number, to: number) =>
     setCart((prev) => [
@@ -328,10 +336,10 @@ export function StarforceTab() {
           tries: avg(sum.tries, 1),
         },
         final: {
-          title: `최종 견적 (×${mult})`,
+          title: finalTitle,
           meso: `${eok(sum.meso * mult)} 메소`,
           won: won(sum.meso * mult),
-          before: `배율 전 ${eok(sum.meso)} 메소 · ${won(sum.meso)}`,
+          before: beforeMult,
         },
     };
     const result = await copyImage(
@@ -496,7 +504,7 @@ export function StarforceTab() {
               <b>{itemName}</b>
               <span className="text-muted-foreground">
                 {" "}
-                · Lv.{level} · 노작값 {eok(parseNum(spareText, 0) * 1e8)}
+                · Lv.{level} · 노작값 {eok(spareMeso)}
               </span>
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -673,7 +681,10 @@ export function StarforceTab() {
               className="w-full sm:w-64"
             />
           </div>
-          <div ref={rangeBox} className="@container">
+          {noLevel && (
+            <p className="py-6 text-center text-[13px] text-muted-foreground">장비 레벨 입력</p>
+          )}
+          <div ref={rangeBox} className={cn("@container", noLevel && "hidden")}>
           <div ref={moreBoxRef}>
             {/*
               Narrower than the table (phones, a narrow window) each range takes two lines (user, 2026-11-22): the range,
@@ -855,7 +866,7 @@ export function StarforceTab() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => setCart((prev) => prev.filter((x) => x.id !== c.id))}
+                              onClick={() => removeFromCart(c.id)}
                               aria-label={`${c.item} ${c.from} → ${c.to}성 빼기`}
                               className="relative h-7 shrink-0 rounded-md tile-edge px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out after:absolute after:-inset-1.5 hover:text-destructive active:scale-[0.96]"
                             >
@@ -920,9 +931,7 @@ export function StarforceTab() {
                       <td className="py-1 text-right">
                         <button
                           type="button"
-                          onClick={() =>
-                            setCart((prev) => prev.filter((x) => x.id !== c.id))
-                          }
+                          onClick={() => removeFromCart(c.id)}
                           aria-label={`${c.item} 빼기`}
                           // 28px to look at, 40px to press (the row is 52px tall).
                           className="relative inline-flex size-7 items-center justify-center rounded-md text-muted-foreground after:absolute after:-inset-1.5 hover:bg-muted hover:text-destructive"
@@ -965,10 +974,7 @@ export function StarforceTab() {
                 <Chip
                   key={m}
                   on={mult === m}
-                  onClick={() => {
-                    setMult(m);
-                    setMultText(m.toFixed(2));
-                  }}
+                  onClick={() => setMultText(m.toFixed(2))}
                   className="px-0 font-num text-sm"
                 >
                   ×{m.toFixed(2)}
@@ -980,29 +986,21 @@ export function StarforceTab() {
                   label="배율 직접 입력"
                   value={multText}
                   decimal
-                  onChange={(t) => {
-                    setMultText(t);
-                    const v = parseFloat(t);
-                    if (v > 0) setMult(v);
-                  }}
+                  onChange={setMultText}
                   inputClassName="w-full"
                 />
               </label>
             </div>
           </Panel>
           <div className={cn(RESULT_SHELL, "gap-1")}>
-            <span className="text-[13px] font-semibold">
-              최종 견적 (×{mult})
-            </span>
+            <span className="text-[13px] font-semibold">{finalTitle}</span>
             <span className="font-num text-[30px] leading-tight font-bold">
               <Digits>{eok(sum.meso * mult)}</Digits> 메소
             </span>
             <span className="font-num text-base font-bold">
               <Digits>{won(sum.meso * mult)}</Digits>
             </span>
-            <span className="text-xs font-semibold opacity-80">
-              배율 전 {eok(sum.meso)} 메소 · {won(sum.meso)}
-            </span>
+            <span className="text-xs font-semibold opacity-80">{beforeMult}</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <SoftButton

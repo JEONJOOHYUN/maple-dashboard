@@ -12,6 +12,9 @@ import { allowAttempt } from "@/lib/rate-limit";
 export async function enhanceAccounts(): Promise<{ id: string; name: string; ok: boolean }[] | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
+  // Asked once per opening of the page: 60 in 10 minutes is far above a person. Refused = "failed", which the
+  // page already takes as "no accounts to offer" (a pasted key still works).
+  if (!(await allowAttempt([{ name: "enhance:accounts", value: member.id, max: 60, windowSeconds: 600 }]))) return "failed";
   return (await memberAccounts(member.id)) ?? "failed";
 }
 

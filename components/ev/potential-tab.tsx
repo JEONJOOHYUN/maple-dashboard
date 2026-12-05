@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, Minus, Plus } from "lucide-react";
-import { Label, LuckRow, NumberField, Panel, Segment, Switch, arrowTurn, count, eok, parseNum, pct, stepButton } from "@/components/ev/ui";
+import { Minus, Plus } from "lucide-react";
+import { Label, LuckRow, NumberField, Panel, Segment, Switch, count, eok, parseNum, pct, stepButton } from "@/components/ev/ui";
+import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { CustomGoal, condText } from "@/components/ev/custom-goal";
 import { STAT_CONV_DEFAULT } from "@/lib/ev/defaults";
 import { creditShop } from "@/lib/site-values/values";
@@ -89,6 +90,83 @@ const ADD_GOALS: { id: AddWeaponGoal; label: (need: number, a: string) => string
   { id: "a3", label: (_, a) => `${a} 3줄` },
 ];
 
+/**
+ * A goal counted with − / +: the weapon line counts and the glove · hat combo use the same row. `wide` = room for a
+ * unit after the number ("3초"). SoftButton: a button that turns off at its end under a press keeps the focus.
+ */
+function StepperRow({
+  label,
+  note,
+  value,
+  wide,
+  canDown,
+  canUp,
+  onDown,
+  onUp,
+}: {
+  label: string;
+  note: string;
+  value: string | number;
+  wide?: boolean;
+  canDown: boolean;
+  canUp: boolean;
+  onDown: () => void;
+  onUp: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex min-w-0 flex-col">
+        <b className="text-[13px]">{label}</b>
+        {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <SoftButton type="button" aria-label={`${label} 줄이기`} disabled={!canDown} onClick={onDown} className={smallStep}>
+          <Minus size={14} aria-hidden="true" />
+        </SoftButton>
+        <b className={cn("text-center font-num", wide ? "w-10" : "w-6")}>
+          <Digits>{value}</Digits>
+        </b>
+        <SoftButton type="button" aria-label={`${label} 늘리기`} disabled={!canUp} onClick={onUp} className={smallStep}>
+          <Plus size={14} aria-hidden="true" />
+        </SoftButton>
+      </span>
+    </div>
+  );
+}
+
+/** The attack % goals of additional weapon potential and of souls: each chip with its chance per try. */
+function AddGoalChips({
+  value,
+  onChange,
+  need,
+  chance,
+}: {
+  value: AddWeaponGoal;
+  onChange: (goal: AddWeaponGoal) => void;
+  /** Attack % the "21%" goals ask for on this table (top value + next one). */
+  need: number;
+  chance: (goal: AddWeaponGoal) => number;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      {ADD_GOALS.map((g) => (
+        <button
+          key={g.id}
+          type="button"
+          aria-pressed={value === g.id}
+          onClick={() => onChange(g.id)}
+          className={cn("flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left", value === g.id ? "border-primary bg-primary-soft text-primary-text" : pickable)}
+        >
+          <b className="text-[13px]">{g.label(need, "공/마")}</b>
+          <span className="font-num text-[11px] text-muted-foreground">
+            <Digits>{pct(chance(g.id))}</Digits>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function PotentialTab() {
   // What a prime cube sells for now (the credit shop of the MVP page; the admin page changes it).
   const shop = creditShop(useSiteValues());
@@ -135,6 +213,13 @@ export function PotentialTab() {
     convText.allPct !== undefined;
   const [customMin, setCustomMin] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});
+  /** A new slot starts its goals over: emblems have no boss line, gloves and hats count other lines. */
+  const pickSlot = (id: string) => {
+    setSlotId(id);
+    setCombo({ lines: 1, stat: 1 });
+    setMin({ a: 0, b: 0, i: 0, v: 3 });
+    setTier("v3");
+  };
 
   const slot = SLOTS.find((s) => s.id === slotId)!;
   const soul = slot.kind === "soul";
@@ -186,9 +271,10 @@ export function PotentialTab() {
   const sumTargets: { label: string; sub: string; goal: SumGoal }[] = useMemo(() => {
     if (!refRows) return [];
     if (target === "stat") {
-      const chips = practicalTargets(refRows, { conv: statConv, attack, main: statMain }, kind === "add" ? 2 : 3).map((n) => ({ label: `${n}%`, sub: "이상", goal: { type: "stat", min: n, conv: statConv, attack, main: statMain } as SumGoal }));
+      const stat = (min: number): SumGoal => ({ type: "stat", min, conv: statConv, attack, main: statMain });
+      const chips = practicalTargets(refRows, { conv: statConv, attack, main: statMain }, kind === "add" ? 2 : 3).map((n) => ({ label: `${n}%`, sub: "이상", goal: stat(n) }));
       const own = parseNum(customMin, 0);
-      return own > 0 ? [...chips, { label: `${own}%`, sub: "직접", goal: { type: "stat", min: own, conv: statConv, attack, main: statMain } as SumGoal }] : chips;
+      return own > 0 ? [...chips, { label: `${own}%`, sub: "직접", goal: stat(own) }] : chips;
     }
     if (target === "cool") return [2, 3, 4, 5, 6].map((n) => ({ label: `−${n}초`, sub: "이상", goal: { type: "cool", min: n } as SumGoal }));
     if (target === "crit") return [1, 2, 3].map((n) => ({ label: `${n}줄`, sub: best.cd ? `+${best.cd * n}%` : "", goal: { type: "crit", lines: n } as SumGoal }));
@@ -237,6 +323,10 @@ export function PotentialTab() {
   const optGrade = grade === "rare" || grade === "epic" ? null : grade;
   // Table the weapon chips show their chance with (the meso reset's, as its result card).
   const blackRows = optGrade ? lineTables("black", optGrade, slotId, level) : null;
+  // Additional weapon potential: the chips' table (the meso reset's) and the attack % its "21%" goals ask for. The goal
+  // line reads the same number: a unique weapon asks 15 %, a Lv.250 legendary one 23 %, not always 21.
+  const addRows = weaponLike && kind === "add" && optGrade ? lineTables("white", optGrade, slotId, level) : null;
+  const addNeed = addRows ? addWeaponNeed(addRows, attack) : 21;
   const custom = goal === "opt" && !soul && !!optGrade && mode === "custom";
   const soulRows = soul ? lineTables("soul", grade, "soul", soulStage) : null;
   const soulNeed = soulRows ? addWeaponNeed(soulRows, attack) : 0;
@@ -258,10 +348,7 @@ export function PotentialTab() {
   }
 
   function optionChance(cube: CubeId): number {
-    if (soul) {
-      const rows = lineTables("soul", grade, "soul", soulStage);
-      return rows ? addWeaponChance(rows, attack, addGoal, false, SOUL_EXTRA) : 0;
-    }
+    if (soul) return soulRows ? addWeaponChance(soulRows, attack, addGoal, false, SOUL_EXTRA) : 0;
     if (!optGrade) return 0;
     const prime = CUBES.find((c) => c.id === cube)?.fixFirst ?? false;
     if (prime && optGrade !== "legendary") return 0;
@@ -345,7 +432,7 @@ export function PotentialTab() {
                 .join(" 또는 ") || "옵션 고르기"
             }`
         : weaponLike && kind === "add"
-          ? `에디셔널 ${GRADE_LABEL[grade]} ${slot.label} · ${ADD_GOALS.find((g) => g.id === addGoal)!.label(21, "공/마")}`
+          ? `에디셔널 ${GRADE_LABEL[grade]} ${slot.label} · ${ADD_GOALS.find((g) => g.id === addGoal)!.label(addNeed, "공/마")}`
           : weaponLike
           ? `${GRADE_LABEL[grade]} ${slot.label} · ${
               [
@@ -387,12 +474,8 @@ export function PotentialTab() {
           value={group}
           onChange={(g) => {
             setGroup(g);
-            setCombo({ lines: 1, stat: 1 });
-            const first = SLOTS.find((s) => s.group === g)!;
-            setSlotId(first.id);
+            pickSlot(SLOTS.find((s) => s.group === g)!.id);
             setChosen(null);
-            setMin({ a: 0, b: 0, i: 0, v: 3 });
-            setTier("v3");
           }}
           options={GROUPS.map((g) => ({ id: g.id, label: `${g.label} ${SLOTS.filter((s) => s.group === g.id).length}` }))}
         />
@@ -403,14 +486,10 @@ export function PotentialTab() {
               type="button"
               aria-pressed={s.id === slotId}
               onClick={() => {
-                setCombo({ lines: 1, stat: 1 });
-                setSlotId(s.id);
+                pickSlot(s.id);
                 // Gloves are usually rolled for critical damage.
                 setExtra(s.id === "gloves" ? "crit" : "stat");
                 setTargetIdx(1);
-                // Emblems have no boss line; drop goals the new slot cannot show.
-                setMin({ a: 0, b: 0, i: 0, v: 3 });
-                setTier("v3");
               }}
               className={cn(
                 "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-left",
@@ -560,30 +639,7 @@ export function PotentialTab() {
             )}
             {kind === "add" && (
               <div className="flex flex-col gap-1.5">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {ADD_GOALS.map((g) => {
-                    const rows = lineTables("white", optGrade, slotId, level);
-                    const p = rows ? addWeaponChance(rows, attack, g.id) : 0;
-                    const need = rows ? addWeaponNeed(rows, attack) : 21;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        aria-pressed={addGoal === g.id}
-                        onClick={() => setAddGoal(g.id)}
-                        className={cn(
-                          "flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left",
-                          addGoal === g.id ? "border-primary bg-primary-soft text-primary-text" : pickable
-                        )}
-                      >
-                        <b className="text-[13px]">{g.label(need, "공/마")}</b>
-                        <span className="font-num text-[11px] text-muted-foreground">
-                          <Digits>{pct(p)}</Digits>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <AddGoalChips value={addGoal} onChange={setAddGoal} need={addNeed} chance={(id) => (addRows ? addWeaponChance(addRows, attack, id) : 0)} />
               </div>
             )}
             {kind === "main" && picked.includes("prime") && optGrade === "legendary" && (
@@ -606,35 +662,16 @@ export function PotentialTab() {
               </Label>
             )}
             {kind === "main" && steppers.map(([k, label, note]) => (
-              <div key={k} className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 flex-col">
-                  <b className="text-[13px]">{label}</b>
-                  {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <SoftButton
-                    type="button"
-                    aria-label={`${label} 줄이기`}
-                    disabled={min[k] <= 0}
-                    onClick={() => setMin({ ...min, [k]: Math.max(0, min[k] - 1) })}
-                    className={smallStep}
-                  >
-                    <Minus size={14} aria-hidden="true" />
-                  </SoftButton>
-                  <b className="w-6 text-center font-num">
-                    <Digits>{min[k]}</Digits>
-                  </b>
-                  <SoftButton
-                    type="button"
-                    aria-label={`${label} 늘리기`}
-                    disabled={min[k] >= 3}
-                    onClick={() => setMin({ ...min, [k]: Math.min(3, min[k] + 1) })}
-                    className={smallStep}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                  </SoftButton>
-                </span>
-              </div>
+              <StepperRow
+                key={k}
+                label={label}
+                note={note}
+                value={min[k]}
+                canDown={min[k] > 0}
+                canUp={min[k] < 3}
+                onDown={() => setMin({ ...min, [k]: Math.max(0, min[k] - 1) })}
+                onUp={() => setMin({ ...min, [k]: Math.min(3, min[k] + 1) })}
+              />
             ))}
             {kind === "main" && (
               <Switch on={ied} onChange={setIed} label="방무도 유효 줄로 치기" />
@@ -715,37 +752,23 @@ export function PotentialTab() {
                     // An all stat % line raises the main stat too, so it counts as a main stat line (user, 2026-11-12).
                     ["stat", `${mainName} 줄`, mainStat === "str" ? `주스탯 ${lowest("str")}% 이상 · 올스탯 포함` : `${mainName} ${lowest(mainStat)}% 이상`],
                   ] as const
-                ).map(([k, label, note]) => (
-                  <div key={k} className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 flex-col">
-                      <b className="text-[13px]">{label}</b>
-                      <span className="text-[11px] text-muted-foreground">{note}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <SoftButton
-                        type="button"
-                        aria-label={`${label} 줄이기`}
-                        disabled={!comboFits(comboWith(k, (k === "lines" ? special : combo.stat) - 1))}
-                        onClick={() => setComboPart(k, (k === "lines" ? special : combo.stat) - 1)}
-                        className={smallStep}
-                      >
-                        <Minus size={14} aria-hidden="true" />
-                      </SoftButton>
-                      <b className={cn("text-center font-num", k === "lines" && bySeconds ? "w-10" : "w-6")}>
-                        <Digits>{k === "lines" ? (bySeconds ? `${special}초` : special) : combo.stat}</Digits>
-                      </b>
-                      <SoftButton
-                        type="button"
-                        aria-label={`${label} 늘리기`}
-                        disabled={!comboFits(comboWith(k, (k === "lines" ? special : combo.stat) + 1))}
-                        onClick={() => setComboPart(k, (k === "lines" ? special : combo.stat) + 1)}
-                        className={smallStep}
-                      >
-                        <Plus size={14} aria-hidden="true" />
-                      </SoftButton>
-                    </span>
-                  </div>
-                ))}
+                ).map(([k, label, note]) => {
+                  const at = k === "lines" ? special : combo.stat;
+                  const seconds = k === "lines" && bySeconds;
+                  return (
+                    <StepperRow
+                      key={k}
+                      label={label}
+                      note={note}
+                      value={seconds ? `${special}초` : at}
+                      wide={seconds}
+                      canDown={comboFits(comboWith(k, at - 1))}
+                      canUp={comboFits(comboWith(k, at + 1))}
+                      onDown={() => setComboPart(k, at - 1)}
+                      onUp={() => setComboPart(k, at + 1)}
+                    />
+                  );
+                })}
                 <span className="text-[11px] text-pretty text-muted-foreground">
                   {comboRest ? `나머지 ${comboRest}줄은 아무 옵션이어도 됨` : "3줄 모두 지정"} · 합쳐서 3줄까지
                 </span>
@@ -785,23 +808,13 @@ export function PotentialTab() {
               </label>
             )}
             {target === "stat" && (statMain === "str" || saleOn) && (
-              <div className="flex flex-col gap-2 tile-sm p-2.5">
-                {/* A line of words to look at; the press area reaches 8px past it (as far as the fields under it). */}
-                <button
-                  type="button"
-                  onClick={() => setConvOpen((o) => !o)}
-                  aria-expanded={convOpen}
-                  className="relative flex items-center gap-1 self-start text-[12px] font-bold after:absolute after:-inset-2 hover:text-primary-text"
-                >
-                  <ChevronDown size={14} className={cn("-ml-0.5 shrink-0", arrowTurn, convOpen && "rotate-180")} aria-hidden="true" />
-                  환산 기준
-                  {!convOpen && (
-                    <span className="font-normal text-muted-foreground transition-opacity duration-200 ease-out starting:opacity-0">
-                      · {convChanged ? "바꾼 값 사용 중" : "기본값"}
-                    </span>
-                  )}
-                </button>
-                <Reveal open={convOpen} className="flex flex-col gap-2">
+              <ConvDisclosure
+                title="환산 기준"
+                open={convOpen}
+                onToggle={() => setConvOpen((o) => !o)}
+                changed={convChanged}
+                onReset={() => setConvText(CONV_TEXT_DEFAULT)}
+              >
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {(
                     [
@@ -845,13 +858,7 @@ export function PotentialTab() {
                     </label>
                   ))}
                 </div>
-                <span className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-muted-foreground">
-                  <button type="button" onClick={() => setConvText(CONV_TEXT_DEFAULT)} className="relative rounded tile-edge px-2 py-0.5 whitespace-nowrap after:absolute after:-inset-2">
-                    기본값으로
-                  </button>
-                </span>
-                </Reveal>
-              </div>
+              </ConvDisclosure>
             )}
           </div>
         )}
@@ -867,29 +874,12 @@ export function PotentialTab() {
               onChange={(v) => setSoulStage(Number(v))}
               options={[1, 2, 3, 4].map((n) => ({ id: String(n), label: `${n}단계` }))}
             />
-            <div className="grid grid-cols-3 gap-1.5">
-              {ADD_GOALS.map((g) => {
-                const rows = lineTables("soul", grade, "soul", soulStage);
-                const p = rows ? addWeaponChance(rows, attack, g.id, false, SOUL_EXTRA) : 0;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    aria-pressed={addGoal === g.id}
-                    onClick={() => setAddGoal(g.id)}
-                    className={cn(
-                      "flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left",
-                      addGoal === g.id ? "border-primary bg-primary-soft text-primary-text" : pickable
-                    )}
-                  >
-                    <b className="text-[13px]">{g.label(soulNeed, "공/마")}</b>
-                    <span className="font-num text-[11px] text-muted-foreground">
-                      <Digits>{pct(p)}</Digits>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <AddGoalChips
+              value={addGoal}
+              onChange={setAddGoal}
+              need={soulNeed}
+              chance={(id) => (soulRows ? addWeaponChance(soulRows, attack, id, false, SOUL_EXTRA) : 0)}
+            />
           </div>
         )}
 

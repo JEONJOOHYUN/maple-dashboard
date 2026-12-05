@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Digits } from "@/components/ui/digits";
 import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
-import { addDays } from "@/lib/enhance/kst";
-import { koreanUnits } from "@/lib/format";
-import { dayHunt, huntMeso, huntWeeks, weekOf, wonOf, type HuntDay } from "@/lib/income/calc";
+import { addDays } from "@/lib/kst";
+import { formatNumber, koreanUnits } from "@/lib/format";
+import { dayHunt, huntWeeks, weekOf, type HuntDay } from "@/lib/income/calc";
 import { heldOf, textOfMeso, type DayInput } from "@/lib/income/records";
 import { cn } from "@/lib/utils";
 import { dateOf, dayLabel, money, weekdayLetter, type Unit } from "./format";
@@ -124,7 +124,7 @@ function DayRow({ d, unit, editing, onEdit, onSave, onRemove }: { d: HuntDay; un
           <Digits>{koreanUnits(d.meso)}</Digits>
         </span>
         <span className="text-right font-num text-sm text-muted-foreground max-sm:hidden">
-          <Digits>{`${d.shards.toLocaleString("ko-KR")}개`}</Digits>
+          <Digits>{`${formatNumber(d.shards)}개`}</Digits>
         </span>
         <span className="text-right font-num text-sm whitespace-nowrap">{money(dayHunt(d), unit)}</span>
         <button
@@ -161,7 +161,8 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
   // Taking a day out cannot be undone: the button asks once more.
   const [sure, setSure] = useState(false);
   const { meso, shards, over, overMeso, overShards } = heldOf(mesoText, shardText);
-  const total = huntMeso({ ...d, meso, shards });
+  // The day at its own prices, as the list above shows it (dayHunt): typing a number previews that line.
+  const total = dayHunt({ ...d, meso, shards });
   const [mesoId, shardsId, overId] = [useId(), useId(), useId()];
   const run = async (what: "save" | "remove") => {
     // Over a limit, "저장" stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
@@ -193,7 +194,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
         </label>
         <div className={CELL}>
           사냥 수익
-          <span className="flex h-11 items-center font-num text-[22px] whitespace-nowrap text-primary-text">{money({ meso: total, won: wonOf(total, d.wonPerEok) }, unit)}</span>
+          <span className="flex h-11 items-center font-num text-[22px] whitespace-nowrap text-primary-text">{money(total, unit)}</span>
         </div>
       </div>
       {nothingRead(shot) && <Problem>캡처에서 숫자를 못 읽었어요</Problem>}

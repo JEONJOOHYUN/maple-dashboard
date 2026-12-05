@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AlertCircle, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { eok } from "@/components/ev/ui";
+import { Card, Empty } from "@/components/enhance/parts";
 import { BELOW } from "@/components/ui/menu-select";
 import { SteadyText } from "@/components/ui/steady-text";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
@@ -15,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon } from "@/components/ui/swap-icon";
 import type { ApiErrorKind } from "@/lib/enhance/client";
 import { plainName } from "@/lib/enhance/dict";
-import { addDays, kstDate } from "@/lib/enhance/kst";
+import { DAY, addDays, dayStart, kstDate, kstStamp } from "@/lib/kst";
 import type { HistorySync, SyncSnap } from "@/lib/enhance/sync";
 import { GROUP_LABEL, WORLD_GROUPS, type GroupTally, type WorldGroup } from "@/lib/enhance/worlds";
 import { useNow } from "@/lib/use-now";
@@ -49,7 +50,7 @@ const dateInput = "h-8 rounded-md border border-border bg-background px-2 text-b
 const plainButton =
   "relative h-8 tile-sm px-2.5 text-[13px] text-foreground outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus";
 
-export type PeriodState = ReturnType<typeof usePeriod>;
+type PeriodState = ReturnType<typeof usePeriod>;
 
 /** The period both boards look at (kept in the browser, so the two tabs and the next visit agree). */
 export function usePeriod() {
@@ -68,6 +69,13 @@ export function usePeriod() {
   return { period, setPeriod, custom, setCustom, today, oldest, from, to, label };
 }
 
+/** The records of the period, `from` 00:00 to the end of `to` (KST days). */
+export function inPeriodOf<R extends { t: number }>(rows: R[], from: string, to: string): R[] {
+  const start = dayStart(from);
+  const end = dayStart(to) + DAY;
+  return rows.filter((r) => r.t >= start && r.t < end);
+}
+
 /** Runs the sync for the period. `refresh()` asks NEXON again even when today was fetched a moment ago; a period change does not. */
 export function useSync<T extends { t: number; who: string; item: string }>(sync: HistorySync<T>, from: string, to: string, serverSnapshot: () => SyncSnap<T>) {
   const snap = useSyncExternalStore(sync.subscribe, sync.getSnapshot, serverSnapshot);
@@ -84,21 +92,21 @@ export function useSync<T extends { t: number; who: string; item: string }>(sync
 
 /**
  * Rows (user, 2026-11-13). First: `lead` (the star force · potential switch) on the left, when the records were
- * read and the refresh button on the right. Second, under the switch: the period buttons on the left, `aside` (the
+ * read (`at`, ms; 0 = not yet) and the refresh button on the right. Second, under the switch: the period buttons on the left, `aside` (the
  * "계산 기준" button) on the right. The date fields come last. The world groups are not here: they are the top
  * line of the summary card (WorldStrip).
  * Changing or forgetting the key is in the menu next to the page title.
  */
 export function PeriodBar({
   state,
-  status,
+  at,
   loading,
   onRefresh,
   lead,
   aside,
 }: {
   state: PeriodState;
-  status: ReactNode;
+  at: number;
   loading: boolean;
   onRefresh: () => void;
   lead?: ReactNode;
@@ -110,7 +118,7 @@ export function PeriodBar({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {lead}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {!loading && status}
+          {!loading && at > 0 && <span>{kstStamp(at)} 조회</span>}
           <SoftButton type="button" onClick={onRefresh} disabled={loading} className={cn(plainButton, "inline-flex items-center gap-1.5 pl-2 disabled:opacity-50")}>
             <SwapIcon on={loading} from={<RefreshCw className="size-3.5" aria-hidden="true" />} to={<Spinner size={14} />} />
             새로 고침
@@ -179,7 +187,7 @@ export function useKnownGroups(account: string, tallies: GroupTally[]): GroupTal
 
 /** Nothing to tell apart when every record is a regular-world one. A seasonal or event group shows even alone:
  * that is how one sees what the records are, and the only place to leave them out. */
-export const worldsShown = (tallies: GroupTally[], off: WorldGroup[]) => !tallies.every((t) => t.id === "regular" && !off.includes(t.id));
+const worldsShown = (tallies: GroupTally[], off: WorldGroup[]) => !tallies.every((t) => t.id === "regular" && !off.includes(t.id));
 
 /**
  * 일반 · 챌린저스 · 버닝 · 이벤트, as the top line of the summary card (user, 2026-11-13: they filter the numbers of
@@ -213,7 +221,7 @@ function WorldChips({ tallies, off, onToggle }: { tallies: GroupTally[]; off: Wo
             )}
           >
             <SteadyText>{GROUP_LABEL[id]}</SteadyText>
-            {spent > 0 && <span className="font-num text-xs font-medium">{eok(spent)}</span>}
+            {spent > 0 && <span className="font-num text-xs font-semibold">{eok(spent)}</span>}
           </button>
         );
       })}
@@ -297,26 +305,63 @@ export function SyncBanners({ snap, unit, onRetry, onForget }: { snap: Pick<Sync
       {/* The same corners as the loading tile it takes the place of. */}
       {!!error && (
         <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[1rem] border border-destructive/40 bg-destructive/10 px-4 py-3 text-[13px]">
-        {error && (
-          <>
-            <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
-            <span className="min-w-0 flex-1 basis-48 font-semibold">{ERRORS[error]}</span>
-            <button type="button" onClick={error === "badKey" ? onForget : onRetry} className={cn(plainButton, "px-3 font-semibold")}>
-              {error === "badKey" ? "키 다시 입력" : "다시 시도"}
-            </button>
-          </>
-        )}
-      </div>
+          <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+          <span className="min-w-0 flex-1 basis-48 font-semibold">{ERRORS[error]}</span>
+          <button type="button" onClick={error === "badKey" ? onForget : onRetry} className={cn(plainButton, "px-3 font-semibold")}>
+            {error === "badKey" ? "키 다시 입력" : "다시 시도"}
+          </button>
+        </div>
       )}
     </>
   );
 }
 
+/**
+ * What a board shows when nothing of the period is counted: once the records are in (`done`), a note that only
+ * switched-off world groups have any (`any`, with the groups to switch them back on), or `empty`.
+ */
+export function NothingCounted({ done, any, tallies, off, onToggle, empty }: { done: boolean; any: boolean; tallies: GroupTally[]; off: WorldGroup[]; onToggle: (id: WorldGroup) => void; empty: string }) {
+  if (!done) return null;
+  return any ? (
+    <Card>
+      <WorldStrip tallies={tallies} off={off} onToggle={onToggle} />
+      <p className="px-5 py-10 text-center text-sm text-muted-foreground">꺼 둔 월드의 기록만 있음</p>
+    </Card>
+  ) : (
+    <Empty>{empty}</Empty>
+  );
+}
+
+/** The top of a board's summary card: the meso spent in the period, the big number, and the board's boxes next to it. */
+export function SpentSummary({ label, spent, tiles, grid }: { label: string; spent: number; tiles: { label: string; value: string; css?: string }[]; grid: string }) {
+  return (
+    <div className="grid items-end gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:p-7">
+      <div className="flex flex-col gap-1.5">
+        {/* The meso spent is the big number on both boards; the star force profit is one of the boxes (user, 2026-11-13). */}
+        <span className="text-[13px] text-muted-foreground">사용 메소 · {label}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <b className="font-num text-[38px] leading-[1.05] lg:text-[52px]">{eok(spent)}</b>
+          <span className="text-sm text-muted-foreground">메소</span>
+        </span>
+      </div>
+      <div className={grid}>
+        {tiles.map((t) => (
+          <div key={t.label} className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted px-3 py-2.5">
+            <span className="text-xs text-muted-foreground">{t.label}</span>
+            <b className={cn("truncate font-num text-lg", t.css)} data-tip={t.value}>
+              {t.value}
+            </b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Whether an item passes the 모아보기 filter: the one picked in the list, else any name that has the typed text in it. */
 export const itemMatches = (name: string, filter: ItemFilterState) => (filter.picked ? name === filter.picked : plainName(name).includes(plainName(filter.query)));
 
-export type ItemFilterState = { query: string; picked: string };
+type ItemFilterState = { query: string; picked: string };
 export const NO_ITEM_FILTER: ItemFilterState = { query: "", picked: "" };
 
 /**
@@ -460,6 +505,17 @@ export const PICK_W = {
   // The event and its dates: wrap to the next row on a phone rather than shrinking to "모든…".
   event: "min-w-[9.5rem] flex-1 sm:min-w-0 sm:flex-none",
 };
+
+/**
+ * The item names in the records of one character (every character's when `who` is ""), in Korean order: the item
+ * field of a 내역 list. It goes over every record of the period, so it is kept between renders (turning a page).
+ */
+export function useItemNames(entries: { row: { who: string; item: string } }[], who: string): string[] {
+  return useMemo(() => [...new Set(entries.filter((e) => !who || e.row.who === who).map((e) => e.row.item))].sort((a, b) => a.localeCompare(b, "ko")), [entries, who]);
+}
+
+/** One page of a 내역 list, newest first: the records come oldest first. */
+export const newestPage = <T,>(list: T[], page: { from: number; to: number }): T[] => list.slice(list.length - page.to, list.length - page.from).reverse();
 
 /** Cards on one page of a 모아보기 grid (four rows of three) and rows on one page of a 내역 list. */
 export const CARD_PAGE = 12;

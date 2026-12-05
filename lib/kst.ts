@@ -8,6 +8,8 @@ export const kstWeekday = (t: number) => new Date(t + H9).getUTCDay();
 /** Start of a KST day as ms epoch. */
 export const dayStart = (date: string) => Date.parse(`${date}T00:00:00+09:00`);
 export const addDays = (date: string, n: number) => kstDate(dayStart(date) + n * DAY);
+/** Whole days from `from` to `to` (both "YYYY-MM-DD"; negative when `to` is earlier). */
+export const daysBetween = (from: string, to: string) => Math.round((dayStart(to) - dayStart(from)) / DAY);
 
 /** Start of the boss week `now` is in (Thursday 00:00 KST) as epoch ms. */
 export function weekStart(now: number): number {
@@ -26,10 +28,11 @@ export function datesBetween(from: string, to: string): string[] {
   return out;
 }
 
+const two = (n: number) => String(n).padStart(2, "0");
+
 /** "11/5 23:42" in KST. */
 export function kstStamp(t: number): string {
   const d = new Date(t + H9);
-  const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
 
@@ -42,6 +45,5 @@ export function kstShort(t: number): string {
 /** "2026.02.15 12:50" in KST. */
 export function kstFull(t: number): string {
   const d = new Date(t + H9);
-  const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}.${two(d.getUTCMonth() + 1)}.${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }

@@ -7,6 +7,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { accountTag, answerOf, kept, listsOf, openAccounts, Refused, type AccountProblem, type Answer, type Get, type Listed, type Opened } from "@/lib/homework/server";
 import { schedulerAsk } from "@/lib/homework/thin";
+import { DAY } from "@/lib/kst";
 import { NOT_READY } from "@/lib/nexon/open-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { bossLines, lastWeekDate, lastWeekOr, type SchedulerState } from "./calc";
@@ -17,9 +18,8 @@ import { applyPatch, noSettings, rowOf, settingsOf, tooBig, type Patch, type Set
 const PREV_KEEP_MS = 30 * 60_000;
 /** A look picture's address changes only with the look (새로 고침 asks again). */
 const FACE_KEEP_MS = 60 * 60_000;
-const DAY = 86_400_000;
 
-export type MemberAccount = { id: string; name: string; chars: Listed[]; problem?: AccountProblem };
+type MemberAccount = { id: string; name: string; chars: Listed[]; problem?: AccountProblem };
 /** Schedulers by character id (null = that one did not answer) and when the oldest of them was asked for (0 = none). */
 export type States = { states: Record<string, SchedulerState | null>; at: number };
 export type MemberRevenue = States & {
@@ -64,7 +64,7 @@ export function pastDay(memberId: string, account: Opened, get: Get, ocid: strin
     PREV_KEEP_MS
   );
 }
-export const notReady = (e: unknown): boolean => e instanceof Refused && e.code === NOT_READY;
+const notReady = (e: unknown): boolean => e instanceof Refused && e.code === NOT_READY;
 
 /** A past day's scheduler for the page; not ready yet: the day before (marked `asOf`). */
 function pastOf(memberId: string, account: Opened, get: Get, ocid: string, date: string): Promise<SchedulerState> {

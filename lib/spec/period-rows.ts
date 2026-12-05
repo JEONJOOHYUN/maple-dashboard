@@ -1,5 +1,6 @@
 // "남은 기간" box of 숨은 스펙업 (시안 B, user 2026-11-17: "줄바꿈이나 글을 깔끔하게"): one title per kind, then
 // rows of [what · date · days] so nothing wraps in the middle of a phrase. Red = the same thing is in 놓친 스펙.
+import { monthDay } from "./as-of.ts";
 import type { Period } from "./check.ts";
 
 // Stat cash items: warned like titles, under 7 days (their days left are always shown apart, user 2026-11-17).
@@ -9,7 +10,7 @@ export const PERIOD_WARN_DAYS = 7;
 export type PeriodRow = { what: string; date: string; days: string; warn: boolean };
 export type PeriodGroup = { title: string; /** Right of the title (마스터라벨 플러스 only). */ value?: string; warn: boolean; rows: PeriodRow[]; notes: string[] };
 
-const md = (at: string) => (at ? `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))}` : "");
+const md = (at: string) => (at ? monthDay(at) : "");
 
 /** Things ending on the same day share a row: "상의 · 신발 · 무기 · 5/14 · 179일". */
 function rowsOf(list: Period[], name: (p: Period) => string, warnAt: (days: number) => boolean): PeriodRow[] {

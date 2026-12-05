@@ -10,7 +10,7 @@ import { STAR_ITEMS, itemImage, type StarItem } from "../ev/defaults.ts";
 import { NO_VALUES, numberOr, type SiteValues } from "../site-values/values.ts";
 import { iconUrl, type Dict } from "./dict.ts";
 
-export type KnownItem = {
+type KnownItem = {
   level: number;
   /** Spare item price in meso (0 = not known). */
   spare: number;

@@ -8,7 +8,8 @@
 //   values.ts  (this one) what the calculators read — the star force items, the shops, the market
 //   revenue.ts what the boss revenue page reads — crystal prices, reward prices
 //   cells.ts   every cell with its unit and limits — the admin page and the server's checks
-import { CREDIT_SHOP, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS, type StarItem } from "../ev/defaults.ts";
+import { ABYSS_FLAME_EOK, CREDIT_SHOP, FAME_5K_MAN, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MIRACLE_CIRC_EOK, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS, type StarItem } from "../ev/defaults.ts";
+import { DEFAULT_ETHER_EOK } from "../ev/soul.ts";
 
 /** Stored values by key: what the database has, already checked (cells.ts `cleanValues`). */
 export type SiteValues = Readonly<Record<string, unknown>>;
@@ -19,7 +20,7 @@ export type Extra = { level: number; icon: string; spareEok: number };
 export const EXTRA = "extra|";
 export const extraKey = (name: string) => `${EXTRA}${name}`;
 /** The star force list's id of an added item. */
-export const extraId = (name: string) => `x:${name}`;
+const extraId = (name: string) => `x:${name}`;
 
 /** Names of the items the code lists (an added item cannot take one of them). */
 export const KNOWN_NAMES: ReadonlySet<string> = new Set(STAR_ITEMS.flatMap((g) => g.items.map((it) => it.name)));
@@ -119,5 +120,19 @@ export const market = once(
     mesoMp: numberOr(values, "market|mesoMp", MESO_MARKET_MP),
     giftWon: numberOr(values, "market|giftWon", GIFT_WON_PER_10K),
     shard: numberOr(values, "market|shard", SHARD_PRICE),
+  })
+);
+
+export type EvPrices = { abyssFlameEok: number; miracleEok: number; fame5kMan: number; etherEok: number[] };
+/**
+ * The 기댓값 calculator's material prices: 심연의 환생의 불꽃 and 미라클 서큘레이터 (억 each), 명성치 5,000 (만), and
+ * the ether of each 소울 증폭 stage (억). The fields start from these and stay editable.
+ */
+export const evPrices = once(
+  (values): EvPrices => ({
+    abyssFlameEok: numberOr(values, "market|abyssFlame", ABYSS_FLAME_EOK),
+    miracleEok: numberOr(values, "market|miracleCirc", MIRACLE_CIRC_EOK),
+    fame5kMan: numberOr(values, "market|fame5k", FAME_5K_MAN),
+    etherEok: DEFAULT_ETHER_EOK.map((def, i) => numberOr(values, `market|ether${i + 1}`, def)),
   })
 );

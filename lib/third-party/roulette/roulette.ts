@@ -46,18 +46,8 @@ const IDLE_REST_MS = 15000;
  */
 const STEP_BUDGET_MS = 10;
 
-export type PinballMember = { name: string; count: number; color: string; /** Picture URL for this person's marbles. */ skin?: string };
-
-const skinCache = new Map<string, HTMLImageElement>();
-function skinImage(src: string): HTMLImageElement {
-  let img = skinCache.get(src);
-  if (!img) {
-    img = new Image();
-    img.src = src;
-    skinCache.set(src, img);
-  }
-  return img;
-}
+// (Marble pictures were dropped 2026-12-05: the page draws plain coloured marbles only, see pinball-game.tsx.)
+export type PinballMember = { name: string; count: number; color: string };
 
 export class Roulette extends EventTarget {
   private _marbles: Marble[] = [];
@@ -77,6 +67,7 @@ export class Roulette extends EventTarget {
   private _zoomIntensity: number | null = null;
   private _focusOnRival = false;
   private _rankKeys = new Map<Marble, number>();
+  private _rankKeysSpare = new Map<Marble, number>();
   private _isRunning = false;
   private _result: Marble[] | null = null;
   private _pendingRemovals: number[] = [];
@@ -231,7 +222,9 @@ export class Roulette extends EventTarget {
     const map = ProgressMap.for(this._stage);
     let known = 0;
     const alpha = 1 - Math.exp(-dt / RANK_EMA_SEC);
-    const keys = new Map<Marble, number>();
+    // Two maps taken in turn instead of a new one every frame (up to 550 entries, rebuilt 60 times a second).
+    const keys = this._rankKeysSpare;
+    keys.clear();
     for (const m of this._marbles) {
       const { x, y } = m.lastPositionOrRead();
       const raw = map.distanceAt(x, y);
@@ -239,6 +232,7 @@ export class Roulette extends EventTarget {
       if (prev !== undefined) known++;
       keys.set(m, prev !== undefined ? prev + (raw - prev) * alpha : raw);
     }
+    this._rankKeysSpare = this._rankKeys;
     this._rankKeys = keys;
     if (known < this._marbles.length / 2) {
       this._marbles.sort((a, b) => keys.get(a)! - keys.get(b)! || b.y - a.y);
@@ -342,6 +336,8 @@ export class Roulette extends EventTarget {
   }
 
   private _updateEffects(deltaTime: number) {
+    // Runs every physics step: with no effect on the board, do not copy the empty list each time.
+    if (!this._effects.length) return;
     this._effects.forEach((effect) => effect.update(deltaTime));
     this._effects = this._effects.filter((effect) => !effect.isDestroy);
   }
@@ -465,7 +461,8 @@ export class Roulette extends EventTarget {
     this._result = null;
     this._winners = [];
     this._marbles = [];
-    this._rankKeys = new Map();
+    this._rankKeys.clear();
+    this._rankKeysSpare.clear();
   }
 
   /** Drop the marbles at the top. `last` = winner is the last marble to finish. */
@@ -526,8 +523,6 @@ export class Roulette extends EventTarget {
         const marble = new Marble(this.physics, order, total, member.name, 1);
         marble.fill = member.color;
         marble.color = member.color;
-        // drawImage on a not-yet-loaded image draws nothing for a frame or two; that is fine.
-        marble.skin = member.skin ? skinImage(member.skin) : null;
         this._marbles.push(marble);
       }
     });

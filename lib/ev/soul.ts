@@ -11,13 +11,19 @@ export const SOUL_STAGES = [
 /** Ether price per stage (억 메소), defaults from the user (2026-11-08). */
 export const DEFAULT_ETHER_EOK = [2.1, 3.4, 4.3, 30.4];
 
-/** P(success on try k+1) for one stage, starting after `fails` failures. */
-export function stageDist(stage: number, fails = 0): number[] {
+/** Chance of the next try at `stage` after `fails` failures there: rising per failure, sure after `cap` of them. */
+export function tryChance(stage: number, fails: number): number {
   const { first, step, cap } = SOUL_STAGES[stage];
+  return fails >= cap ? 1 : Math.min(1, first + step * fails);
+}
+
+/** P(success on try k+1) for one stage, starting after `fails` failures. */
+function stageDist(stage: number, fails = 0): number[] {
+  const { cap } = SOUL_STAGES[stage];
   const out: number[] = [];
   let alive = 1;
   for (let k = fails; k <= cap; k++) {
-    const p = k >= cap ? 1 : Math.min(1, first + step * k);
+    const p = tryChance(stage, k);
     out.push(alive * p);
     alive *= 1 - p;
     if (alive < 1e-14) break;
@@ -26,6 +32,9 @@ export function stageDist(stage: number, fails = 0): number[] {
 }
 
 const mean = (d: number[]) => d.reduce((s, q, k) => s + q * (k + 1), 0);
+
+/** Each stage from scratch: the same whatever is typed, so worked out once and not on every calculation. */
+const STAGE_AVERAGES = SOUL_STAGES.map((_, i) => ({ stage: i, avgTries: mean(stageDist(i)) }));
 
 function convolve(a: number[], b: number[]): number[] {
   // a, b: P(N = k + 1). Sum of two such counts: P(N = k + 2) at index k.
@@ -39,8 +48,6 @@ export type SoulResult = {
   avgMeso: number;
   /** P(total tries = k + 1). */
   dist: number[];
-  /** Average meso per try. */
-  perTry: number;
   /** Meso that a share q (0~1) of players stay within; stages cost differently per try, so this is its own distribution. */
   costAt: (q: number) => number;
   stages: { stage: number; avgTries: number }[];
@@ -53,18 +60,18 @@ export function soulPlan(now: number, goal: number, fails: number, etherEok: num
   const dists = used.map((i) => stageDist(i, i === now ? Math.min(fails, SOUL_STAGES[i].cap) : 0));
   const avgTries = dists.reduce((s, d) => s + mean(d), 0);
   const avgMeso = dists.reduce((s, d, j) => s + mean(d) * (etherEok[used[j]] + SOUL_STAGES[used[j]].feeEok) * 1e8, 0);
-  let dist = [1]; // P(N = 1) = 1 placeholder for "zero stages", fixed below
-  if (dists.length === 0) dist = [];
-  else {
-    dist = dists[0];
-    for (const d of dists.slice(1)) dist = convolve(dist, d);
-  }
+  // Total tries: the stages one after the other (no stage to go: no distribution).
+  const dist = dists.length ? dists.slice(1).reduce(convolve, dists[0]) : [];
   // Total cost distribution in 0.01억 steps (each stage: tries × that stage's price per try).
   let cost = new Map<number, number>([[0, 1]]);
   dists.forEach((d, j) => {
     const unit = Math.round((etherEok[used[j]] + SOUL_STAGES[used[j]].feeEok) * 100);
     const next = new Map<number, number>();
-    for (const [c, p] of cost) d.forEach((q, k) => next.set(c + (k + 1) * unit, (next.get(c + (k + 1) * unit) ?? 0) + p * q));
+    for (const [c, p] of cost)
+      d.forEach((q, k) => {
+        const at = c + (k + 1) * unit;
+        next.set(at, (next.get(at) ?? 0) + p * q);
+      });
     cost = next;
   });
   const sorted = [...cost].sort((a, b) => a[0] - b[0]);
@@ -81,7 +88,6 @@ export function soulPlan(now: number, goal: number, fails: number, etherEok: num
     avgMeso,
     costAt,
     dist,
-    perTry: avgTries ? avgMeso / avgTries : 0,
-    stages: SOUL_STAGES.map((_, i) => ({ stage: i, avgTries: mean(stageDist(i)) })),
+    stages: STAGE_AVERAGES,
   };
 }

@@ -5,9 +5,6 @@ import type { ColorTheme } from './types/ColorTheme';
 import type { VectorLike } from './types/VectorLike';
 import { rad } from './utils/utils';
 
-/** Picture size relative to the physics body. */
-const SKIN_SCALE = 1.45;
-
 export class Marble {
   type = 'marble' as const;
   name: string = '';
@@ -15,8 +12,6 @@ export class Marble {
   color: string = 'red';
   /** Fixed fill colour (one per person); falls back to the hue colour. */
   fill: string | null = null;
-  /** Picture drawn instead of the plain ball (boss soul). */
-  skin: CanvasImageSource | null = null;
   hue: number = 0;
   impact: number = 0;
   weight: number = 1;
@@ -40,24 +35,14 @@ export class Marble {
     return this.physics.getMarblePosition(this.id) || { x: 0, y: 0, angle: 0 };
   }
 
+  // (The original's x / y setters wrote into the temporary object the getter returns, so they did nothing; they and
+  // the unused angle getter are gone.)
   get x() {
     return this.position.x;
   }
 
-  set x(v: number) {
-    this.position.x = v;
-  }
-
   get y() {
     return this.position.y;
-  }
-
-  set y(v: number) {
-    this.position.y = v;
-  }
-
-  get angle() {
-    return this.position.angle;
   }
 
   constructor(physics: IPhysics, order: number, max: number, name?: string, weight: number = 1) {
@@ -224,15 +209,6 @@ export function drawMarbles(
 
   const byColor = new Map<string, Shown[]>();
   for (const s of shown) {
-    if (s.m.skin) {
-      // Soul pictures stay upright and a bit bigger than the body (the icon has a transparent margin).
-      const skin = s.m.skin as HTMLImageElement;
-      const iw = skin.naturalWidth || 1;
-      const ih = skin.naturalHeight || 1;
-      const k = ((s.m.size / 2) * SKIN_SCALE * 2) / Math.max(iw, ih);
-      ctx.drawImage(s.m.skin, s.x - (iw * k) / 2, s.y - (ih * k) / 2, iw * k, ih * k);
-      continue;
-    }
     const color = s.m.bodyColor(theme);
     const same = byColor.get(color);
     if (same) same.push(s);
@@ -255,7 +231,7 @@ export function drawMarbles(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const s of shown) {
     const stamp = nameStamp(s.m.name, s.m.color);
-    const ny = s.y + (s.m.skin ? 0.42 : 0.25);
+    const ny = s.y + 0.25;
     const px = base.a * s.x + base.c * ny + base.e;
     const py = base.b * s.x + base.d * ny + base.f;
     ctx.drawImage(stamp, Math.round(px - NAME_PAD), Math.round(py - NAME_PAD));

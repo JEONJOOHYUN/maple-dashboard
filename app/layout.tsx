@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
+// A client component of its own ("use client" in the package): no wrapper file of ours is needed around it.
+import { ThemeProvider } from "next-themes";
 // Body and titles: Pretendard, official dynamic subset (92 unicode-range slices;
 // the browser fetches only the slices a page uses). License: fonts/Pretendard/LICENSE.txt
 import "../fonts/Pretendard/pretendardvariable-dynamic-subset.css";
@@ -9,7 +11,6 @@ import { Clarity } from "@/components/clarity";
 import { SideNav } from "@/components/side-nav";
 import { SiteHeader } from "@/components/site-header";
 import { SiteValuesProvider } from "@/components/site-values";
-import { ThemeProvider } from "@/components/theme-provider";
 import { TipLayer } from "@/components/tip-layer";
 import { MEMBER_HINT_SCRIPT } from "@/lib/auth/member-hint";
 import { siteValues } from "@/lib/site-values/server";
@@ -17,8 +18,9 @@ import { siteValues } from "@/lib/site-values/server";
 // Big numbers only (font-num). Official NEXON files, unmodified (license: fonts/Maplestory/LICENSE.md).
 // unicode-range keeps it to ASCII so units like 억 or 명 fall through to Pretendard
 // (Maplestory Korean read too heavy, user decision 2026-11-08).
-// Not preloaded: ~690KB per weight (about 310KB each on the wire). Both weights do get downloaded on the tool
-// pages: numbers without a bold class resolve to Light. Kept as is (user, 2026-11-17) since the text shows at once
+// Not preloaded: ~690KB per weight (about 310KB each on the wire). Every number is Bold (globals.css .font-num); Light
+// is fetched only where a number asks for font-light (숙제's " / total", components/homework/board.tsx), so it stays
+// while that does. Kept as is (user, 2026-11-17) since the text shows at once
 // with the fallback (display: swap) and the files are cached after the first visit; the license does not allow
 // subsetting or converting them.
 const maple = localFont({

@@ -54,7 +54,7 @@ export const iconSrc = (icon: Icon): string =>
   "file" in icon ? `/revenue/items/${icon.file}.png` : `https://open.api.nexon.com/static/maplestory/item/icon/${icon.code}`;
 
 export type Category = "ring" | "stone" | "pitch" | "glow" | "eter" | "soul";
-export type Item = { name: string; cat: Category; icon: Icon; /** Default price, 만 메소. */ price: number; level?: string };
+type Item = { name: string; cat: Category; icon: Icon; /** Default price, 만 메소. */ price: number; level?: string };
 
 /**
  * Boss rewards priced as a star force item of the expected-value calculator (reward → that list's id): one price in
@@ -113,7 +113,7 @@ export type ItemId = keyof typeof ITEMS;
 export const item = (id: ItemId): Item => ITEMS[id];
 
 /** Boxes the user opens: the cell asks what came out. Only what is counted is offered. */
-export type Box = { name: string; cat: Category; icon: Icon; opts: ItemId[] };
+type Box = { name: string; cat: Category; icon: Icon; opts: ItemId[] };
 export const BOXES = {
   ringLife: { name: "생명의 보스 반지 상자", cat: "ring", icon: { file: "ring-life" }, opts: ["rr4", "ct4", "lifeStone"] },
   ringJade: { name: "보스 반지 상자", cat: "ring", icon: { file: "ring-white" }, opts: ["rr4", "ct4"] },
@@ -166,7 +166,7 @@ export const DROPS: Record<string, Drop[]> = {
  * Materials counted as revenue: only where they are a personal reward (user 2026-11-23), 10 of them trade for that
  * boss's box so each is worth a tenth of it. Party-shared ones (칼로스 · 카링 · 대적자 · 흉성) are left out.
  */
-export type Material = { name: string; count: number; box: ItemId };
+type Material = { name: string; count: number; box: ItemId };
 export const PER_BOX = 10;
 export const MATERIALS: Record<string, Material> = {
   "림보|노멀": { name: "왜곡된 욕망의 결정", count: 1, box: "eterDesire" },

@@ -9,13 +9,14 @@
 //    (`repriceBoss`, no call to NEXON). Last week is closed once (`boss_closed`): its clears made after the last visit
 //    are still asked for, NEXON answering for 14 days.
 import "server-only";
-import { addDays, kstDate } from "@/lib/enhance/kst";
+import { addDays, kstDate } from "@/lib/kst";
 import { LOOK_BACK_DAYS } from "@/lib/homework/thin";
 import { bossKey, bossMoney, bossRows, lastWeekDate, typedPrices, weekId, type BossRow, type MoneyTerms, type SchedulerState } from "@/lib/revenue/calc";
 import { accountsOf, followedOf, pastDay, readSettings, statesOf, type Owned } from "@/lib/revenue/server";
 import type { Settings } from "@/lib/revenue/settings";
 import { siteValues } from "@/lib/site-values/server";
 import { crystalTable, rewardPrices } from "@/lib/site-values/revenue";
+import type { SiteValues } from "@/lib/site-values/values";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { weekOf } from "./calc";
 import { dayOf, narrow, probeDay, settled, spanOf, type Span } from "./clear-day";
@@ -45,8 +46,7 @@ async function rowsOf(memberId: string, periods: string[]): Promise<Map<string, 
  * The terms the money of a boss is worked out with, by the week it was cleared in: the settings as they are, with
  * that week's checked drops — the settings keep one week's, so a boss of another week has none.
  */
-async function termsBy(settings: Settings): Promise<(week: string) => MoneyTerms> {
-  const values = await siteValues();
+function termsBy(settings: Settings, values: SiteValues): (week: string) => MoneyTerms {
   const base = { party: settings.party, prices: { ...rewardPrices(values), ...typedPrices(settings.prices) }, crystals: crystalTable(values), withMaterial: settings.material, fee: settings.fee };
   const marked: MoneyTerms = { ...base, marks: settings.got.marks };
   const bare: MoneyTerms = { ...base, marks: {} };
@@ -173,7 +173,7 @@ const periodsAt = (week: string, lastWeek: string, lastDay: string, month: strin
  * a boss cleared this week has no day yet (yesterday's data comes from NEXON in the small hours, or a call failed):
  * the next visit goes on.
  */
-export type BossSync = "same" | "changed" | "same-late" | "changed-late" | "none" | "failed";
+type BossSync = "same" | "changed" | "same-late" | "changed-late" | "none" | "failed";
 export async function syncBoss(memberId: string, now = Date.now()): Promise<BossSync> {
   const [found, picked, income] = await Promise.all([accountsOf(memberId), readSettings(memberId), readIncomeSettings(memberId)]);
   if (!found || picked === undefined || !income) return "failed";
@@ -204,10 +204,10 @@ export async function syncBoss(memberId: string, now = Date.now()): Promise<Boss
   ]);
 
   // Read again after the calls above (they can take seconds): a drop checked meanwhile is counted.
-  const settings = await readSettings(memberId);
+  const [settings, values] = await Promise.all([readSettings(memberId), siteValues()]);
   if (!settings) return "failed";
-  const terms = await termsBy(settings);
-  const wonPerEok = (await pricesNow(income)).wonPerEok;
+  const terms = termsBy(settings, values);
+  const wonPerEok = pricesNow(income, values).wonPerEok;
   // This week's kept rows follow the settings. Last week's do only while it is being closed and its checked drops
   // are still there (they go once this week's first change is saved); older ones never.
   const follows = (w: string) => w === week || (closingWeek && w === lastWeek && settings.got.week === lastWeek);
@@ -233,7 +233,7 @@ export async function repriceBoss(memberId: string, now = Date.now()): Promise<b
   const week = weekId(now);
   const month = kstDate(now).slice(0, 7);
   // A week that began last month can hold a monthly boss of that month.
-  const [settings, income, rows] = await Promise.all([readSettings(memberId), readIncomeSettings(memberId), rowsOf(memberId, [week, month, week.slice(0, 7)])]);
+  const [settings, income, rows, values] = await Promise.all([readSettings(memberId), readIncomeSettings(memberId), rowsOf(memberId, [week, month, week.slice(0, 7)]), siteValues()]);
   if (!settings || !income || !rows) return false;
-  return write(memberId, repriced(rows.values(), await termsBy(settings), (await pricesNow(income)).wonPerEok, (w) => w === week));
+  return write(memberId, repriced(rows.values(), termsBy(settings, values), pricesNow(income, values).wonPerEok, (w) => w === week));
 }

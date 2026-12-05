@@ -2,31 +2,54 @@
 // cached 3 hours per nickname so the same character is not fetched again.
 import { unstable_cache } from "next/cache";
 import { NexonError, liveOrYesterday, nexonGet, nexonOcid } from "@/lib/nexon/api";
+import { eventNotices as fetchEventNotices } from "@/lib/sunday/notice";
 import { SPEC_DATA, checkSpec, type SpecRaw, type SpecResult } from "@/lib/spec/check";
-import { eventSkillNames, type EventNotice } from "@/lib/spec/event-skill";
+import { eventSkillNames } from "@/lib/spec/event-skill";
 
 export const SPEC_CACHE_SECONDS = 3 * 60 * 60;
 // A result made from a past day's data (NEXON under maintenance) is kept only this long, and only looked at when live
 // data is refused: the moment maintenance ends the live result takes over.
-export const DATED_CACHE_SECONDS = 30 * 60;
+const DATED_CACHE_SECONDS = 30 * 60;
 // Bump when check.ts rules change so cached results from older rules are not served (the guild view's too).
 export const RULES_VERSION = "18";
 
 /** One tag per nickname, so "다시 조회" drops only that character's saved result. */
 export const specTag = (name: string) => `spec-check:${name.trim()}`;
 
+/**
+ * `load` cached live for `seconds` under `[name, ...parts]`; while NEXON is under maintenance, a past day's data under
+ * `[name-dated, ...parts, date]` for DATED_CACHE_SECONDS only, so it is never served once live data is back. One place
+ * for the character, its guild's members and the guild lookup (lib/spec/guild.ts), which all cache the same way.
+ */
+export function cachedLiveOrDated<T>(
+  name: string,
+  parts: string[],
+  seconds: number,
+  tags: string[] | undefined,
+  load: (date?: string) => Promise<T>,
+): Promise<T> {
+  const live = unstable_cache(() => load(), [name, ...parts], { revalidate: seconds, tags });
+  const dated = (date: string) => unstable_cache(() => load(date), [`${name}-dated`, ...parts, date], { revalidate: DATED_CACHE_SECONDS, tags })();
+  return liveOrYesterday(live, dated);
+}
+
+/** The character's ocid, or null when NEXON has no character of that name (any other error is thrown). */
+export async function ocidOrNull(name: string, get?: Parameters<typeof nexonOcid>[1]): Promise<string | null> {
+  try {
+    return await nexonOcid(name, get);
+  } catch (e) {
+    if (e instanceof NexonError && e.kind === "notFound") return null;
+    throw e;
+  }
+}
+
 /** asOf = the day (KST, "2026-11-19") the data is of, when it is not live. */
 type Loaded = { ok: true; result: SpecResult; at: number; asOf?: string } | { ok: false; kind: "notFound" };
 
 /** With a date: that day's data instead of live (the name → ocid lookup has no date and is asked as usual). */
 async function load(name: string, eventSkills: string[], date?: string): Promise<Loaded> {
-  let ocid: string;
-  try {
-    ocid = await nexonOcid(name);
-  } catch (e) {
-    if (e instanceof NexonError && e.kind === "notFound") return { ok: false, kind: "notFound" };
-    throw e;
-  }
+  const ocid = await ocidOrNull(name);
+  if (!ocid) return { ok: false, kind: "notFound" };
   const q: Record<string, string> = date ? { ocid, date } : { ocid };
   const get = <K extends keyof SpecRaw>(path: string, extra: Record<string, string> = {}) =>
     nexonGet<SpecRaw[K]>(path, { ...q, ...extra });
@@ -55,9 +78,9 @@ async function load(name: string, eventSkills: string[], date?: string): Promise
   return { ok: true, result: checkSpec(raw, new Date(), SPEC_DATA, eventSkills), at: Date.now(), ...(date ? { asOf: date } : {}) };
 }
 
-/** The event notices, an hour at a time (a failure is thrown, so it is not cached). */
+/** The event notices (the same call the Sunday Cron makes), an hour at a time (a failure is thrown, so it is not cached). */
 const eventNotices = unstable_cache(
-  async () => (await nexonGet<{ event_notice?: EventNotice[] }>("notice-event", {})).event_notice ?? [],
+  () => fetchEventNotices(),
   ["spec-event-notices"],
   { revalidate: 60 * 60 }
 );
@@ -74,15 +97,7 @@ export async function currentEventSkills(): Promise<string[]> {
 export async function getSpec(name: string): Promise<Loaded> {
   const key = name.trim();
   const eventSkills = await currentEventSkills();
-  const tags = ["spec-check", specTag(key)];
-  const live = unstable_cache(() => load(key, eventSkills), ["spec-check", RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key], {
-    revalidate: SPEC_CACHE_SECONDS,
-    tags,
-  });
-  const dated = (date: string) =>
-    unstable_cache(() => load(key, eventSkills, date), ["spec-check-dated", RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key, date], {
-      revalidate: DATED_CACHE_SECONDS,
-      tags,
-    })();
-  return liveOrYesterday(live, dated);
+  return cachedLiveOrDated("spec-check", [RULES_VERSION, SPEC_DATA.updated, eventSkills.join("|"), key], SPEC_CACHE_SECONDS, ["spec-check", specTag(key)], (date) =>
+    load(key, eventSkills, date),
+  );
 }

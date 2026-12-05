@@ -5,8 +5,8 @@
 // plus, at the grade it ended on: average rolls to get the option it ended with (or better) × the price.
 // Profit = expected − spent. A cube's cost is the fee it takes on use (rollMeso), a reset's its price.
 import type { Grade, StatConv } from "../ev/potential.ts";
-import { kstDate } from "./kst.ts";
-import { goalChance, goalExact, goalOf, gradeBefore, kindOf, potKey, rollMeso, rollsToUp, statRules, upChance, type CubePrices, type Goal, type Pieces, type PotRow, type StatRule } from "./potential.ts";
+import { kstDate } from "../kst.ts";
+import { goalChance, goalExact, goalOf, gradeBefore, potKey, rollMeso, rollsToUp, statRules, upChance, type CubePrices, type Goal, type Pieces, type PotRow, type StatRule } from "./potential.ts";
 
 export type PotEntry = { row: PotRow; piece: number; taken: boolean; cost: number };
 export const potEntryKey = (e: Pick<PotEntry, "row" | "piece">) => `${potKey(e.row)}\u0000${e.piece}`;
@@ -24,7 +24,7 @@ export function potEntries(rows: PotRow[], pieces: Pieces, insights: Record<stri
   }));
 }
 
-export type Phase = {
+type Phase = {
   grade: Grade;
   rolls: number;
   meso: number;
@@ -140,7 +140,14 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
   const groups = new Map<string, PotEntry[]>();
   const days = new Map<string, { date: string; rolls: number; spent: number }>();
   const characters = new Set<string>();
+  // The totals of every roll, counted in the same pass.
+  let allResets = 0;
+  let allUps = 0;
+  let allSpent = 0;
   for (const e of entries) {
+    if (e.row.meso) allResets++;
+    if (e.row.up) allUps++;
+    allSpent += e.cost;
     const key = potEntryKey(e);
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
@@ -177,18 +184,19 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
     }
     const final = finalOption(list, conv, statRules(head, xenons.has(head.who), avengers.has(head.who)));
     const tailPhase = phases[phases.length - 1];
+    // The stretch is judged at the average chance of its rolls (all in miracle time = exactly double). The guarantee
+    // only counts when every roll shared it: rolls of different cubes do not fill one counter.
+    const toUp = (phase: (typeof phases)[number]) => rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0);
     let expected: number | null = null;
     for (const phase of phases) {
-      // The stretch is judged at the average chance of its rolls (all in miracle time = exactly double). The guarantee
-      // only counts when every roll shared it: rolls of different cubes do not fill one counter.
-      if (phase.up) phase.expected = phase.blind ? null : rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0);
-      else if (phase === phases[phases.length - 1]) {
+      if (phase.up) phase.expected = phase.blind ? null : toUp(phase);
+      else if (phase === tailPhase) {
         phase.expected = final.chance ? 1 / final.chance : null;
         // Below legendary, an option is worth at most going up a grade (user 2026-12-05: a unique item's options are
         // lower than a legendary's, so is what it gained): the meso a rare unique option would take buys the grade
         // up, where even an ordinary legendary option is better. The grade-up is judged as the stretch's own rolls.
         if (phase.expected !== null && phase.chance > 0 && !phase.blind)
-          phase.expected = Math.min(phase.expected, rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0));
+          phase.expected = Math.min(phase.expected, toUp(phase));
       }
       // Priced only where the rolls cost meso.
       if (phase.expected !== null && phase.meso > 0) expected = (expected ?? 0) + phase.expected * (phase.meso / phase.rolls);
@@ -230,18 +238,18 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
       types: [...new Set(list.map((e) => e.row.type))],
     });
   }
+  // How many pieces the character has of one item name and potential kind.
   const count = new Map<string, number>();
-  const kindKey = (p: PieceStat) => `${p.who}\u0000${p.item}\u0000${kindOf(p)}`;
-  for (const p of pieces) count.set(kindKey(p), Math.max(count.get(kindKey(p)) ?? 0, p.n));
-  for (const p of pieces) p.of = count.get(kindKey(p)) ?? 1;
+  for (const p of pieces) count.set(potKey(p), Math.max(count.get(potKey(p)) ?? 0, p.n));
+  for (const p of pieces) p.of = count.get(potKey(p)) ?? 1;
 
   const priced = pieces.filter((p) => p.delta !== null);
   return {
     rolls: entries.length,
-    resets: entries.filter((e) => e.row.meso).length,
-    cubes: entries.filter((e) => !e.row.meso).length,
-    ups: entries.filter((e) => e.row.up).length,
-    spent: entries.reduce((sum, e) => sum + e.cost, 0),
+    resets: allResets,
+    cubes: entries.length - allResets,
+    ups: allUps,
+    spent: allSpent,
     delta: priced.reduce((sum, p) => sum + (p.delta ?? 0), 0),
     priced: priced.length,
     pieces,

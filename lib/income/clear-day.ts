@@ -2,10 +2,8 @@
 // it gives that day's state (NEXON keeps 14), and once cleared a boss stays cleared until the reset. So the day is
 // the first one whose state has it cleared, found by halving the days it can have been on: a week takes at most
 // three calls for a character, and one day's answer narrows every boss of that character at once.
-import { addDays, dayStart } from "../enhance/kst.ts";
+import { addDays, daysBetween } from "../kst.ts";
 
-const DAY_MS = 86_400_000;
-const daysApart = (from: string, to: string) => Math.round((dayStart(to) - dayStart(from)) / DAY_MS);
 
 /**
  * The days a clear can have been on: `lo` … `hi`, cleared by the end of `hi` for sure.
@@ -31,7 +29,7 @@ export function probeDay(spans: readonly Span[]): string | null {
   if (!s) return null;
   if (s.open) return s.lo;
   // Among lo … hi − 1: the state of `hi` is already known (cleared).
-  return addDays(s.lo, Math.floor((daysApart(s.lo, s.hi) - 1) / 2));
+  return addDays(s.lo, Math.floor((daysBetween(s.lo, s.hi) - 1) / 2));
 }
 
 /** A span after learning whether the boss was cleared by the end of `day`. */

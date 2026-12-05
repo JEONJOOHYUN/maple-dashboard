@@ -2,6 +2,8 @@
 // grade = Nexon Cash spent in the last 13 weeks including this week, weeks run Thu 00:00 ~ Wed 23:59 (KST),
 // thresholds below. Amounts are in won (1 cash = 1 won).
 
+import { addDays, dayStart, weekId } from "../kst.ts";
+
 export const MVP_TIERS = [
   { name: "브론즈", min: 150_000, color: "oklch(0.649 0.088 54.2)" },
   { name: "실버", min: 300_000, color: "oklch(0.76 0.018 250.9)" },
@@ -12,9 +14,6 @@ export const MVP_TIERS = [
 ] as const;
 export type MvpTier = (typeof MVP_TIERS)[number];
 
-export const WEEKS = 13;
-const KST = 9 * 3600_000;
-const DAY = 86400_000;
 
 export function tierOf(sum: number): MvpTier | null {
   let found: MvpTier | null = null;
@@ -25,51 +24,10 @@ export function nextTierOf(sum: number): MvpTier | null {
   return MVP_TIERS.find((t) => sum < t.min) ?? null;
 }
 
-/** "YYYY-MM-DD" (KST) of the Thursday that starts the week containing `now`. */
-export function weekStart(now: number): string {
-  const kst = new Date(now + KST);
-  const dow = kst.getUTCDay(); // 0 = Sun … 4 = Thu
-  const back = (dow + 7 - 4) % 7;
-  const start = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - back * DAY);
-  return start.toISOString().slice(0, 10);
-}
-
-export function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-}
-
-/** The 13 closed weeks (oldest first) and this week. */
-export function weekList(now: number): { closed: string[]; current: string } {
-  const current = weekStart(now);
-  return { closed: Array.from({ length: WEEKS }, (_, i) => addDays(current, -7 * (WEEKS - i))), current };
-}
-
 /** Milliseconds until this week closes (Wednesday 23:59:59 KST). */
 export function msToDeadline(now: number): number {
-  const current = weekStart(now);
-  const end = Date.parse(`${addDays(current, 7)}T00:00:00Z`) - KST; // next Thursday 00:00 KST
+  const end = dayStart(addDays(weekId(now), 7)); // next Thursday 00:00 KST
   return Math.max(0, end - now);
-}
-
-export type MvpState = {
-  /** Grade now = 13 weeks ending last week (set last Thursday). */
-  sumNow: number;
-  /** Grade next Thursday = this week + the 12 newest closed weeks. */
-  sumNext: number;
-  now: MvpTier | null;
-  next: MvpTier | null;
-  /** Next grade above what next Thursday gives, and how much more this week reaches it. */
-  up: MvpTier | null;
-  need: number;
-};
-
-export function mvpState(amounts: Record<string, number>, nowMs: number, extraThisWeek = 0): MvpState {
-  const { closed, current } = weekList(nowMs);
-  const get = (d: string) => amounts[d] ?? 0;
-  const sumNow = closed.reduce((s, d) => s + get(d), 0);
-  const sumNext = sumNow - get(closed[0]) + get(current) + extraThisWeek;
-  const up = nextTierOf(sumNext);
-  return { sumNow, sumNext, now: tierOf(sumNow), next: tierOf(sumNext), up, need: up ? up.min - sumNext : 0 };
 }
 
 export type ChargeMethod = { id: string; name: string; note: string; discountPct: number; monthlyCap: number; unit: number };
@@ -102,16 +60,9 @@ export function chargePlan(cash: number, methods: ChargeMethod[], giftCardCap = 
   return { takes, pay, charged };
 }
 
-/** Won returned per 1 cash when buying an item and selling it on the auction house for meso. */
-export function itemRate(cash: number, auctionEok: number, auctionFeePct: number, wonPer100m: number): number {
-  if (!(cash > 0) || !(auctionEok > 0)) return 0;
-  // Meso → won after the 3 % fee on selling meso.
-  return (auctionEok * (1 - auctionFeePct / 100) * wonPer100m * 0.97) / cash;
-}
-
 /** Won returned per 1 maple point sold on the meso market (`mpPer100m` points buy 1억 meso). */
 export function mesoMarketRate(mpPer100m: number, wonPer100m: number): number {
-  return mpPer100m > 0 ? (wonPer100m * 0.97) / mpPer100m : 0;
+  return mpPer100m > 0 ? (wonPer100m * MESO_SELL_KEEP) / mpPer100m : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +134,7 @@ export function creditWorth(shop: CreditItem[], m: Market): number {
 }
 
 /** Best won for every credit amount up to `maxCredits`, in steps of 100 credit (index = credits ÷ 100). */
-export function creditTable(maxCredits: number, shop: CreditItem[], m: Market): Float64Array {
+function creditTable(maxCredits: number, shop: CreditItem[], m: Market): Float64Array {
   const STEP = 100;
   const items = shop.filter((s) => s.credit > 0 && s.eok > 0).map((s) => ({ c: Math.ceil(s.credit / STEP), w: auctionWon(s.eok, m) }));
   const n = Math.max(0, Math.floor(maxCredits / STEP));

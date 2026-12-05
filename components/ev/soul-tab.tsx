@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { eok, Label, LuckBox, NumberField, Panel, parseNum, ResultCard, Segment } from "@/components/ev/ui";
+import { useMemo, useState } from "react";
+import { count, eok, Label, LuckBox, NumberField, Panel, parseNum, ResultCard, Segment } from "@/components/ev/ui";
 import { LUCK_LEVELS, percentileOf } from "@/lib/ev/luck";
-import { DEFAULT_ETHER_EOK, SOUL_STAGES, soulPlan } from "@/lib/ev/soul";
+import { SOUL_STAGES, soulPlan, tryChance } from "@/lib/ev/soul";
+import { useSiteValues } from "@/components/site-values";
+import { evPrices } from "@/lib/site-values/values";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
 
@@ -14,15 +16,19 @@ export function SoulTab() {
   const [now, setNow] = useState(0);
   const [goal, setGoal] = useState(4);
   const [failText, setFailText] = useState("0");
-  const [ether, setEther] = useState(DEFAULT_ETHER_EOK.map(String));
+  // Ether prices start from the site's (/admin); a cleared field counts at that price.
+  const etherDefault = evPrices(useSiteValues()).etherEok;
+  const [ether, setEther] = useState(() => etherDefault.map(String));
 
   const target = Math.max(goal, now + 1);
   const fails = Math.min(SOUL_STAGES[now].cap, Math.floor(parseNum(failText, 0)));
-  const prices = ether.map((t, i) => parseNum(t, DEFAULT_ETHER_EOK[i]));
-  // Cheap enough to recompute on every render.
-  const plan = soulPlan(now, target, fails, prices);
+  // Not cheap: the cost distribution is built in 0.01억 buckets, 20–160 ms measured. Keyed on the typed prices (the
+  // state array only changes on an edit), so a render that changes none of the four inputs reuses it.
+  const plan = useMemo(
+    () => soulPlan(now, target, fails, ether.map((t, i) => parseNum(t, etherDefault[i]))),
+    [now, target, fails, ether, etherDefault]
+  );
   const used = (i: number) => i >= now && i < target;
-  const stage = SOUL_STAGES[now];
 
   return (
     <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -53,7 +59,7 @@ export function SoulTab() {
           <span className="flex flex-col gap-0.5">
             <b className="text-[13px]">이미 실패한 횟수</b>
             <span className="text-[11px] text-pretty text-muted-foreground">
-              {stageLabel(now)}에서 도전 중 · 지금 {fails >= stage.cap ? 100 : Math.round(Math.min(1, stage.first + stage.step * fails) * 1000) / 10}% · {Math.max(0, stage.cap - fails)}번 더 실패하면 확정
+              {stageLabel(now)}에서 도전 중 · 지금 {Math.round(tryChance(now, fails) * 1000) / 10}% · {Math.max(0, SOUL_STAGES[now].cap - fails)}번 더 실패하면 확정
             </span>
           </span>
           <NumberField label="이미 실패한 횟수" value={failText} onChange={setFailText} suffix="번" inputClassName="w-16" />
@@ -68,7 +74,7 @@ export function SoulTab() {
                   label={`${i + 1}단계 에테르 시세`}
                   value={t}
                   decimal
-                  onChange={(v) => setEther(ether.map((x, k) => (k === i ? v : x)))}
+                  onChange={(v) => setEther((prev) => prev.map((x, k) => (k === i ? v : x)))}
                   inputClassName="w-full"
                 />
               </label>
@@ -82,8 +88,9 @@ export function SoulTab() {
           label={`${stageLabel(now)} → ${target}단계까지`}
           big={eok(plan.avgMeso)}
           unit="메소"
-          side={`평균 ${(Math.round(plan.avgTries * 10) / 10).toLocaleString("ko-KR")}번`}
-          foot={`에테르 평균 ${(Math.round(plan.avgTries * 10) / 10).toLocaleString("ko-KR")}개 + 강화비`}
+          side={`평균 ${count(plan.avgTries)}`}
+          // One ether per try: an average count here repeated the side's number, so the foot says how a try is paid.
+          foot="번마다 에테르 1개 + 강화비"
         />
         <div className="grid grid-cols-3 gap-2">
           {LUCK_LEVELS.map((l) => {

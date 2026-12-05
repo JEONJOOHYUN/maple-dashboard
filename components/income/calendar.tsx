@@ -6,7 +6,8 @@ import { Segment } from "@/components/ev/ui";
 import { Step, WEEKDAYS, addMonths } from "@/components/ui/calendar-step";
 import { Digits } from "@/components/ui/digits";
 import { useDayKeys } from "@/components/ui/roving";
-import { NO_PARTS, bestDays, bossOf, cumulative, huntOf, monthCells, monthLast, monthOf, totalOf, yearMonths, yearOf, type HuntDay, type Money, type Parts, type View } from "@/lib/income/calc";
+import { clampMonth, monthCells, monthSteps } from "@/lib/days";
+import { NO_PARTS, bestDays, bossOf, cumulative, huntOf, monthLast, monthOf, totalOf, yearMonths, type HuntDay, type Money, type Parts, type View } from "@/lib/income/calc";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
 // Static imports: each address carries a content hash (see nav-icon.tsx).
@@ -14,7 +15,7 @@ import bossArt from "@/public/icons/revenue.svg";
 import mesoArt from "@/public/income/meso.png";
 import shardArt from "@/public/income/shard.png";
 import lootArt from "@/public/revenue/items/chaos-box.png";
-import { dateOf, dayLabel, eok, eokLine, eokTiny, money, short, type Unit } from "./format";
+import { dateOf, dayLabel, eokCell, eokLine, eokTiny, money, short, type Unit } from "./format";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "all", label: "전체" },
@@ -96,12 +97,8 @@ export function Calendar({
   const [year, mon] = ym.split("-").map(Number);
   useEffect(() => onShow(year), [year, onShow]);
 
-  const canBack = mode === "month" ? ym > firstMonth : year > yearOf(firstMonth);
-  const canNext = mode === "month" ? ym < last : year < yearOf(last);
-  const move = (n: number) => {
-    const next = addMonths(ym, n * (mode === "month" ? 1 : 12));
-    setYm(next < firstMonth ? firstMonth : next > last ? last : next);
-  };
+  const { canBack, canNext, step } = monthSteps(ym, mode, firstMonth, last);
+  const move = (n: number) => setYm(clampMonth(addMonths(ym, n * step), firstMonth, last));
 
   const cells = useMemo(() => monthCells(ym), [ym]);
   const months = useMemo(() => yearMonths(table, year), [table, year]);
@@ -201,7 +198,7 @@ export function Calendar({
                       ))}
                   </span>
                   <span className="text-xs font-semibold">{i + 1}월</span>
-                  <span className={cn("font-num text-[11px] whitespace-nowrap", !total && "text-muted-foreground")}>{total && total.meso > 0 ? eok(total.meso) : NO_SUM}</span>
+                  <span className={cn("font-num text-[11px] whitespace-nowrap", !total && "text-muted-foreground")}>{total && total.meso > 0 ? eokCell(total.meso) : NO_SUM}</span>
                 </button>
               );
             })}
@@ -297,7 +294,7 @@ function MonthGrid({ ym, cells, table, view, unit, sel, today, onPick }: { ym: s
               <span className={cn("text-[11px] leading-[13px] font-semibold", has && "text-muted-foreground")}>{dateOf(day)}</span>
               {has && (
                 <>
-                  <span className={cn("overflow-hidden text-right font-num text-xs leading-[15px] whitespace-nowrap max-sm:hidden", SUM_TONE[view])}>{eok(total.meso)}</span>
+                  <span className={cn("overflow-hidden text-right font-num text-xs leading-[15px] whitespace-nowrap max-sm:hidden", SUM_TONE[view])}>{eokCell(total.meso)}</span>
                   <span className={cn("font-num text-[10px] whitespace-nowrap sm:hidden", SUM_TONE[view])}>{eokTiny(total.meso)}</span>
                 </>
               )}

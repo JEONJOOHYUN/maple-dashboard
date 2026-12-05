@@ -8,6 +8,11 @@
 
 export const BASE = "https://open.api.nexon.com/maplestory/v1";
 export const KEY_HEADER = "x-nxopen-api-key";
+/**
+ * How long the server waits for one NEXON answer (AbortSignal.timeout): a call that hangs would otherwise hold the
+ * page or the action that asked until the platform cuts the whole request off.
+ */
+export const CALL_TIMEOUT_MS = 8000;
 
 /** badKey = wrong or revoked key · param = a value NEXON does not take · quota = call limit · busy = not answering now. */
 type CodeKind = "badKey" | "param" | "quota" | "busy";
@@ -22,6 +27,18 @@ export const CODE_KINDS: Record<string, CodeKind> = {
   OPENAPI00010: "busy",
   OPENAPI00011: "busy",
 };
+/**
+ * How a NEXON error is told apart: its code first, then the HTTP status (429 = too many requests). `param` = keep
+ * "a value NEXON does not take" as its own kind; without it that code falls through to the status like an unknown
+ * one. The browser keeps it (a day outside what NEXON keeps is a message of its own there); a member's key on the
+ * server does not (it is not the member's to fix, so it is a plain failure).
+ */
+export function kindOf(status: number, code: string, param: true): CodeKind | "failed";
+export function kindOf(status: number, code: string, param: false): Exclude<CodeKind, "param"> | "failed";
+export function kindOf(status: number, code: string, param: boolean): CodeKind | "failed" {
+  const kind = CODE_KINDS[code];
+  return kind && (param || kind !== "param") ? kind : status === 429 ? "quota" : "failed";
+}
 /** "Please wait until the data is ready": a past day NEXON is still filling (yesterday's, until early morning). */
 export const NOT_READY = "OPENAPI00009";
 /** "Too many requests": the per-second limit of the key's stage, or its daily one. */
@@ -155,4 +172,24 @@ export function once<T>(running: Map<string, Promise<unknown>>, key: string, wor
   const mine = work().finally(() => running.delete(key));
   running.set(key, mine);
   return mine;
+}
+
+/** One character as character/list answers it. */
+type RawCharacter = { ocid?: string; character_name?: string; world_name?: string; character_class?: string; character_level?: number };
+/** NEXON's character/list answer: the characters of every account of the key. */
+export type RawCharacterList = { account_list?: { character_list?: RawCharacter[] }[] };
+/** Every character entry of a character/list answer, accounts one after another, as NEXON orders them. */
+export const characterEntries = (body: RawCharacterList): RawCharacter[] => (body.account_list ?? []).flatMap((a) => a.character_list ?? []);
+
+/** A character as NEXON lists it. */
+export type Listed = { ocid: string; name: string; world: string; job: string; level: number };
+/**
+ * The characters of a character/list answer that can be asked about (an id and a name), highest first (a tie keeps
+ * NEXON's order). One reading for every page that lists them: 보스 수익 (browser and member), 숙제 현황.
+ */
+export function listedOf(body: RawCharacterList): Listed[] {
+  return characterEntries(body)
+    .filter((c) => c.ocid && c.character_name)
+    .map((c) => ({ ocid: c.ocid as string, name: c.character_name as string, world: c.world_name ?? "", job: c.character_class ?? "", level: c.character_level ?? 0 }))
+    .sort((a, b) => b.level - a.level);
 }

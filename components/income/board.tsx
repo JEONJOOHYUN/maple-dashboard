@@ -7,7 +7,7 @@ import { addIncomeDay, readIncomeYear, removeIncomeDay, saveIncomeDay, saveIncom
 import { Segment } from "@/components/ev/ui";
 import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
-import { bossOf, dayTable, huntOf, monthOf, rangeSum, weekOf, yearOf, type BossSum, type HuntDay } from "@/lib/income/calc";
+import { bossOf, dayTable, huntOf, keepsItsPrices, monthOf, rangeSum, weekOf, yearOf, type BossSum, type HuntDay } from "@/lib/income/calc";
 import type { DayInput, PriceInput } from "@/lib/income/records";
 import type { IncomeOpen } from "@/lib/income/server";
 import { useStored } from "@/lib/use-stored";
@@ -17,6 +17,7 @@ import { dayLabel, money, type Unit } from "./format";
 import { Journal } from "./journal";
 import { PriceSettings } from "./price-settings";
 import { RecordPanel } from "./record-panel";
+import { useKstToday } from "./use-today";
 
 const UNITS: { id: Unit; label: string }[] = [
   { id: "won", label: "원" },
@@ -61,7 +62,8 @@ function Stat({ title, value, tone, children }: { title: string; value: ReactNod
 }
 
 export function Board({ data }: { data: IncomeOpen }) {
-  const { today } = data;
+  // The page may stay open past midnight: "today" moves on with the KST day, not only with the server's answer.
+  const today = useKstToday(data.today);
   const router = useRouter();
   const [unit, setUnit] = useStored<Unit>("income:unit", "won");
   const [hunt, setHunt] = useState<HuntDay[]>(data.days);
@@ -87,7 +89,8 @@ export function Board({ data }: { data: IncomeOpen }) {
   const [years, setYears] = useState<ReadonlySet<number>>(() => new Set());
   /** The years whose read failed: a day of one cannot be recorded until it is read. */
   const [missed, setMissed] = useState<ReadonlySet<number>>(() => new Set());
-  const [loading, setLoading] = useState(false);
+  // By year: two reads at once each clear only their own spinner.
+  const [loading, setLoading] = useState<ReadonlySet<number>>(() => new Set());
   const asked = useRef(new Set<number>());
   /** The day's record, if it has one, is on the page (a day of a year not read yet only looks empty). */
   const known = useCallback((day: string) => day >= data.from || years.has(yearOf(day)), [data.from, years]);
@@ -95,13 +98,13 @@ export function Board({ data }: { data: IncomeOpen }) {
     async (year: number) => {
       if (asked.current.has(year)) return;
       asked.current.add(year);
-      setLoading(true);
+      setLoading((had) => new Set(had).add(year));
       const ok = await answer(readIncomeYear(year), (got) => {
         setHunt((list) => withRange(list, got.from, got.to, got.days));
         setBoss((list) => withRange(list, got.from, got.to, got.boss));
         setYears((had) => new Set(had).add(year));
       });
-      setLoading(false);
+      setLoading((had) => new Set([...had].filter((y) => y !== year)));
       if (!ok) asked.current.delete(year);
       setMissed((had) => (had.has(year) === !ok ? had : new Set(ok ? [...had].filter((y) => y !== year) : [...had, year])));
     },
@@ -160,7 +163,7 @@ export function Board({ data }: { data: IncomeOpen }) {
           </div>
         }
       />
-      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={save(false)} onAdd={add} />
+      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={(input) => save(keepsItsPrices(input.day, today))(input)} onAdd={add} />
       <div className="grid gap-2 sm:grid-cols-3">
         <section className={STAT}>
           <Stat title="이번 주 · 목 ~ 수" value={money(huntOf(inWeek.parts), unit)}>
@@ -190,7 +193,7 @@ export function Board({ data }: { data: IncomeOpen }) {
         </Link>
       </div>
       <Calendar table={table} hunt={hunt} today={today} first={earlier(data.first, hunt[0]?.day)} unit={unit} onShow={needYear} />
-      <Journal hunt={hunt} today={today} unit={unit} onSave={save(true)} onRemove={remove} more={olderYear !== null ? { busy: loading, load: () => void loadYear(olderYear) } : undefined} />
+      <Journal hunt={hunt} today={today} unit={unit} onSave={save(true)} onRemove={remove} more={olderYear !== null ? { busy: loading.has(olderYear), load: () => void loadYear(olderYear) } : undefined} />
     </div>
   );
 }

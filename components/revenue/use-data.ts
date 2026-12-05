@@ -2,30 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openRevenue, readFaces, readSchedulers, refreshRevenue } from "@/app/revenue/actions";
-import { ApiError, characterList, createApi, type Api, type ApiErrorKind, type RawCharacterList } from "@/lib/enhance/client";
+import { ApiError, characterList, createApi, type Api, type ApiErrorKind } from "@/lib/enhance/client";
 import type { SavedKey } from "@/lib/enhance/keys";
-import { kstDate } from "@/lib/enhance/kst";
+import { kstDate } from "@/lib/kst";
 import { fillThin, isThin, latestFull, schedulerAsk, type Registrations } from "@/lib/homework/thin";
 import type { HomeworkState } from "@/lib/homework/model";
-import { NOT_READY } from "@/lib/nexon/open-api";
+import { NOT_READY, listedOf, type Listed } from "@/lib/nexon/open-api";
 import { lastWeekOr, type SchedulerState } from "@/lib/revenue/calc";
 import { MAX_ASKED } from "@/lib/revenue/data";
 import type { MemberRevenue } from "@/lib/revenue/server";
 import { useStored } from "@/lib/use-stored";
 
-export type Char = { ocid: string; name: string; world: string; job: string; level: number; account: string };
+export type Char = Listed & { account: string };
 /** locked = a key kept with the member's account that does not open any more. */
 export type Problem = ApiErrorKind | "locked";
-export type AccountState = { status: "ok" | "error"; error?: Problem; chars: Char[] };
-
-function charsOf(body: RawCharacterList, account: string): Char[] {
-  const out: Char[] = [];
-  for (const a of body.account_list ?? [])
-    for (const c of a.character_list ?? [])
-      if (c.ocid && c.character_name)
-        out.push({ ocid: c.ocid, name: c.character_name, world: c.world_name ?? "", job: c.character_class ?? "", level: c.character_level ?? 0, account });
-  return out.sort((x, y) => y.level - x.level);
-}
+type AccountState = { status: "ok" | "error"; error?: Problem; chars: Char[] };
 
 type States = Record<string, SchedulerState | null>;
 /**
@@ -70,7 +61,7 @@ function filled(api: Api, ocid: string, today: HomeworkState): Promise<HomeworkS
 function keySource(api: Api): Source {
   return {
     list: (account) => characterList(api).then(
-      (body) => charsOf(body, account),
+      (body) => listedOf(body).map((c) => ({ ...c, account })),
       (err) => (err instanceof ApiError ? err.kind : "failed")
     ),
     states(chars, date, _again, on) {
@@ -229,28 +220,32 @@ export function useRevenueData(keys: SavedKey[], registered: MemberRevenue | nul
 
   // Keyed "week|ocid" (this week's) and "date|ocid" (last week's last day).
   const [cache, setCache] = useState<Record<string, SchedulerState | null>>({});
+  // The same answers for the callbacks: they check what is here through the ref, so they do not change with every
+  // answer (that gave load · loadPrev · refresh a new identity each time and ran the page's effects again). The ref
+  // is written as each answer comes, before its key leaves `inflight`, so a key is always in one or the other and
+  // is never asked twice. Nothing is ever taken out of the cache.
+  const cacheRef = useRef(cache);
   const inflight = useRef(new Set<string>());
   const [loadedAt, setLoadedAt] = useState(0);
   const ask = useCallback(
     (chars: Char[], slot: string, date: string | undefined, again: boolean) => {
       const groups = bySource(chars, sources, (c) => {
         const key = `${slot}|${c.ocid}`;
-        if (inflight.current.has(key) || (!again && key in cache)) return false;
+        if (inflight.current.has(key) || (!again && key in cacheRef.current)) return false;
         inflight.current.add(key);
         return true;
       });
       for (const [source, group] of groups)
         source.states(group, date, again, (answers, at) => {
-          setCache((prev) => {
-            const next = { ...prev };
-            for (const [ocid, s] of Object.entries(answers)) next[`${slot}|${ocid}`] = s;
-            return next;
-          });
+          const next = { ...cacheRef.current };
+          for (const [ocid, s] of Object.entries(answers)) next[`${slot}|${ocid}`] = s;
+          cacheRef.current = next;
+          setCache(next);
           if (at) setLoadedAt(at);
           for (const ocid of Object.keys(answers)) inflight.current.delete(`${slot}|${ocid}`);
         });
     },
-    [sources, cache]
+    [sources]
   );
   /** This week's scheduler of these characters (each once; `again` asks even the ones already here). */
   const load = useCallback((chars: Char[], again = false) => ask(chars, week, undefined, again), [ask, week]);
@@ -296,11 +291,13 @@ export function useRevenueData(keys: SavedKey[], registered: MemberRevenue | nul
   /** These characters' schedulers again, last week's ones that failed or were read from the day before, and any character list that failed. */
   const refresh = useCallback(
     (chars: Char[]) => {
+      // Last week's answers as they stand when refresh is pressed (what the page shows then), as before the ref.
+      const held = cacheRef.current;
       const again = () => {
         retryAccounts();
         load(chars, true);
         loadFaces(chars, true);
-        ask(chars.filter((c) => { const p = cache[`${lastWeek}|${c.ocid}`]; return p === null || !!p?.asOf; }), lastWeek, lastWeek, true);
+        ask(chars.filter((c) => { const p = held[`${lastWeek}|${c.ocid}`]; return p === null || !!p?.asOf; }), lastWeek, lastWeek, true);
       };
       const renewals = [...new Set(Object.values(sources))].flatMap((s) => (s.renew ? [s.renew()] : []));
       if (!renewals.length) return again();
@@ -309,7 +306,7 @@ export function useRevenueData(keys: SavedKey[], registered: MemberRevenue | nul
         again();
       });
     },
-    [load, retryAccounts, cache, lastWeek, ask, loadFaces, sources]
+    [load, retryAccounts, lastWeek, ask, loadFaces, sources]
   );
 
   return { accounts, states, prev, faces, load, loadPrev, loadFaces, refresh, retryAccounts, loadedAt, limited };

@@ -2,8 +2,8 @@
 // A day's hunting starts from nothing (the meso and the shards are moved away first), so what the character holds
 // when it ends is the day's take. A record keeps the prices of its day: changing the price settings later does not
 // move a past day. Boss money comes dated from the boss records (lib/income/boss.ts), already worked out.
-import { monthLead, monthLength, weekdayOf } from "../days.ts";
-import { addDays, dayStart, weekId } from "../enhance/kst.ts";
+import { monthLength, monthsOf, topDays } from "../days.ts";
+import { addDays, dayStart, weekId } from "../kst.ts";
 
 /** Auction fee taken off the shards, percent (spec §4-5: price × 0.97). */
 export const SHARD_FEE = 3;
@@ -31,14 +31,14 @@ export const wonOf = (meso: number, wonPerEok: number): number => Math.floor(mes
 
 /** An amount both ways: every screen number switches between 원 and 메소 without converting again. */
 export type Money = { meso: number; won: number };
-export const NONE: Money = Object.freeze({ meso: 0, won: 0 });
-export const plus = (a: Money, b: Money): Money => ({ meso: a.meso + b.meso, won: a.won + b.won });
-export const sum = (list: readonly Money[]): Money => list.reduce(plus, NONE);
+const NONE: Money = Object.freeze({ meso: 0, won: 0 });
+const plus = (a: Money, b: Money): Money => ({ meso: a.meso + b.meso, won: a.won + b.won });
+const sum = (list: readonly Money[]): Money => list.reduce(plus, NONE);
 
 /** What one day is made of, in the order the calendar shows it. 사냥 = shard + meso, 보스 = loot + boss. */
 export type Parts = { shard: Money; meso: Money; loot: Money; boss: Money };
 export const NO_PARTS: Parts = Object.freeze({ shard: NONE, meso: NONE, loot: NONE, boss: NONE });
-export const plusParts = (a: Parts, b: Parts): Parts => ({ shard: plus(a.shard, b.shard), meso: plus(a.meso, b.meso), loot: plus(a.loot, b.loot), boss: plus(a.boss, b.boss) });
+const plusParts = (a: Parts, b: Parts): Parts => ({ shard: plus(a.shard, b.shard), meso: plus(a.meso, b.meso), loot: plus(a.loot, b.loot), boss: plus(a.boss, b.boss) });
 
 /**
  * A hunting day's two parts. The day's won is that of its whole meso; the shard part is its own won and the meso
@@ -50,18 +50,29 @@ export function huntParts(d: HuntDay): Pick<Parts, "shard" | "meso"> {
   return { shard: { meso: shard, won: shardWon }, meso: { meso: d.meso, won: wonOf(d.meso + shard, d.wonPerEok) - shardWon } };
 }
 /** A boss day's two parts, added up the same way as a hunting day's. */
-export function bossParts(b: BossSum): Pick<Parts, "loot" | "boss"> {
+function bossParts(b: BossSum): Pick<Parts, "loot" | "boss"> {
   const lootWon = wonOf(b.loot, b.wonPerEok);
   return { loot: { meso: b.loot, won: lootWon }, boss: { meso: b.crystal, won: wonOf(b.crystal + b.loot, b.wonPerEok) - lootWon } };
 }
 
 export type View = "all" | "hunt" | "boss";
 export const huntOf = (p: Parts): Money => plus(p.shard, p.meso);
-/** One hunting record's income. */
-export const dayHunt = (d: HuntDay): Money => {
+/** One hunting record's income: the one reading of a day's money (the list, a record being written or fixed). */
+export const dayHunt = (d: Pick<HuntDay, "meso" | "shards" | "shardPrice" | "fee" | "wonPerEok">): Money => {
   const total = huntMeso(d);
   return { meso: total, won: wonOf(total, d.wonPerEok) };
 };
+/** The prices a day's record is worked out with. */
+export type DayPrices = Pick<HuntDay, "shardPrice" | "fee" | "wonPerEok">;
+/**
+ * A day that already has a record keeps the prices it was made with, unless it is today: today follows the prices
+ * in force (recording today again after a price change follows it). A day with no record takes the prices in force.
+ * The page's preview and the server's save both go through this, so what is shown is what is kept.
+ */
+export const keepsItsPrices = (day: string, today: string): boolean => day !== today;
+export function pricesOfDay(day: string, today: string, kept: DayPrices | null | undefined, now: DayPrices): DayPrices {
+  return kept && keepsItsPrices(day, today) ? { shardPrice: kept.shardPrice, fee: kept.fee, wonPerEok: kept.wonPerEok } : now;
+}
 export const bossOf = (p: Parts): Money => plus(p.loot, p.boss);
 /** A day's number in one view: 전체 adds hunting and bosses (user 2026-12-03), the others one side. */
 export const totalOf = (p: Parts, view: View): Money => (view === "hunt" ? huntOf(p) : view === "boss" ? bossOf(p) : plus(huntOf(p), bossOf(p)));
@@ -91,29 +102,11 @@ export const yearOf = (day: string): number => Number(day.slice(0, 4));
 export function monthLast(month: string): string {
   return `${month}-${String(monthLength(month)).padStart(2, "0")}`;
 }
-/** 0 = Sunday … 6 = Saturday of a date. */
-export { weekdayOf };
-
-/**
- * The cells of a month's calendar, weeks starting on Sunday (every calendar of the site does): null before the 1st
- * and after the last day, so each row is a whole week.
- */
-export function monthCells(month: string): (string | null)[] {
-  const first = `${month}-01`;
-  const cells: (string | null)[] = Array<null>(monthLead(month)).fill(null);
-  for (let i = 0; i < monthLength(month); i++) cells.push(addDays(first, i));
-  while (cells.length % 7) cells.push(null);
-  return cells;
-}
-
 /** The days that brought most in a view, best first. */
 export function bestDays(table: ReadonlyMap<string, Parts>, view: View, from: string, to: string, unit: keyof Money, count = 3): { day: string; parts: Parts; total: Money }[] {
-  return [...table]
-    .filter(([day]) => day >= from && day <= to)
-    .map(([day, parts]) => ({ day, parts, total: totalOf(parts, view) }))
-    .filter((r) => r.total[unit] > 0)
-    .sort((a, b) => b.total[unit] - a.total[unit] || (a.day < b.day ? 1 : -1))
-    .slice(0, count);
+  const rows = [...table].filter(([day]) => day >= from && day <= to).map(([day, parts]) => ({ day, parts, total: totalOf(parts, view) }));
+  // A tie goes to the later day.
+  return topDays(rows, (r) => r.total[unit], count, (a, b) => (a.day < b.day ? 1 : -1));
 }
 
 /** Hunting records by game week, newest week and newest day first. */
@@ -154,8 +147,5 @@ export function yearMonths(table: ReadonlyMap<string, Parts>, year: number): { m
     const month = monthOf(day);
     byMonth.set(month, plusParts(byMonth.get(month) ?? NO_PARTS, p));
   }
-  return Array.from({ length: 12 }, (_, i) => {
-    const month = `${year}-${String(i + 1).padStart(2, "0")}`;
-    return { month, parts: byMonth.get(month) ?? null };
-  });
+  return monthsOf(year).map((month) => ({ month, parts: byMonth.get(month) ?? null }));
 }

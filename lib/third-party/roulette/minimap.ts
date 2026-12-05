@@ -1,4 +1,5 @@
 import { initialZoom } from './constants';
+import type { Marble } from './marble';
 import type { StageDef } from './stage';
 import type { RenderParameters } from './rouletteRenderer';
 import type { ColorTheme } from './types/ColorTheme';
@@ -158,14 +159,15 @@ export class Minimap implements UIObject {
 
   private drawEntities(entities: MapEntityState[], theme: ColorTheme) {
     this.ctx.save();
+    // Two save / restore pairs per entity per frame only ever restored the transform (the colours are set again for
+    // every entity, and the outer pair restores them at the end): put the transform back directly instead.
+    const base = this.ctx.getTransform();
     entities.forEach((entity) => {
-      this.ctx.save();
       this.ctx.fillStyle = entity.shape.color ?? theme.entity[entity.shape.type].fill;
       this.ctx.strokeStyle = entity.shape.color ?? theme.entity[entity.shape.type].outline;
       this.ctx.translate(entity.x, entity.y);
       this.ctx.rotate(entity.angle);
 
-      this.ctx.save();
       const shape = entity.shape;
       switch (shape.type) {
         case 'box': {
@@ -191,8 +193,7 @@ export class Minimap implements UIObject {
           }
           break;
       }
-      this.ctx.restore();
-      this.ctx.restore();
+      this.ctx.setTransform(base);
     });
     this.ctx.restore();
   }
@@ -202,20 +203,22 @@ export class Minimap implements UIObject {
    * each marble cost two transform calls, a path and a fill every frame.
    */
   private drawMarbles({ marbles }: RenderParameters) {
-    const byColor = new Map<string, { x: number; y: number; r: number }[]>();
+    // Grouped as marbles, read when drawn: no {x, y, r} object per marble per frame. Nothing steps the physics in
+    // between, so the positions are the ones the grouping pass would have read.
+    const byColor = new Map<string, Marble[]>();
     for (const marble of marbles) {
-      const { x, y } = marble.lastPositionOrRead();
-      const dot = { x, y, r: marble.size };
-      const dots = byColor.get(marble.color);
-      if (dots) dots.push(dot);
-      else byColor.set(marble.color, [dot]);
+      const same = byColor.get(marble.color);
+      if (same) same.push(marble);
+      else byColor.set(marble.color, [marble]);
     }
-    for (const [color, dots] of byColor) {
+    for (const [color, list] of byColor) {
       this.ctx.fillStyle = color;
       this.ctx.beginPath();
-      for (const d of dots) {
-        this.ctx.moveTo(d.x + d.r, d.y);
-        this.ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      for (const marble of list) {
+        const { x, y } = marble.lastPositionOrRead();
+        const r = marble.size;
+        this.ctx.moveTo(x + r, y);
+        this.ctx.arc(x, y, r, 0, Math.PI * 2);
       }
       this.ctx.fill();
     }

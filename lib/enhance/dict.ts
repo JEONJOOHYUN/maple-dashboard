@@ -37,9 +37,15 @@ const cleanText = (value: unknown, max: number): string | null => {
   const text = value.trim();
   return text.length <= max && !/[\u0000-\u001f\u007f]/.test(text) ? text : null;
 };
+/**
+ * Names that are keys of every plain object: a dictionary is a plain object on both sides (here and in the
+ * visitor's browser), and `dict["__proto__"] = …` would change the object itself instead of adding an item.
+ * No item is called this.
+ */
+const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
 export const cleanName = (value: unknown): string | null => {
   const name = cleanText(value, MAX_NAME);
-  return name ? name : null;
+  return name && !RESERVED.has(name) ? name : null;
 };
 
 /** Names of a lookup as they arrive from a browser: strings only, no repeats; too many = none (not a real visitor). */
@@ -97,6 +103,25 @@ export function fillOf(saved: DictItem, next: DictItem): Partial<Pick<DictItem, 
 }
 
 /**
+ * A saved row as the server weighs a new report against it. `firstBy` = tag of the address that sent it first
+ * ("" for rows from before migration 020 and rows the admin made), `confirmed` = a second address agreed.
+ */
+export type SavedFact = DictItem & { blocked: boolean; confirmed: boolean; firstBy: string };
+
+/**
+ * Whether a report from the address tagged `by` confirms a saved row: one other visitors are not served yet (only
+ * rows two different addresses agree on, or rows the admin checked, are), with the same level from a different
+ * address. The icon must not disagree either (an empty one on either side does not), so a row planted with a wrong
+ * picture is not confirmed by a visitor who only agrees on the level. A different level never replaces the first
+ * one: the row simply stays unconfirmed for the admin to look at.
+ */
+export function confirms(saved: SavedFact, report: DictItem, by: string): boolean {
+  if (saved.blocked || saved.confirmed || !by || saved.firstBy === by) return false;
+  if (saved.level !== report.level) return false;
+  return !saved.icon || !report.icon || saved.icon === report.icon;
+}
+
+/**
  * What this browser knows that the dictionary does not: items missing from it, and items whose icon or part it lacks.
  * `found` = the account's equipment (level · icon · part), `rolled` = items of the potential history (level · part).
  * `dict` must hold everything the dictionary has for these names (a lookup of them made first).
@@ -115,7 +140,8 @@ export function reportOf(found: Record<string, FoundItem>, rolled: { item: strin
     // The same check the server makes: what it would drop is not sent.
     const fact = cleanItem(raw);
     if (!fact) continue;
-    const saved = dict[fact.name];
+    // Own keys only: a name like "constructor" must not find Object's own function.
+    const saved = Object.hasOwn(dict, fact.name) ? dict[fact.name] : undefined;
     if (!saved || fillOf(saved, fact)) out.push(fact);
   }
   return out;

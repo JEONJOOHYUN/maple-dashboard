@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_HP_WEIGHTS, DEFAULT_XENON_WEIGHTS, armorChance, bestWeaponGrade, goalChips, hpScore, hpTarget, weaponChance, tierValues } from "./flame.ts";
 import { percentileOf } from "./luck.ts";
-import { soulPlan } from "./soul.ts";
+import { SOUL_STAGES, soulPlan, tryChance } from "./soul.ts";
 
 const near = (actual: number, expected: number, tolerance: number, label: string) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -120,6 +120,18 @@ test("soul ether averages", () => {
   near(r.dist.reduce((s, x) => s + x, 0), 1, 1e-9, "dist sum");
   assert.ok(soulPlan(0, 1, 10, ether).avgTries < soulPlan(0, 1, 0, ether).avgTries);
   assert.ok(percentileOf(r.dist, 0.9) > percentileOf(r.dist, 0.1));
+  // Nothing left to amplify: no tries, no distribution.
+  assert.deepEqual([soulPlan(4, 4, 0, ether).avgTries, soulPlan(4, 4, 0, ether).dist], [0, []]);
+});
+
+test("soul try chance: rising per failure, sure after the cap (the screen's 지금 % reads the same)", () => {
+  // Stage 1 (강화 전 → 1단계): 5 % first, +1 %p a failure, sure after 25 failures.
+  near(tryChance(0, 0), 0.05, 1e-12, "first try");
+  near(tryChance(0, 10), 0.15, 1e-12, "after 10 failures");
+  assert.equal(tryChance(0, SOUL_STAGES[0].cap), 1);
+  assert.equal(tryChance(0, SOUL_STAGES[0].cap + 5), 1);
+  // A plan that starts at the cap is one sure try.
+  assert.deepEqual(soulPlan(0, 1, SOUL_STAGES[0].cap, [2.1, 3.4, 4.3, 30.4]).dist, [1]);
 });
 
 test("flame values per tier", () => {

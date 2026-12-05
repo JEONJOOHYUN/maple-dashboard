@@ -16,7 +16,6 @@ export interface ColorTheme {
     circle: ShapeColor;
     polyline: ShapeColor;
   };
-  rankStroke: string;
   minimapBackground: string;
   minimapViewport: string;
   winnerText: string;

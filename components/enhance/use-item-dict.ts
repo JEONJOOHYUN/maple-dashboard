@@ -55,9 +55,11 @@ async function exchange(names: string[], found: Record<string, FoundItem>, rolle
       else delete items[n];
       asked[n] = at;
     }
+    // Up to 500 names asked against every name kept: looked up in a set, not searched in the list each time.
+    const asking = new Set(ask);
     update((before) => {
       const prev = sane(before);
-      const kept = Object.fromEntries(Object.entries(prev.items).filter(([n]) => !ask.includes(n)));
+      const kept = Object.fromEntries(Object.entries(prev.items).filter(([n]) => !asking.has(n)));
       return { items: { ...kept, ...got }, asked: { ...prev.asked, ...Object.fromEntries(ask.map((n) => [n, at])) } };
     });
   }
@@ -69,13 +71,14 @@ async function exchange(names: string[], found: Record<string, FoundItem>, rolle
     for (const it of chunk) sent.add(it.name);
     const taken = await reportItems(chunk);
     if (!taken) return;
+    const took = new Set(taken);
     // What the dictionary now has, the way the server merges it: a saved level stays, empty fields are filled.
     // Only the names it took: one that was taken out of the dictionary is not kept here either.
     update((before) => {
       const prev = sane(before);
       const merged = { ...prev.items };
       for (const { name, ...fact } of chunk) {
-        if (!taken.includes(name)) continue;
+        if (!took.has(name)) continue;
         const old = merged[name];
         merged[name] = old ? { ...old, ...fillOf(old, fact) } : fact;
       }

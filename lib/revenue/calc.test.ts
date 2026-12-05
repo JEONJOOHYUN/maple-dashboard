@@ -188,6 +188,15 @@ test("loot of a cell: the item taken and this character's share; nothing when no
   assert.equal(cellLoot(cells[2], {}, 3), null);
 });
 
+test("a monthly clear's week is the same all through a KST day (the page works it out once a day)", () => {
+  const cleared = { boss_contents: [{ content_name: "검은 마법사", difficulty: "hard", cycle: "bossMonthly", registration_flag: "true", complete_flag: "true" }] };
+  for (const day of ["2026-11-23", "2026-11-25", "2026-11-26", "2026-12-01", "2027-09-01", "2027-09-02"]) {
+    const start = kst(`${day}T00:00:00`);
+    for (const at of [start, kst(`${day}T00:30:00`), kst(`${day}T12:00:00`), kst(`${day}T23:59:59`)])
+      for (const prev of [undefined, cleared, { boss_contents: [] }]) assert.equal(monthlyThisWeek("검은 마법사", prev, at), monthlyThisWeek("검은 마법사", prev, start), `${day} ${at}`);
+  }
+});
+
 test("month end in KST, leap years and the last hours of a month", () => {
   assert.deepEqual(monthEnd(Date.parse("2026-12-02T03:00:00Z")), { month: 12, day: 31 });
   assert.deepEqual(monthEnd(Date.parse("2028-02-10T03:00:00Z")), { month: 2, day: 29 });

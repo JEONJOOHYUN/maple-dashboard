@@ -136,8 +136,10 @@ export class RouletteRenderer {
 
   private renderEntities(entities: MapEntityState[]) {
     this.ctx.save();
+    // Every entity starts from the same scene transform: read it once per frame instead of once per entity (each
+    // getTransform() is a new DOMMatrix).
+    const transform = this.ctx.getTransform();
     entities.forEach((entity) => {
-      const transform = this.ctx.getTransform();
       this.ctx.translate(entity.x, entity.y);
       this.ctx.rotate(entity.angle);
       this.ctx.fillStyle = entity.shape.color ?? this._theme.entity[entity.shape.type].fill;
@@ -199,10 +201,6 @@ export class RouletteRenderer {
     this.ctx.font = "bold 30px 'Pretendard Variable', sans-serif";
     this.ctx.fillText(this.winnerLabel, cx, h - winnerAreaHeight + 44);
     this.ctx.font = "bold 64px 'Pretendard Variable', sans-serif";
-    if (winner.skin) {
-      const tw = this.ctx.measureText(winner.name).width;
-      this.ctx.drawImage(winner.skin, cx - tw / 2 - 84, h - winnerAreaHeight / 2 + 22 - 36, 72, 72);
-    }
     this.ctx.fillStyle = winner.fill ?? `hsl(${winner.hue} 90% ${theme.marbleLightness}%)`;
     if (theme.winnerOutline) {
       this.ctx.lineWidth = 4;

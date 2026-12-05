@@ -3,7 +3,8 @@
 // every list has title · url · notice_id · date; events add thumbnail_url · date_event_start · date_event_end;
 // cash shop notices add thumbnail_url · date_sale_start · date_sale_end (both empty for items sold for good).
 import { nexonUrl } from "../nexon/url.ts";
-import { dateLabel, kstDate } from "../sunday/history.ts";
+import { daysBetween, kstDate } from "../kst.ts";
+import { dateLabel } from "../sunday/history.ts";
 
 export { nexonUrl };
 
@@ -35,7 +36,6 @@ const SLIDES = 10;
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}/;
 /** "2026-11-12" of an API time ("2026-11-12T10:00+09:00": already Korea time), or "". */
 const day = (text: string | undefined) => (text && DAY.test(text) ? text.slice(0, 10) : "");
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 const ddayLabel = (left: number) => (left <= 0 ? "오늘 마감" : `D-${left}`);
 
 /**
@@ -97,6 +97,6 @@ function cashshop(list: RawNotice[], now: number, today: string): NewsSlide[] {
 
 export function shapeNews(raw: RawNews, now: Date): HomeNews {
   // The day in Korea, for "D-5" and the dates shown.
-  const today = kstDate(now);
+  const today = kstDate(now.getTime());
   return { events: events(raw.event, now.getTime(), today), cashshop: cashshop(raw.cashshop, now.getTime(), today), updates: lines(raw.update), notices: lines(raw.notice) };
 }

@@ -3,6 +3,7 @@
 // grade-up chance and guarantee per cube below, option tables per cube · grade · slot · level in data/potential.json.
 // Line tables already include the chance of a line being the item's grade or one below.
 import data from "./data/potential.json" with { type: "json" };
+import { parseNum } from "../number-text.ts";
 
 export type CubeId = "black" | "gold" | "silver" | "prime" | "white" | "primeAddi" | "bronze" | "soul";
 export type Grade = "rare" | "epic" | "unique" | "legendary";
@@ -70,7 +71,7 @@ const RESET_MESO = {
     [9_750_000, 27_300_000, 66_300_000, 78_000_000],
   ],
 };
-/** Soul potential reset, same for every amplification stage (matsu1207.tistory.com/1339, 2026-09-12). */
+/** Soul potential reset, same for every amplification stage (checked 2026-09-12; where = .agents/sources.md). */
 const SOUL_RESET_MESO = [20_000_000, 40_000_000, 65_000_000, 88_000_000];
 const GRADE_INDEX: Record<Grade, number> = { rare: 0, epic: 1, unique: 2, legendary: 3 };
 
@@ -84,7 +85,7 @@ export function resetMeso(cube: CubeId, grade: Grade, level: number): number | n
 }
 
 /** Chance that a soul line 2 · 3 has the soul's own grade (line 1 always does). Official soul page. */
-export const SOUL_SAME_GRADE: Record<Grade, number> = { rare: 0.019608, epic: 0.047619, unique: 0.019608, legendary: 0.004975 };
+const SOUL_SAME_GRADE: Record<Grade, number> = { rare: 0.019608, epic: 0.047619, unique: 0.019608, legendary: 0.004975 };
 
 export type SlotKind = "weapon" | "sub" | "emblem" | "armor" | "acc" | "soul";
 export type SlotExtra = "cool" | "crit" | "drop" | null;
@@ -118,7 +119,7 @@ type Row = [string, number, number, number];
 const DB = data as unknown as { lines: Row[][]; table: Record<string, Record<string, Record<string, Record<string, number[]>>>> };
 
 /** Option tables change between Lv.200 and Lv.201 (e.g. main stat 12 % → 13 %); below 120 is not covered. */
-export function levelTier(level: number): "a" | "b" {
+function levelTier(level: number): "a" | "b" {
   return level >= 201 ? "b" : "a";
 }
 
@@ -138,7 +139,6 @@ export function lineTables(cube: CubeId, grade: Grade, slot: string, level: numb
   return ids ? ids.map((i) => DB.lines[i]) : null;
 }
 
-/** Chance per try of reaching the next grade (and the guarantee), or null when this cube cannot. */
 /** Chance per try of going up, and `cap` = the try that is sure to go up (guarantee count + 1), or null. */
 export function gradeUp(cube: CubeId, grade: Grade, miracle: boolean, alt = false): { p: number; cap: number } | null {
   const info = CUBES.find((c) => c.id === cube);
@@ -331,8 +331,6 @@ export function weaponChance(rows: Row[][], goal: WeaponGoal, fixFirst?: "a" | "
 /**
  * How much one unit of each line is worth in main stat %. Players know these as
  * "세부 스펙 효율"; they differ per character, so the page lets people change them.
- */
-/**
  * `cool` = what one second of cooldown is worth, for additional potential only (user, 2026-11-14: "에디 1초도 주스탯
  * %로"): a main potential hat is read by its cooldown seconds ("쿨감 2초 + STR 9%"), so callers judging main
  * potential leave it at 0.
@@ -371,9 +369,10 @@ const flatPerPctOf = (level: number, v9: number) => {
 export type ConvText = Partial<Record<"level" | "v9" | "cd3" | "cd8" | "atk1" | "all1" | "atkPct" | "allPct" | "cool1", string>>;
 export type ConvDefaults = { level: number; v9: number; cd3: number; atk1: number; all1: number; cool1: number };
 
+/** A field as typed, or undefined when it holds no number (blank: the default stands). */
 const typed = (text: string | undefined) => {
-  const v = parseFloat((text ?? "").replace(/,/g, ""));
-  return Number.isFinite(v) ? v : undefined;
+  const v = parseNum(text ?? "", NaN);
+  return Number.isNaN(v) ? undefined : v;
 };
 
 /**
@@ -434,8 +433,6 @@ export type SumGoal =
  * least `stat` main stat lines (any value); the rest can be anything.
  * An all stat % line is a main stat line too (user, 2026-11-12: 올스탯 raises the main stat). Xenon (`main: "all"`)
  * and demon avenger (`"hp"`) goals count their own line only.
- */
-/**
  * `minSum` (optional) = the special lines' values add up to at least this, e.g. cooldown seconds in total:
  * −2초 and −1초 on two lines is 3 seconds, and "this or better" then leaves out −1초 twice (user, 2026-11-12).
  */
@@ -585,6 +582,20 @@ export function soulChance(grade: Grade, lines: 2 | 3): number {
 
 export type AddWeaponGoal = "a21" | "a21x" | "a3";
 
+/** Soul "+@": all stat %, main stat %, damage %, boss damage % (user 2026-11-09). */
+export const SOUL_EXTRA = ["all", "str", "dmg", "boss"];
+
+/**
+ * The lines as the additional weapon goals read them: attack % ("a", with its value), an "@" line ("e") or anything
+ * else. The "@" lines by default: main stat %, all stat %, per-level and flat main stat (strf on souls), flat attack.
+ */
+function addLines(rows: Row[][], attack: "atk" | "matk", extraCats?: string[]): Token[][] {
+  const extra = new Set(extraCats ?? ["str", "all", "lvstr", "strf", attack === "atk" ? "atkf" : "matkf"]);
+  return rows.map((line) =>
+    tokens(line, (r) => (r[0] === attack ? { cat: "a", value: r[1], own: false } : extra.has(r[0]) ? { cat: "e", value: 0, own: false } : null))
+  );
+}
+
 /**
  * Additional potential on weapons, the way players aim for it:
  * a21 = attack % adds up to 21 (12 + 9), a21x = 21 % and the other line is "@"
@@ -592,27 +603,11 @@ export type AddWeaponGoal = "a21" | "a21x" | "a3";
  * Also used for souls (lineTables("soul", grade, "soul", amplification stage)).
  * STR stands in for any main stat; magic users read 마력 for 공격력.
  */
-/** Soul "+@": all stat %, main stat %, damage %, boss damage % (user 2026-11-09). */
-export const SOUL_EXTRA = ["all", "str", "dmg", "boss"];
-
 export function addWeaponChance(rows: Row[][], attack: "atk" | "matk", goal: AddWeaponGoal, fixFirst = false, extraCats?: string[]): number {
   if (fixFirst) rows = fixFirstLine(rows, attack, Math.max(0, ...rows[0].filter((r) => r[0] === attack).map((r) => r[1])));
-  const flat = attack === "atk" ? "atkf" : "matkf";
-  // strf = flat main stat (souls).
-  const extra = new Set(extraCats ?? ["str", "all", "lvstr", "strf", flat]);
-  const values = [...new Set(rows.flat().filter((r) => r[0] === attack).map((r) => r[1]))].sort((a, b) => b - a);
-  const need = (values[0] ?? 0) + (values[1] ?? values[0] ?? 0);
-  const lines = rows.map((line) =>
-    tokens(line, (r) => (r[0] === attack ? { cat: "a", value: r[1], own: false } : extra.has(r[0]) ? { cat: "e", value: 0, own: false } : null))
-  );
-  return enumerate(lines, (x, y, z) => {
-    const xs = [x, y, z];
-    const atk = xs.filter((t) => t.cat === "a");
-    if (goal === "a3") return atk.length === 3;
-    const sum = atk.reduce((s, t) => s + t.value, 0);
-    if (sum < need) return false;
-    return goal === "a21" || xs.every((t) => t.cat === "a" || t.cat === "e");
-  });
+  // 21 % (and "@"): the total at least top value + next one, from the rows as fixed above.
+  if (goal !== "a3") return addWeaponSumChance(rows, attack, addWeaponNeed(rows, attack), goal === "a21x", extraCats);
+  return enumerate(addLines(rows, attack, extraCats), (x, y, z) => [x, y, z].every((t) => t.cat === "a"));
 }
 
 /**
@@ -640,11 +635,7 @@ export function linesFirstChance(rows: Row[][], useful: readonly string[], n: nu
  * With `min` = addWeaponNeed() this is addWeaponChance()'s "a21" · "a21x".
  */
 export function addWeaponSumChance(rows: Row[][], attack: "atk" | "matk", min: number, withExtra = false, extraCats?: string[]): number {
-  const extra = new Set(extraCats ?? ["str", "all", "lvstr", "strf", attack === "atk" ? "atkf" : "matkf"]);
-  const lines = rows.map((line) =>
-    tokens(line, (r) => (r[0] === attack ? { cat: "a", value: r[1], own: false } : extra.has(r[0]) ? { cat: "e", value: 0, own: false } : null))
-  );
-  return enumerate(lines, (x, y, z) => {
+  return enumerate(addLines(rows, attack, extraCats), (x, y, z) => {
     const xs = [x, y, z];
     if (xs.reduce((sum, t) => sum + (t.cat === "a" ? t.value : 0), 0) < min) return false;
     return !withExtra || xs.every((t) => t.cat === "a" || t.cat === "e");
@@ -769,7 +760,7 @@ export function slotOptions(rows: Row[][]): SlotOption[] {
 }
 
 /** STR · DEX · INT · LUK %: all stat % lines count toward each of them (not max HP). */
-const ALL_STAT_CATS = new Set(["str", "dex", "int", "luk"]);
+export const ALL_STAT_CATS: ReadonlySet<string> = new Set(["str", "dex", "int", "luk"]);
 
 /**
  * One wanted option: its values over the three lines add up to `min` or more.

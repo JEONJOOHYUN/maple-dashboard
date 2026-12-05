@@ -2,7 +2,7 @@
 // Field names and values checked against real responses on 2026-11-12 (see .agents/project-spec.md §3-2).
 import type { StarEvent } from "../ev/starforce.ts";
 
-export type RawStarEvent = {
+type RawStarEvent = {
   success_rate?: string | null;
   destroy_decrease_rate?: string | null;
   cost_discount_rate?: string | null;
@@ -29,7 +29,7 @@ export type RawStarforce = {
   date_create?: string;
 };
 
-export type SfResult = "success" | "fail" | "destroy";
+type SfResult = "success" | "fail" | "destroy";
 
 /** One star force try. Short keys because thousands of these sit in IndexedDB. */
 export type SfRow = {

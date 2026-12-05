@@ -4,7 +4,7 @@
 // Only whether the skill was taken can be told: how its points were spent is not in the API.
 // A title in another form simply gives no name, so the check drops out instead of warning wrongly.
 
-export type EventNotice = { title?: string; date_event_start?: string; date_event_end?: string };
+export type EventNotice = { title?: string; date_event_start?: string | null; date_event_end?: string | null };
 
 const TITLE = /^\s*\[이벤트 스킬\]\s*-\s*(.+?)\s*$/;
 

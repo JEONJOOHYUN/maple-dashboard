@@ -18,12 +18,25 @@ const GUILD_CALLS_PER_DAY = 10_000_000;
 /** What the page gets of a guild: everything but the member list (sent as checked rows instead). */
 const info = (h: GuildHit): GuildInfo => ({ world: h.world, name: h.name, level: h.level, master: h.master, count: h.count, users: h.users, asOf: h.asOf });
 
+/**
+ * A NEXON failure as both 숨은 스펙업 tabs say it: out of calls today, under maintenance with not even yesterday's data
+ * to show (the name lookups have no dated form), or anything else, logged under `what`.
+ */
+export function lookupFailure(e: unknown, name: string, what: string): { kind: "quota" | "maintenance" | "failed"; name: string } {
+  if (e instanceof NexonError && e.kind === "quota") return { kind: "quota", name };
+  if (e instanceof NexonError && e.kind === "maintenance") return { kind: "maintenance", name };
+  console.error(`${what} failed`, e);
+  return { kind: "failed", name };
+}
+
 export async function guildView(name: string, world: string): Promise<GuildView> {
   if (!name) return { kind: "empty" };
   if (name.length > MAX_GUILD_NAME || /\s/.test(name)) return { kind: "notFound", name };
   if (!(await allowAttempt([{ name: "spec:guild", value: await clientIp(), max: SEARCHES_PER_HOUR, windowSeconds: 3600 }]))) {
     return { kind: "limit", name };
   }
+  // Asked alongside the guild lookup instead of after it (an hour's cache, and it never throws: no notices = no 보약).
+  const eventSkills = currentEventSkills();
   try {
     const hits = await findGuilds(name);
     const hit = world ? hits.find((h) => h.world === world) : hits.length === 1 ? hits[0] : undefined;
@@ -31,17 +44,13 @@ export async function guildView(name: string, world: string): Promise<GuildView>
     if (!hit) return { kind: "pick", name, guilds: hits.map(info) };
     const budget = { name: "spec:guild-calls", value: "all", max: GUILD_CALLS_PER_DAY, windowSeconds: 24 * 3600, add: hit.members.length * CALLS_PER_MEMBER };
     if (!(await allowAttempt([budget]))) return { kind: "busy", name };
-    const eventSkills = await currentEventSkills();
     return {
       kind: "guild",
       guild: info(hit),
-      pieces: checkMembers(hit.members, eventSkills),
+      pieces: checkMembers(hit.members, await eventSkills),
       others: hits.length - 1,
     };
   } catch (e) {
-    if (e instanceof NexonError && e.kind === "quota") return { kind: "quota", name };
-    if (e instanceof NexonError && e.kind === "maintenance") return { kind: "maintenance", name };
-    console.error("spec-guild failed", e);
-    return { kind: "failed", name };
+    return lookupFailure(e, name, "spec-guild");
   }
 }

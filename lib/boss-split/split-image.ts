@@ -3,7 +3,7 @@
 
 import { canvasBlob, cssVar, roundRect, wrapParts } from "@/lib/canvas-image";
 
-export type SplitImageCard = {
+type SplitImageCard = {
   name: string;
   pctLabel: string;
   amount: string;
@@ -12,7 +12,7 @@ export type SplitImageCard = {
   highlight: boolean;
 };
 
-export type SplitImageData = {
+type SplitImageData = {
   summary: string;
   cards: SplitImageCard[];
   note: string;
@@ -33,6 +33,17 @@ function fitFont(ctx: CanvasRenderingContext2D, text: string, family: string, si
     s -= 1;
     ctx.font = `700 ${s}px ${family}`;
   }
+}
+
+/**
+ * `text` cut with "…" until it is at most `maxWidth` wide in the context's current font: a long party name used to
+ * run past its card into the next one.
+ */
+function clipText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const chars = [...text];
+  while (chars.length > 1 && ctx.measureText(chars.join("") + "…").width > maxWidth) chars.pop();
+  return chars.join("") + "…";
 }
 
 export async function renderSplitImage(data: SplitImageData): Promise<Blob> {
@@ -115,17 +126,17 @@ export async function renderSplitImage(data: SplitImageData): Promise<Blob> {
     ctx.strokeStyle = c.highlight ? color.primary : color.line;
     ctx.stroke();
 
-    // name + percent badge, centered as one line
-    ctx.font = `700 14px ${body}`;
-    const nameW = ctx.measureText(c.name).width;
+    // name + percent badge, centered as one line; the name gives way (…) so both stay inside the card's 12px sides
     ctx.font = `700 12px ${body}`;
     const badgeW = ctx.measureText(c.pctLabel).width + 16;
+    ctx.font = `700 14px ${body}`;
+    const name = clipText(ctx, c.name, cardW - 24 - 6 - badgeW);
+    const nameW = ctx.measureText(name).width;
     const lineW = nameW + 6 + badgeW;
     let lx = cx - lineW / 2;
     ctx.textAlign = "left";
     ctx.fillStyle = color.text;
-    ctx.font = `700 14px ${body}`;
-    ctx.fillText(c.name, lx, y + 32);
+    ctx.fillText(name, lx, y + 32);
     lx += nameW + 6;
     roundRect(ctx, lx, y + 17, badgeW, 20, 10);
     ctx.fillStyle = color.chip;

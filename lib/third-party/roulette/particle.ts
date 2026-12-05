@@ -1,6 +1,5 @@
 import type { VectorLike } from './types/VectorLike';
 import { rad } from './utils/utils';
-import { Vector } from './utils/Vector';
 
 const lifetime = 3000;
 
@@ -25,19 +24,21 @@ export class Particle {
 
   update(deltaTime: number) {
     this._elapsed += deltaTime;
-    const delta = Vector.mul(this.force, deltaTime / 100);
-    this.position = Vector.add(this.position, delta);
+    // In place, the same arithmetic as Vector.add(position, Vector.mul(force, deltaTime / 100)) without two new
+    // objects per particle per physics step (200 particles a burst).
+    const k = deltaTime / 100;
+    this.position.x = this.position.x + this.force.x * k;
+    this.position.y = this.position.y + this.force.y * k;
     this.force.y += (10 * deltaTime) / 100;
     if (this._elapsed > lifetime) {
       this.isDestroy = true;
     }
   }
 
+  /** Sets the alpha and fill and draws; ParticleManager.render saves and restores the context around all of them. */
   render(ctx: CanvasRenderingContext2D) {
-    ctx.save();
     ctx.globalAlpha = 1 - (this._elapsed / lifetime) ** 2;
     ctx.fillStyle = this.color;
     ctx.fillRect(this.position.x, this.position.y, 20, 20);
-    ctx.restore();
   }
 }

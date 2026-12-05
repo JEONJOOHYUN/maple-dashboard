@@ -3,7 +3,7 @@
 // The admin page's calls. Each checks the admin again here: the page being hidden from others is not the lock.
 import { refresh, updateTag } from "next/cache";
 import { addAdmin, getAdmin, removeAdmin, type AdminChange } from "@/lib/auth/admin";
-import { ITEM_DICT_TAG } from "@/lib/enhance/dict-server";
+import { ITEM_DICT_TAG, unconfirmedNames } from "@/lib/enhance/dict-server";
 import { allowAttempt } from "@/lib/rate-limit";
 import { SITE_VALUES_TAG, applyChanges, type ApplyResult } from "@/lib/site-values/server";
 
@@ -27,12 +27,27 @@ export async function applySiteValues(note: unknown, changes: unknown, checks: u
   return result;
 }
 
+/**
+ * Names of dictionary rows only their first reporter is served (no second address agreed yet, no admin checked
+ * them), for the dictionary's "확인 전" view. Asked once when the page opens. null = not an admin, over the limit,
+ * or not readable (before migration 020): the page then shows no such marks.
+ */
+export async function unconfirmedDict(): Promise<string[] | null> {
+  const admin = await getAdmin();
+  if (!admin) return null;
+  if (!(await allowAttempt([{ name: "admin:dict", value: admin.id, max: 60, windowSeconds: 600 }]))) return null;
+  return unconfirmedNames();
+}
+
+/** The adding and the taking out of admins share one count (same form, same kind of work). */
+const people = (id: string) => [{ name: "admin:people", value: id, max: 20, windowSeconds: 600 }];
+
 /** An owner adds a member as an admin, by the address they sign in with. */
 export async function addSiteAdmin(email: unknown, name: unknown): Promise<AdminChange> {
   const admin = await getAdmin();
   if (!admin) return "denied";
   // The address is looked up among the accounts: counted, so the form cannot be used to try addresses out.
-  if (!(await allowAttempt([{ name: "admin:people", value: admin.id, max: 20, windowSeconds: 600 }]))) return "failed";
+  if (!(await allowAttempt(people(admin.id)))) return "failed";
   const result = await addAdmin(admin, email, name);
   if (result === "ok") refresh();
   return result;
@@ -42,6 +57,7 @@ export async function addSiteAdmin(email: unknown, name: unknown): Promise<Admin
 export async function removeSiteAdmin(id: unknown): Promise<AdminChange> {
   const admin = await getAdmin();
   if (!admin) return "denied";
+  if (!(await allowAttempt(people(admin.id)))) return "failed";
   const result = await removeAdmin(admin, id);
   if (result === "ok") refresh();
   return result;
