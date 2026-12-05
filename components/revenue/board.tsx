@@ -559,8 +559,9 @@ export function Board({
                   </span>
                 </span>
                 <span className="col-span-2 col-start-2 row-start-2 flex flex-col gap-[5px] lg:col-span-1 lg:col-start-3 lg:row-start-1">
-                  {/* Twelve weekly cells, a gap, then the month's one (user, 2026-12-06): the same three looks. */}
-                  <span className="grid grid-cols-[repeat(12,minmax(0,1fr))_3px_minmax(0,1fr)] gap-[3px]" aria-hidden="true">
+                  {/* Twelve weekly cells, a gap, then the month's one (user, 2026-12-06): the same three looks. The gap is
+                      16px (5 × the 3px between cells; 9px read as one row, user 2026-12-06). */}
+                  <span className="grid grid-cols-[repeat(12,minmax(0,1fr))_10px_minmax(0,1fr)] gap-[3px]" aria-hidden="true">
                     {Array.from({ length: 12 }, (_, k) => (
                       <i key={k} className={cn(BAR_CELL, k < v.weeklyDone ? BAR_DONE : k < v.weeklyDone + yet ? BAR_YET : BAR_EMPTY)} />
                     ))}
