@@ -216,7 +216,7 @@ export function KeyGate({
             }}
             className={`relative self-start text-xs underline underline-offset-2 outline-none after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50 ${sure ? "font-semibold text-destructive" : "text-muted-foreground hover:text-foreground"}`}
           >
-            {sure ? "한 번 더 누르면 모두 삭제" : "이 브라우저의 키 · 기록 모두 지우기"}
+            {sure ? "한 번 더 누르면 모두 지우기" : "이 브라우저의 키 · 기록 모두 지우기"}
           </SoftButton>
         )}
       </form>

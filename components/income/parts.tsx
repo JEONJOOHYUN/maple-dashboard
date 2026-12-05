@@ -49,8 +49,10 @@ export function ShardField({ value, onChange, disabled, id, mark, invalid, descr
   return <NumberField id={id} value={value} onChange={onChange} disabled={disabled} label="솔 에르다 조각, 개" suffix="개" placeholder="0" className={FIELD} inputClassName={input(mark)} invalid={invalid} describedBy={describedBy} />;
 }
 
-export const OVER_HELD = "메소는 1조, 조각은 10만 개까지 적을 수 있어요";
-export const NOT_SAVED = "저장 못 함 · 잠시 뒤 다시";
+export const OVER_HELD = "메소는 1조, 조각은 10만 개까지";
+export const NOT_SAVED = "저장 못 함 → 잠시 뒤 다시";
+/** A capture with no number read, in the record panel and in a day being corrected. */
+export const NOT_READ = "캡처에서 숫자를 못 읽음 → 게임 화면 그대로 찍은 캡처로 다시";
 
 /**
  * One red line under the fields. With `id` it is about fields, which point at it with aria-describedby; without one

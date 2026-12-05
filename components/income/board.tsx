@@ -46,8 +46,8 @@ const BOSS_NOTE = {
   ready: "보스 수익에서 보기 →",
   late: "방금 잡은 보스는 조금 뒤에 들어와요 →",
   failed: "보스 기록을 못 불러옴 · 보스 수익에서 보기 →",
-  unpicked: "보스 수익에서 캐릭터를 고르면 채워져요 →",
-  unconnected: "API 키를 등록하면 채워져요 →",
+  unpicked: "보스 수익에서 캐릭터를 고르면 채워짐 →",
+  unconnected: "API 키를 등록하면 채워짐 →",
 };
 
 /** One of the three numbers under the record panel. */

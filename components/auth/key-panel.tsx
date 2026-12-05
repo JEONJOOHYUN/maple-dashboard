@@ -110,7 +110,7 @@ function AccountRow({ account, index }: { account: NexonAccount; index: number }
               onBlur={() => setSure(false)}
               className={cn(SMALL, "text-destructive")}
             >
-              <SwapLabel on={sure} from="삭제" to="한 번 더" />
+              <SwapLabel on={sure} from="삭제" to="다시 눌러 삭제" />
             </SoftButton>
           </form>
         </div>

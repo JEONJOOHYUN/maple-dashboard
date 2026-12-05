@@ -13,7 +13,7 @@ import { heldOf, textOfMeso, type DayInput } from "@/lib/income/records";
 import { cn } from "@/lib/utils";
 import { dateOf, dayLabel, money, weekdayLetter, type Unit } from "./format";
 import { PickCapture, nothingRead, useCapture } from "./capture";
-import { MarkText, MesoField, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCapture, useSend, type Marks } from "./parts";
+import { MarkText, MesoField, NOT_READ, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCapture, useSend, type Marks } from "./parts";
 
 // One grid for the title, the weeks and the days, so the sums of the weeks and of the days end on one line.
 const ROW = "grid grid-cols-[minmax(0,1fr)_auto_32px] items-center gap-3 sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_32px]";
@@ -73,7 +73,7 @@ export function Journal({
         <span className={HEAD}>사냥 수익</span>
         <span />
       </div>
-      {weeks.length === 0 && <p className="border-t border-border py-6 text-center text-[13px] text-muted-foreground">아직 기록이 없어요</p>}
+      {weeks.length === 0 && <p className="border-t border-border py-6 text-center text-[13px] text-muted-foreground">아직 기록 없음</p>}
       {weeks.slice(0, count).map((w, i) => {
         const open = isOpen(w.week, i);
         return (
@@ -197,7 +197,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
           <span className="flex h-11 items-center font-num text-[22px] whitespace-nowrap text-primary-text">{money(total, unit)}</span>
         </div>
       </div>
-      {nothingRead(shot) && <Problem>캡처에서 숫자를 못 읽었어요</Problem>}
+      {nothingRead(shot) && <Problem>{NOT_READ}</Problem>}
       {over && <Problem id={overId}>{OVER_HELD}</Problem>}
       {failed && <Problem>{NOT_SAVED}</Problem>}
       <div className="flex items-center justify-between gap-2">
@@ -208,7 +208,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
           onBlur={() => setSure(false)}
           className="h-8 rounded-lg px-1 text-[13px] font-semibold whitespace-nowrap text-destructive outline-none focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-50"
         >
-          {busy === "remove" ? <Spinner /> : sure ? "한 번 더 누르면 지워요" : "이 날 지우기"}
+          {busy === "remove" ? <Spinner /> : sure ? "한 번 더 누르면 이 날 지우기" : "이 날 지우기"}
         </button>
         <div className="flex gap-1.5">
           <Button variant="outline" disabled={busy !== null} onClick={onClose}>

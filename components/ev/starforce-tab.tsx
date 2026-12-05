@@ -93,11 +93,12 @@ const findIn = (list: StarGroup[], id: string) => {
 };
 
 /** "담기": a 28px pill whose press area reaches 6px above and below it (rows are 40px and up, so they never overlap). */
-function AddButton({ onClick }: { onClick: () => void }) {
+function AddButton({ onClick, from, to }: { onClick: () => void; from: number; to: number }) {
   return (
     <button
       type="button"
       data-add-row="cart"
+      aria-label={`${from} → ${to}성 담기`}
       onClick={onClick}
       // The transparent border is the edge where shadows are not drawn (forced colours); the padding gives its 1px back.
       className="relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-transparent bg-background pr-[9px] pl-[7px] text-xs whitespace-nowrap text-muted-foreground shadow-tile transition-[box-shadow,color,scale] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-primary-text hover:shadow-tile-hover active:scale-[0.96]"
@@ -403,7 +404,7 @@ export function StarforceTab() {
         <span className="font-num text-[15px] font-bold whitespace-nowrap text-primary-text">
           <Digits>{money(r.meso * mult)}</Digits>
         </span>
-        <AddButton onClick={() => add(r.from, r.to)} />
+        <AddButton onClick={() => add(r.from, r.to)} from={r.from} to={r.to} />
       </div>
       <div className="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
         <span className="whitespace-nowrap">
@@ -449,7 +450,7 @@ export function StarforceTab() {
         <Digits>{avg(r.tries, 1)}</Digits>
       </td>
       <td className="py-1 text-right">
-        <AddButton onClick={() => add(r.from, r.to)} />
+        <AddButton onClick={() => add(r.from, r.to)} from={r.from} to={r.to} />
       </td>
     </tr>
   );

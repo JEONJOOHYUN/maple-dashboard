@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { dayLabel, mesoShort, money, type Unit } from "./format";
 import { PickCapture, ShotView, nothingRead, useCapture } from "./capture";
 import { DayPicker } from "./day-picker";
-import { MarkText, MesoField, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCapture, useSend, type Marks } from "./parts";
+import { MarkText, MesoField, NOT_READ, NOT_SAVED, OVER_HELD, Problem, ShardField, fromCapture, useSend, type Marks } from "./parts";
 
 const STEPS = ["메소 · 조각 비우기", "사냥", "끝나고 캡처"];
 const LAST_STEP = STEPS.length - 1;
@@ -176,12 +176,12 @@ export function RecordPanel({
           {shot ? (
             <>
               <ShotView shot={shot} />
-              {nothingRead(shot) && <span className="text-xs text-pretty text-muted-foreground">숫자를 못 읽었어요 · 게임 화면 그대로 찍은 캡처만 읽어요</span>}
+              {nothingRead(shot) && <span className="text-xs text-pretty text-muted-foreground">{NOT_READ}</span>}
             </>
           ) : (
             <div className="flex flex-col items-center gap-1">
               <span className="text-[15px] font-bold">인벤토리 [기타] 탭 캡처를 Ctrl + V</span>
-              <span className="text-xs text-muted-foreground">캡처는 이 브라우저에서만 읽어요</span>
+              <span className="text-xs text-muted-foreground">캡처는 이 브라우저에서만 읽음</span>
             </div>
           )}
           <div className="flex gap-2">
@@ -193,7 +193,7 @@ export function RecordPanel({
         </div>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" aria-hidden="true" />
-          결정석 · 경매장 정산은 캡처한 뒤에 받아요
+          결정석 · 경매장 정산은 캡처한 뒤에 받기
         </p>
       </div>
 
@@ -254,7 +254,7 @@ export function RecordPanel({
           <Problem>
             {year}년 기록을 못 불러옴
             <Button variant="outline" size="sm" onClick={() => onNeed(year)}>
-              다시
+              다시 불러오기
             </Button>
           </Problem>
         )}

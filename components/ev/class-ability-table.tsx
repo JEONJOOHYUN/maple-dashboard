@@ -102,7 +102,7 @@ export function ClassAbilityTable({
             </li>
           );
         })}
-        {shown.length === 0 && <li className="px-2.5 py-2 text-xs text-muted-foreground">맞는 직업이 없어요</li>}
+        {shown.length === 0 && <li className="px-2.5 py-2 text-xs text-muted-foreground">맞는 직업 없음</li>}
       </ul>
     </Panel>
   );

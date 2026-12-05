@@ -99,7 +99,7 @@ export function Picker({
               </span>
               {a.error && (
                 <button type="button" onClick={onRetry} className={cn(cardBtn, "font-bold text-primary-text")}>
-                  다시
+                  다시 불러오기
                 </button>
               )}
               {!registered && (
@@ -135,7 +135,7 @@ export function Picker({
       <section className="flex flex-wrap items-center justify-between gap-3 tile px-[18px] py-4">
         <div>
           <b>보스 돌 캐릭터 고르기</b>
-          <p className="text-[13px] text-muted-foreground">스케줄러에 주간 보스가 있는 캐릭터를 골라 뒀어요 · 최대 {MAX_PICKED}명</p>
+          <p className="text-[13px] text-muted-foreground">스케줄러에 주간 보스가 있는 캐릭터를 골라 둠 · 최대 {MAX_PICKED}명</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <NameSearch value={q} onChange={setQ} />
@@ -166,7 +166,7 @@ export function Picker({
             <CharCard key={c.ocid} c={c} on={set.has(c.ocid)} boss={bossCount(c)} color={colorOf(c.account)} onToggle={() => toggle(c.ocid)} disabled={full} />
           ))}
         </div>
-        {withBoss.length === 0 && waiting === 0 && <p className="px-1.5 text-[13px] text-muted-foreground">스케줄러에 주간 보스가 등록된 캐릭터가 없어요 · 아래 나머지에서 고르기</p>}
+        {withBoss.length === 0 && waiting === 0 && <p className="px-1.5 text-[13px] text-muted-foreground">스케줄러에 주간 보스가 등록된 캐릭터 없음 · 아래 나머지에서 고르기</p>}
       </section>
 
       <section className="tile p-4">
@@ -188,7 +188,7 @@ export function Picker({
       <div className="flex items-center justify-between gap-3 tile px-[18px] py-3.5">
         <div>
           <b className="font-num text-lg">{picked.length}</b>
-          <span className="text-muted-foreground"> 명 골랐어요{accounts.length > 1 ? ` · 계정 ${accounts.length}개 합쳐서` : ""} · 다음에도 이대로</span>
+          <span className="text-muted-foreground"> 명 고름{accounts.length > 1 ? ` · 계정 ${accounts.length}개 합쳐서` : ""} · 다음에도 이대로</span>
         </div>
         <GoButton onClick={onDone} disabled={!picked.length} className="shrink-0">
           보스 수익 보기

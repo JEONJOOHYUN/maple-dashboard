@@ -719,7 +719,7 @@ function AdminList({ admins, me }: { admins: AdminRow[]; me: { id: string; owner
                 onBlur={() => setAsking("")}
                 className={cn("h-8 shrink-0 rounded-lg px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-50", asking === a.id ? "bg-destructive/15 text-destructive" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
               >
-                {asking === a.id ? "한 번 더 누르면 뺌" : "빼기"}
+                {asking === a.id ? "한 번 더 누르면 빼기" : "빼기"}
               </SoftButton>
             )}
           </li>

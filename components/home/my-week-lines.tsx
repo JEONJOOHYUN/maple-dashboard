@@ -37,7 +37,7 @@ export function MyWeekLines() {
     return () => void (live = false);
   }, []);
   const money = (pick: (w: MyWeek) => string) =>
-    week === null ? waiting : week === "failed" ? <span className="text-xs text-muted-foreground">못 불러옴</span> : amount(pick(week));
+    week === null ? waiting : week === "failed" ? <span className="text-xs text-muted-foreground">못 불러옴 → 새로 고침</span> : amount(pick(week));
   return (
     <WeekTabs
       homework={<Lines lines={homework === undefined ? WAITING_HOMEWORK : homework ? homeworkLines(homework, "/homework") : HOMEWORK_PAGE} />}

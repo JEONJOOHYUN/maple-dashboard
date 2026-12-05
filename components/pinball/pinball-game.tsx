@@ -458,7 +458,7 @@ export function PinballGame() {
             </div>
             {(status === "error") && (
               <div role="alert" className="text-xs text-destructive">
-              물리 엔진 불러오기 실패 · 새로고침
+              물리 엔진 불러오기 실패 → 새로 고침
             </div>
             )}
           </section>

@@ -44,7 +44,7 @@ export function Card({ className, children }: { className?: string; children: Re
 const RANK_TOP = 3;
 
 /**
- * A ranking card's title, with "더보기" on the right when the list is longer than the card shows (user, 2026-11-14).
+ * A ranking card's title, with "더 보기" on the right when the list is longer than the card shows (user, 2026-11-14).
  * In the title row so the button sits at the same height on every card of a row, whatever their lengths.
  */
 function RankHead({ title, more, onMore }: { title: string; more: boolean; onMore: () => void }) {
@@ -53,7 +53,7 @@ function RankHead({ title, more, onMore }: { title: string; more: boolean; onMor
       <h2 className="text-sm font-bold">{title}</h2>
       {more && (
         <button type="button" onClick={onMore} className="relative rounded-sm text-xs font-semibold text-primary-text outline-none after:absolute after:-inset-2 hover:underline focus-visible:ring-3 focus-visible:ring-focus">
-          더보기
+          더 보기
         </button>
       )}
     </div>
@@ -80,7 +80,7 @@ function RankDialog({ title, count, open, onClose, children }: { title: string; 
 }
 
 /**
- * One ranking, best first: the card shows the top three, "더보기" opens the whole list in a window (user, 2026-11-14).
+ * One ranking, best first: the card shows the top three, "더 보기" opens the whole list in a window (user, 2026-11-14).
  * Generic over what a row is; the caller says how to read one.
  */
 export function RankCard<T>({

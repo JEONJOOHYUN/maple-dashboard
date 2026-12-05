@@ -104,7 +104,7 @@ const RING = { read: "shadow-[0_0_0_2px_var(--color-emerald-500)]", check: "shad
 /** The capture with a ring where each number was looked for: green = read, yellow = look again. */
 export function ShotView({ shot }: { shot: Shot }) {
   const { w, h, read } = shot;
-  if (!w || !h) return <p className="text-[13px] text-muted-foreground">그림을 열지 못했어요</p>;
+  if (!w || !h) return <p className="text-[13px] text-muted-foreground">캡처 열기 실패 → 다시 붙여 넣기</p>;
   const ring = (b: Box, ok: boolean, key: string) => (
     <span
       key={key}

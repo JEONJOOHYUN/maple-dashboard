@@ -20,7 +20,7 @@ export default async function IncomePage() {
     return (
       <div className="flex flex-col gap-2">
         <PageHeader title="내 수익" />
-        <Message title="기록을 못 불러왔어요" sub="잠시 뒤 다시 열어 주세요" />
+        <Message title="기록을 못 불러옴" sub="잠시 뒤 새로 고침" />
       </div>
     );
   return <Board data={data} />;

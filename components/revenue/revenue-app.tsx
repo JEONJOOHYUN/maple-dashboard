@@ -44,7 +44,7 @@ function Notice({ children, action }: { children: ReactNode; action?: ReactNode 
     </div>
   );
 }
-function Again({ onClick, children = "다시" }: { onClick: () => void; children?: string }) {
+function Again({ onClick, children = "다시 불러오기" }: { onClick: () => void; children?: string }) {
   return (
     <button type="button" onClick={onClick} className={cn("h-8 shrink-0 rounded-lg px-2.5 font-bold hover:bg-destructive/10", focus)}>
       {children}
@@ -271,7 +271,7 @@ function Screen({ now, member }: { now: number; member: MemberRevenue | null }) 
           로그인이 풀려 바꾼 설정이 저장 안 됨
         </Notice>
       )}
-      {settings.unsaved === "failed" && <Notice action={<Again onClick={settings.saveAgain} />}>바꾼 설정을 계정에 저장 못 함</Notice>}
+      {settings.unsaved === "failed" && <Notice action={<Again onClick={settings.saveAgain}>다시 저장</Again>}>바꾼 설정을 계정에 저장 못 함</Notice>}
       {current === "keys" ? (
         <div className="flex flex-col gap-2">
           {adding && active.length > 0 && (
