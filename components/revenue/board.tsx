@@ -549,7 +549,7 @@ export function Board({
                   setSheetId(v.c.ocid);
                   setSheetOpen(true);
                 }}
-                className={cn("grid w-full grid-cols-[36px_minmax(0,1fr)_auto_20px] items-center gap-x-2.5 gap-y-1.5 rounded-xl px-2 py-2.5 text-left hover:bg-muted lg:grid-cols-[40px_minmax(0,1fr)_210px_150px_28px] lg:gap-3.5 lg:px-3", focus, shown && "bg-muted")}
+                className={cn("grid w-full grid-cols-[36px_minmax(0,1fr)_auto_20px] items-center gap-x-2.5 gap-y-1.5 rounded-xl px-2 py-2.5 text-left hover:bg-muted lg:grid-cols-[40px_minmax(0,1fr)_278px_150px_28px] lg:gap-3.5 lg:px-3", focus, shown && "bg-muted")}
               >
                 <Face src={faces[v.c.ocid]} name={v.c.name} />
                 <span className="flex min-w-0 flex-col">
@@ -558,21 +558,23 @@ export function Board({
                     Lv.{v.c.level} · {v.c.job} · {v.c.world}
                   </span>
                 </span>
-                <span className="col-span-2 col-start-2 row-start-2 flex flex-col gap-[5px] lg:col-span-1 lg:col-start-3 lg:row-start-1">
-                  {/* Twelve weekly cells, a gap, then the month's one (user, 2026-12-06): the same three looks. The gap is
-                      16px (5 × the 3px between cells; 9px read as one row, user 2026-12-06). */}
-                  <span className="grid grid-cols-[repeat(12,minmax(0,1fr))_10px_minmax(0,1fr)] gap-[3px]" aria-hidden="true">
-                    {Array.from({ length: 12 }, (_, k) => (
-                      <i key={k} className={cn(BAR_CELL, k < v.weeklyDone ? BAR_DONE : k < v.weeklyDone + yet ? BAR_YET : BAR_EMPTY)} />
-                    ))}
-                    <i />
-                    <i className={cn(BAR_CELL, v.monthly === "done" ? BAR_DONE : v.monthly === "yet" ? BAR_YET : BAR_EMPTY)} />
-                  </span>
-                  {/* Each count under its own part of the bar: the week's on the left, the month's at the end (user 2026-12-06). */}
-                  <span className="flex justify-between gap-2 text-xs whitespace-nowrap text-muted-foreground">
+                {/* Twelve weekly cells, then the month's one at the end (user, 2026-12-06), each part with its count under it.
+                    The monthly part is as wide as its count, so the count never sits under the weekly cells; its cell is
+                    one weekly cell wide (MONTH_CELL). The bar got that width on top of the 210px it had (user: the
+                    weekly cells stay their size), and on a phone it runs under the face too. */}
+                <span className="@container col-span-4 col-start-1 row-start-2 flex items-start gap-4 text-xs whitespace-nowrap text-muted-foreground lg:col-span-1 lg:col-start-3 lg:row-start-1">
+                  <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
+                    <span className="grid grid-cols-12 gap-[3px]" aria-hidden="true">
+                      {Array.from({ length: 12 }, (_, k) => (
+                        <i key={k} className={cn(BAR_CELL, k < v.weeklyDone ? BAR_DONE : k < v.weeklyDone + yet ? BAR_YET : BAR_EMPTY)} />
+                      ))}
+                    </span>
                     <span>
                       주간 <span className="font-num">{v.weeklyDone} / {v.limit}</span>
                     </span>
+                  </span>
+                  <span className={cn("flex shrink-0 flex-col items-end gap-[5px]", MONTH_PART)}>
+                    <i aria-hidden="true" className={cn(BAR_CELL, MONTH_CELL, v.monthly === "done" ? BAR_DONE : v.monthly === "yet" ? BAR_YET : BAR_EMPTY)} />
                     <span>
                       월간 <span className="font-num">{monthlyDone(v)} / 1</span>
                     </span>
@@ -662,6 +664,13 @@ const stat = "flex flex-col gap-1.5 tile px-4 py-[18px] lg:px-5";
 const statLabel = "text-[13px] font-semibold text-muted-foreground";
 /** A cell of a character's boss bar: cleared, on the scheduler still to do, or not on it. */
 const BAR_CELL = "h-2 rounded-[3px]";
+/** The monthly part of a character's bar: as wide as "월간 1 / 1". */
+const MONTH_PART = "w-[52px]";
+/**
+ * Its cell, one weekly cell wide: the weekly grid is the bar (100cqw) less the 16px gap, the 52px part and the eleven
+ * 3px gaps between twelve cells.
+ */
+const MONTH_CELL = "w-[calc((100cqw-101px)/12)]";
 /** The month's one monthly boss, as a count. */
 const monthlyDone = (v: { monthly: "done" | "yet" | "none" }) => (v.monthly === "done" ? 1 : 0);
 const BAR_DONE = "bg-primary";
