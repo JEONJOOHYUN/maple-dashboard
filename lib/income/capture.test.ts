@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COIN, COUNT_GLYPHS, MESO_GLYPHS, SHARD, SHARD_NEW, SHARD_NEW_REST, SHARD_REST } from "./capture-shapes.ts";
+import { COIN, COUNT_GLYPHS, MESO_GLYPHS, POINTS_EDGE, SHARD, SHARD_NEW, SHARD_NEW_REST, SHARD_REST } from "./capture-shapes.ts";
 import { COUNT_LINE, MESO_LINE, mesoOfLine, readCapture, type Pixels } from "./capture.ts";
 
 // The pictures here are drawn from the shapes themselves, the way the game lays them out: the coin, its line on
@@ -28,7 +28,7 @@ const shapeOf = (table: Readonly<Record<string, string>>, ch: string): string[] 
  * The coin at (ox, oy) and what is written beside it, ending as the game ends it: `tail` columns of white after the
  * last glyph, a column of the pill's round edge, a column of its shadow, then the panel.
  */
-function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number = MESO_LINE.tail, storage = false) {
+function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number = MESO_LINE.tail, storage = false, coin = true): number {
   const glyphs = [...text].map((ch) => shapeOf(MESO_GLYPHS, ch));
   const from = ox + MESO_LINE.left + 20;
   const end = from + glyphs.reduce((w, rows) => w + rows[0].length + 1, -1) + tail;
@@ -40,12 +40,15 @@ function mesoAt(img: Picture, ox: number, oy: number, text: string, tail: number
     if (storage) for (let x = ox + 16; x < ox + MESO_LINE.left + 6; x++) put(img, x, y, 0x9ba5ad);
   }
   const top = MESO_LINE.tops[storage ? 1 : 0];
-  icon(img, COIN, ox, oy);
+  // The maple points' pill starts with its round edge where the meso has the coin.
+  if (coin) icon(img, COIN, ox, oy);
+  else POINTS_EDGE.forEach((rgb, i) => put(img, ox, oy + top + i, rgb));
   let x = from;
   for (const rows of glyphs) {
     rows.forEach((row, r) => [...row].forEach((c, i) => c === "#" && put(img, x + i, oy + top + r, MESO_LINE.ink)));
     x += rows[0].length + 1;
   }
+  return end;
 }
 
 /** A slot of pieces at (ox, oy) with its count; `marked` = as the game shows pieces that are newly got. */
@@ -149,15 +152,16 @@ test("a number that is partly covered or cut off is not read from what is left o
 
 test("a count that ends before the known part of the slot is given as one to look at", () => {
   const sure = (counts: string[]) => readCapture(inventory("5억", counts)).shardsSure;
-  // Three digits reach the known part; one or two leave columns where a hidden digit cannot be told from the icon.
-  assert.deepEqual([sure(["268"]), sure(["10245"]), sure(["57"]), sure(["3"])], [true, true, false, false]);
-  assert.equal(sure(["268", "57"]), false, "one short count among the slots");
+  // Two digits reach the known part (since a capture of 43 pieces); one leaves columns where a hidden digit cannot be
+  // told from the icon.
+  assert.deepEqual([sure(["268"]), sure(["10245"]), sure(["57"]), sure(["3"])], [true, true, true, false]);
+  assert.equal(sure(["268", "3"]), false, "one short count among the slots");
   assert.equal(sure([]), false);
-  // The last digit hidden together with its black line: what is left reads as a shorter count, never as a sure one.
+  // The last digit hidden together with its black line: the slot beside what is left is not the slot, so nothing is read.
   const hidden = inventory("5억", ["268"]);
   for (let y = 58; y <= 68; y++) for (let x = 43; x <= 50; x++) put(hidden, x, y, 0x123456);
   const got = readCapture(hidden);
-  assert.deepEqual([got.shards, got.shardsSure], [26, false]);
+  assert.deepEqual([got.shards, got.shardsSure], [null, false]);
 });
 
 test("the slot marked as newly got is read too, and is sure from two digits on", () => {
@@ -210,6 +214,49 @@ test("the storage window's line is read too: after its button, a row lower, a wi
   assert.equal(read("50억5만"), 5_000_050_000);
   assert.equal(read("609억1787만4971"), 60_917_874_971);
   assert.equal(read("50억5만", 58 + 7 * 2 + 12), null, "cut after 50억");
+});
+
+test("with the coin cut off the meso is read only where it shows to be the meso, never the maple points", () => {
+  const cut = (img: Picture, left: number, top = 0, right = img.w, bottom = img.h): Picture => {
+    const out = blank(right - left, bottom - top);
+    for (let y = 0; y < out.h; y++) out.data.set(img.data.subarray(((y + top) * img.w + left) * 4, ((y + top) * img.w + right) * 4), y * out.w * 4);
+    return out;
+  };
+  const cover = (img: Picture, x0: number, y0: number, w: number, h: number) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) put(img, x, y, 0x123456);
+    return img;
+  };
+  // The wide inventory: the round edge of the points' pill five columns of panel after the meso's (two edge columns).
+  const wideAt = () => {
+    const img = blank(400, 200);
+    const end = mesoAt(img, 20, 160, "5억5029만4905");
+    mesoAt(img, end + 2 + MESO_LINE.toPoints, 160, "1만7795", MESO_LINE.tail, false, false);
+    return { img, end };
+  };
+  const { img: wide, end } = wideAt();
+  assert.equal(readCapture(wide).meso, 550_294_905);
+  // The coin is at 20 … 35, the glyphs from 58.
+  assert.equal(readCapture(cut(wide, 38)).meso, 550_294_905, "the coin cut off");
+  assert.equal(readCapture(cut(wide, 58 - MESO_LINE.lead)).meso, 550_294_905, "just enough white before the number");
+  assert.equal(readCapture(cut(wide, 58 - MESO_LINE.lead + 1)).meso, null, "too little white: the start may be cut");
+  assert.equal(readCapture(cut(wide, 58 + 7)).meso, null, "cut through the number");
+  assert.equal(readCapture(cut(wide, end + 3)).meso, null, "only the points left");
+  assert.equal(readCapture(cut(wide, 38, 0, end + 2 + MESO_LINE.toPoints)).meso, null, "the points' edge not in the picture");
+  assert.equal(readCapture(cut(cover(wideAt().img, 50, 160, 120, 22), 38)).meso, null, "the meso covered");
+  // The narrow inventory: the window's frame after the pills, the points under the meso, ending where it does (the
+  // game draws the numbers at the right: here the same width).
+  const narrowAt = () => {
+    const img = blank(300, 220);
+    const end = mesoAt(img, 20, 150, "5억5029만4905");
+    mesoAt(img, 20, 150 + MESO_LINE.stack, "7억5029만4905", MESO_LINE.tail, false, false);
+    for (let y = 0; y < img.h; y++) put(img, end + 2 + MESO_LINE.toFrame, y, MESO_LINE.frame);
+    return img;
+  };
+  assert.equal(readCapture(cut(narrowAt(), 38)).meso, 550_294_905, "the coin cut off, the points under it");
+  assert.equal(readCapture(cut(narrowAt(), 38, 140)).meso, 550_294_905, "the line near the top, the points under it");
+  assert.equal(readCapture(cut(narrowAt(), 38, 150 + MESO_LINE.stack - 2)).meso, null, "only the points left");
+  assert.equal(readCapture(cut(narrowAt(), 38, 0, 300, 150 + MESO_LINE.stack + 8)).meso, null, "the points under it cut off");
+  assert.equal(readCapture(cut(cover(narrowAt(), 50, 150, 120, 22), 38)).meso, null, "the meso covered, the points left");
 });
 
 test("the line's text as a number", () => {

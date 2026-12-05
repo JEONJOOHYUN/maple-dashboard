@@ -3,7 +3,7 @@
 //
 // The game draws these without smoothing, so a capture taken as it is matches to the pixel. One that was enlarged or
 // saved with loss (JPG) matches nothing: what cannot be read comes back null, never as a guess.
-import { COIN, COUNT_GLYPHS, MESO_GLYPHS, SHARD, SHARD_NEW, SHARD_NEW_REST, SHARD_REST } from "./capture-shapes.ts";
+import { COIN, COUNT_GLYPHS, MESO_GLYPHS, POINTS_EDGE, SHARD, SHARD_NEW, SHARD_NEW_REST, SHARD_REST } from "./capture-shapes.ts";
 
 /** RGBA bytes, row by row: what a canvas gives. */
 export type Pixels = { w: number; h: number; data: ArrayLike<number> };
@@ -77,21 +77,37 @@ function runsOf(ink: (x: number, y: number) => boolean, x0: number, x1: number, 
 // line is a row lower, and the pill's round edge is a column wider. In both the white ends in that edge: nine
 // columns after a digit of full width (ten after a 1, which is narrower), the edge's own shades, then the panel's
 // grey. Offsets are from the coin's box.
-export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, tops: [5, 6], rows: 10, left: 18, skip: 12, tail: 9, slack: 3, edge: 3, beyond: 0xd1d4d6 };
+export const MESO_LINE = { ink: 0x606871, paper: 0xffffff, tops: [5, 6], rows: 10, left: 18, skip: 12, tail: 9, slack: 3, edge: 3, beyond: 0xd1d4d6, lead: 16, widest: 240, toPoints: 5, toFrame: 6, frame: 0xeeeeee, stack: 24 };
 
 /** The line beside the coin, read at each height it is drawn at: the first that gives a number. */
-function mesoLine(img: Pixels, coin: [number, number]): { meso: number | null; box: Box } {
+/** `stop` = the first column past the white, `end` = the panel's first column after the pill's round edge. */
+type Line = { meso: number | null; box: Box; rows: number[]; stop: number; end: number };
+function mesoLine(img: Pixels, coin: [number, number]): Line {
   const tries = MESO_LINE.tops.map((top) => lineAt(img, coin, top));
   return tries.find((t) => t.meso !== null) ?? tries[0];
 }
 
-function lineAt(img: Pixels, [ox, oy]: [number, number], top: number): { meso: number | null; box: Box } {
-  const rows = Array.from({ length: MESO_LINE.rows }, (_, i) => oy + top + i);
-  const written = (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.ink || at(img, x, y) === MESO_LINE.paper);
-  const panel = (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.beyond);
+const rowsFrom = (top: number) => Array.from({ length: MESO_LINE.rows }, (_, i) => top + i);
+const writtenOn = (img: Pixels, rows: number[]) => (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.ink || at(img, x, y) === MESO_LINE.paper);
+const panelOn = (img: Pixels, rows: number[]) => (x: number) => rows.every((y) => at(img, x, y) === MESO_LINE.beyond);
+
+function lineAt(img: Pixels, [ox, oy]: [number, number], top: number): Line {
+  const rows = rowsFrom(oy + top);
+  const written = writtenOn(img, rows);
   // Past what stands between the coin and the white (the storage's button).
   let x0 = ox + MESO_LINE.left;
   while (x0 < ox + MESO_LINE.left + MESO_LINE.skip && !written(x0)) x0++;
+  return lineFrom(img, rows, x0, false);
+}
+
+/**
+ * The line on `rows`, its white starting at `x0`. `lead`: the start is not known to be the line's own (no coin before
+ * it), so the number counts only after more white than any gap inside a number (a picture cut through the number
+ * leaves a glyph or a gap of a few columns before what is left).
+ */
+function lineFrom(img: Pixels, rows: number[], x0: number, lead: boolean): Line {
+  const written = writtenOn(img, rows);
+  const panel = panelOn(img, rows);
   // The line ends where the white it is written on does.
   let x1 = x0;
   while (x1 < img.w && written(x1)) x1++;
@@ -107,9 +123,63 @@ function lineAt(img: Pixels, [ox, oy]: [number, number], top: number): { meso: n
   const room = x1 - to;
   let edge = 1;
   while (edge <= MESO_LINE.edge && !panel(x1 + edge)) edge++;
-  const whole = !!last && room >= MESO_LINE.tail - 1 && room <= MESO_LINE.tail + MESO_LINE.slack && !panel(x1) && edge <= MESO_LINE.edge;
+  const whole = !!last && (!lead || from - x0 >= MESO_LINE.lead) && room >= MESO_LINE.tail - 1 && room <= MESO_LINE.tail + MESO_LINE.slack && !panel(x1) && edge <= MESO_LINE.edge;
   const text = runs.map((r) => MESO_GLYPHS[r.shape] ?? "?").join("");
-  return { meso: whole && !text.includes("?") ? mesoOfLine(text) : null, box };
+  return { meso: whole && !text.includes("?") ? mesoOfLine(text) : null, box, rows, stop: x1, end: x1 + edge };
+}
+
+/**
+ * With no coin in the picture (cut off at its left): the line found by its own ink, the number read only when what is
+ * before it is white enough to be the start of the line (the number sits at the right of the white). More than one
+ * such line is more than one window: none is read.
+ */
+function lineWithoutCoin(img: Pixels): Line | null {
+  const found: Line[] = [];
+  const { data, w } = img;
+  const [r, g, b] = [MESO_LINE.ink >> 16, (MESO_LINE.ink >> 8) & 255, MESO_LINE.ink & 255];
+  for (let y = 1; y + MESO_LINE.rows <= img.h; y++) {
+    for (let x = 0; x < w; x++) {
+      // A glyph's top: ink with the white above it. The ink is compared on the bytes (nearly every pixel fails there).
+      const i = (y * w + x) * 4;
+      if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b || at(img, x, y - 1) !== MESO_LINE.paper) continue;
+      const rows = rowsFrom(y);
+      const written = writtenOn(img, rows);
+      if (!written(x)) continue;
+      // The whole white once, then on past it. Wider than a pill (184 columns in the narrow inventory) is not one.
+      let x0 = x;
+      while (x0 > 0 && x - x0 <= MESO_LINE.widest && written(x0 - 1)) x0--;
+      while (x + 1 < img.w && x - x0 <= MESO_LINE.widest && written(x + 1)) x++;
+      if (x - x0 >= MESO_LINE.widest) {
+        while (x + 1 < img.w && written(x + 1)) x++;
+        continue;
+      }
+      const line = lineFrom(img, rows, x0, true);
+      if (line.meso !== null && mesoPill(img, line)) found.push(line);
+    }
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * The maple points are drawn like the meso, and with the coin gone nothing on the left tells them apart: a line is
+ * taken as the meso only on what shows it is. The wide inventory: `toPoints` columns of panel after its pill, then the
+ * round left edge of the points' pill. The narrow one: `toFrame` columns of panel, then the window's frame (after
+ * the points' pill too), and the points' pill `stack` rows under it, ending where it does. Anything else (the
+ * points' line with the meso covered or cut off, the picture ending) is not read.
+ */
+function mesoPill(img: Pixels, line: Line): boolean {
+  const panel = panelOn(img, line.rows);
+  let grey = 0;
+  while (line.end + grey < img.w && panel(line.end + grey)) grey++;
+  const next = line.end + grey;
+  if (grey === MESO_LINE.toPoints && line.rows.every((y, i) => at(img, next, y) === POINTS_EDGE[i])) return true;
+  if (grey !== MESO_LINE.toFrame || !line.rows.every((y) => at(img, next, y) === MESO_LINE.frame)) return false;
+  // The points' pill ends as this one does: its white tail up to the same column, then its edge, then the panel.
+  const under = line.rows.map((y) => y + MESO_LINE.stack);
+  if (under[under.length - 1] >= img.h) return false;
+  const written = writtenOn(img, under);
+  for (let x = line.stop - (MESO_LINE.tail - 1); x < line.stop; x++) if (!written(x)) return false;
+  return !written(line.stop) && under.every((y) => at(img, line.end, y) === MESO_LINE.beyond);
 }
 
 /** "424억4559만1283" → 42,445,591,283. Digits alone are the number itself. */
@@ -161,8 +231,8 @@ export function readCapture(img: Pixels): CaptureRead {
   const out: CaptureRead = { meso: null, shards: null, shardsSure: false, mesoBox: null, shardBoxes: [] };
   // More than one coin is more than one inventory in the picture: there is no telling which is meant.
   const coins = findIcon(img, COIN);
-  if (coins.length === 1) {
-    const line = mesoLine(img, coins[0]);
+  const line = coins.length === 1 ? mesoLine(img, coins[0]) : coins.length === 0 ? lineWithoutCoin(img) : null;
+  if (line) {
     out.meso = line.meso;
     out.mesoBox = line.box;
   }
