@@ -568,10 +568,13 @@ export function Board({
                     <i />
                     <i className={cn(BAR_CELL, v.monthly === "done" ? BAR_DONE : v.monthly === "yet" ? BAR_YET : BAR_EMPTY)} />
                   </span>
-                  <span className="flex justify-between text-xs text-muted-foreground">
-                    <span>주간 보스</span>
-                    <span className="font-num">
-                      {v.weeklyDone} / {v.limit} · 월간 {v.monthly === "done" ? 1 : 0} / 1
+                  {/* Each count under its own part of the bar: the week's on the left, the month's at the end (user 2026-12-06). */}
+                  <span className="flex justify-between gap-2 text-xs whitespace-nowrap text-muted-foreground">
+                    <span>
+                      주간 <span className="font-num">{v.weeklyDone} / {v.limit}</span>
+                    </span>
+                    <span>
+                      월간 <span className="font-num">{monthlyDone(v)} / 1</span>
                     </span>
                   </span>
                 </span>
@@ -594,7 +597,7 @@ export function Board({
             <>
               <SheetHead face={faces[sheet.c.ocid]} name={sheet.c.name} index={sheetIdx} count={views.length} onStep={goSheet}>
                 Lv.{sheet.c.level} · {sheet.c.job} · 주간 보스 <span className="font-num">{sheet.weeklyDone} / {sheet.limit}</span> · 월간{" "}
-                <span className="font-num">{sheet.monthly === "done" ? 1 : 0} / 1</span>
+                <span className="font-num">{monthlyDone(sheet)} / 1</span>
               </SheetHead>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 pt-4 pb-2 lg:px-5">
                 <span className="font-num text-[26px] leading-tight text-primary-text">{won(sheet.crystal + sheet.reward)}</span>
@@ -659,6 +662,8 @@ const stat = "flex flex-col gap-1.5 tile px-4 py-[18px] lg:px-5";
 const statLabel = "text-[13px] font-semibold text-muted-foreground";
 /** A cell of a character's boss bar: cleared, on the scheduler still to do, or not on it. */
 const BAR_CELL = "h-2 rounded-[3px]";
+/** The month's one monthly boss, as a count. */
+const monthlyDone = (v: { monthly: "done" | "yet" | "none" }) => (v.monthly === "done" ? 1 : 0);
 const BAR_DONE = "bg-primary";
 const BAR_YET = "shadow-[inset_0_0_0_1.5px_var(--primary)]";
 const BAR_EMPTY = "bg-muted";
