@@ -3,7 +3,7 @@ import { evenMemberShare, memberShare } from "../boss-split/boss-split-math.ts";
 import { monthLength } from "../days.ts";
 import { DAY, addDays, kstDate, weekId, weekStart } from "../kst.ts";
 import { parseNum } from "../number-text.ts";
-import { BOXES, CATEGORIES, CRYSTAL, DIFFICULTY, DROPS, ITEMS, MATERIALS, PER_BOX, dropCategory, isBox, maxParty, type BoxId, type Category, type Drop, type ItemId } from "./data.ts";
+import { BOXES, CATEGORIES, CRYSTAL, DROPS, ITEMS, MATERIALS, PER_BOX, diffName, dropCategory, isBox, maxParty, type BoxId, type Category, type Drop, type ItemId } from "./data.ts";
 
 /** One row of the scheduler's `boss_contents`. */
 export type SchedulerBoss = { content_name?: string; difficulty?: string; cycle?: string; list_order_no?: number; registration_flag?: string; complete_flag?: string };
@@ -56,7 +56,7 @@ function readRows(state: SchedulerState): BossRow[] {
   const cleared = new Set(rows.filter((b) => b.complete_flag === "true").map((b) => b.content_name));
   return rows.filter((b) => b.complete_flag === "true" || !cleared.has(b.content_name)).map((b) => {
     const boss = b.content_name as string;
-    const diff = DIFFICULTY[b.difficulty as string] ?? (b.difficulty as string);
+    const diff = diffName(b.difficulty as string);
     return { boss, diff, key: bossKey(boss, diff), monthly: b.cycle === "bossMonthly", done: b.complete_flag === "true" };
   });
 }

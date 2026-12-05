@@ -1,8 +1,9 @@
 "use client";
 
 import { memo, useActionState, useCallback, useMemo, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Check, RotateCw, Users } from "lucide-react";
+import { Check, ListChecks, RotateCw, Users } from "lucide-react";
 import { loadCharacters, refreshHomework, type RefreshState } from "@/app/homework/actions";
 import { Picker } from "@/components/homework/picker";
 import { Message } from "@/components/message";
@@ -17,6 +18,7 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { useTabWiring } from "@/components/ui/tab-wiring";
+import { useFocusAfter } from "@/components/ui/focus-after";
 import type { Item, Tally } from "@/lib/homework/model";
 import { startingPick } from "@/lib/homework/pick";
 import type { AccountBoard, AccountProblem, BoardData, Card, PickData, Sum } from "@/lib/homework/server";
@@ -26,6 +28,14 @@ import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
 
 const NONE: RefreshState = {};
+// "숙제 고르기" is fetched when it is first opened: the page itself does not carry it.
+const TaskEditor = dynamic(() => import("@/components/homework/task-editor"), {
+  loading: () => (
+    <div className="grid flex-1 place-items-center">
+      <Spinner />
+    </div>
+  ),
+});
 const PROBLEMS: Record<AccountProblem, string> = {
   ...KEPT_KEY_PROBLEMS,
   quota: "이 키의 호출 한도 초과 → 잠시 뒤 새로 고침",
@@ -34,7 +44,7 @@ const PROBLEMS: Record<AccountProblem, string> = {
 };
 /** The four bars of a card, in the in-game scheduler's order. */
 const METERS = [
-  ["오늘", "today"],
+  ["일일", "today"],
   ["주간", "week"],
   ["보스", "bosses"],
   ["월간", "monthly"],
@@ -69,8 +79,8 @@ function Head({ time, pick }: { time?: string; pick?: { count: number; busy: boo
   return (
     <PageHeader
       title="숙제 현황"
-      // Where the list comes from, said once and first: nothing is set up here, the game's own scheduler is.
-      description={time !== undefined && "게임 스케줄러에 등록한 숙제 그대로 · 게임에서 등록을 바꾸면 자동 반영"}
+      // Where the list comes from, said once and first: the game's own scheduler, and what was picked here on top of it.
+      description={time !== undefined && "게임 스케줄러에 등록한 숙제 + 캐릭터마다 직접 고른 숙제"}
       aside={
         time !== undefined && (
           <form action={action} className="flex items-center gap-1 text-[13px] text-muted-foreground">
@@ -168,7 +178,7 @@ function BoxHead({ title, note, done, total }: { title: string; note: React.Reac
   );
 }
 
-/** A titled list of the sheet: 계정 숙제 · 오늘 · 이번 주. */
+/** A titled list of the sheet: 계정 숙제 · 일일 · 주간. */
 function Box({ title, note, items, two }: { title: string; note: string; items: Item[]; two?: boolean }) {
   return (
     <section className={box}>
@@ -368,6 +378,14 @@ export function Board({ data }: { data: BoardData | null }) {
   // `sheetId` stays after closing, so the sheet keeps its content while it leaves.
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // The sheet shows "숙제 고르기" of its character instead of the homework.
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfter();
+  const closeEditor = useCallback(() => {
+    setEditing(false);
+    focusAfter(() => editButton.current);
+  }, [focusAfter]);
   // 전체 요약, or the id of the account on show (only with more than one account).
   const [tab, setTab] = useState(ALL);
   const tabs = useTabWiring<string>();
@@ -476,7 +494,7 @@ export function Board({ data }: { data: BoardData | null }) {
           {tabbed && <ViewTabs label="계정" views={[{ id: ALL, label: "전체 요약" }, ...filled.map((g) => ({ id: g.id, label: g.name }))]} value={shownTab} onChange={setTab} wiring={tabs} />}
           <div className="flex flex-col gap-2" {...(tabbed ? tabs.panel(shownTab) : {})}>
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-              <Stat label="오늘" tally={totals.today} reset={`${daily.hours}시간 ${daily.minutes}분 뒤`} />
+              <Stat label="일일" tally={totals.today} reset={`${daily.hours}시간 ${daily.minutes}분 뒤`} />
               <Stat label="주간" tally={totals.week} reset={weekReset} />
               <Stat label="주간 보스" tally={totals.bosses} reset={weekReset} />
               <Stat label="월간 보스" tally={totals.monthly} reset="매달" />
@@ -515,7 +533,13 @@ export function Board({ data }: { data: BoardData | null }) {
         </>
       )}
 
-      <Sheet open={sheetOpen && sheetIdx >= 0} onOpenChange={setSheetOpen}>
+      <Sheet
+        open={sheetOpen && sheetIdx >= 0}
+        onOpenChange={(open) => {
+          setSheetOpen(open);
+          if (!open) setEditing(false);
+        }}
+      >
         <SheetContent
           side="right"
           showCloseButton={false}
@@ -526,7 +550,22 @@ export function Board({ data }: { data: BoardData | null }) {
         >
           {sheet && (
             <>
-              <SheetHead face={faces[sheet.ocid]} name={sheet.name} index={sheetIdx} count={stepped.length} onStep={goSheet}>
+              <SheetHead
+                face={faces[sheet.ocid]}
+                name={sheet.name}
+                index={sheetIdx}
+                // While picking, the sheet stays on its character: stepping would drop what is not saved.
+                count={editing ? 1 : stepped.length}
+                onStep={goSheet}
+                action={
+                  !editing && (
+                    <SoftButton ref={editButton} type="button" onClick={() => setEditing(true)} data-tip="숙제 고르기" className={cn("inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground", focus)}>
+                      <ListChecks className="size-[18px]" aria-hidden="true" />
+                      <span className="max-sm:sr-only">숙제 고르기</span>
+                    </SoftButton>
+                  )
+                }
+              >
                 {/* On a phone the head has room for one fact: what is left. */}
                 <span className="hidden sm:inline">
                   Lv.{sheet.level} · {sheet.job} ·{" "}
@@ -539,17 +578,21 @@ export function Board({ data }: { data: BoardData | null }) {
                   "숙제 다 끝남"
                 )}
               </SheetHead>
-              <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 lg:p-4">
-                <div className="flex flex-col gap-2">
-                  {sheetGroup && sheetGroup.items.length > 0 && <Box title="계정 숙제" note={`${sheetGroup.name} · 어느 캐릭터로 하든 같이 끝남`} items={sheetGroup.items} two />}
-                  {/* The two halves stretch to one height, whatever each holds. */}
-                  <div className="grid gap-2 @md:grid-cols-2">
-                    <Box title="오늘" note={`${daily.hours}시간 ${daily.minutes}분 뒤 초기화`} items={sheet.hw.today.items} />
-                    <Box title="이번 주" note="목요일 0시 초기화" items={sheet.hw.week.items} />
+              {editing ? (
+                <TaskEditor key={sheet.ocid} ocid={sheet.ocid} name={sheet.name} limit={sheet.limit} onClose={closeEditor} />
+              ) : (
+                <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 lg:p-4">
+                  <div className="flex flex-col gap-2">
+                    {sheetGroup && sheetGroup.items.length > 0 && <Box title="계정 숙제" note={`${sheetGroup.name} · 어느 캐릭터로 하든 같이 끝남`} items={sheetGroup.items} two />}
+                    {/* The two halves stretch to one height, whatever each holds. */}
+                    <div className="grid gap-2 @md:grid-cols-2">
+                      <Box title="일일" note={`${daily.hours}시간 ${daily.minutes}분 뒤 초기화`} items={sheet.hw.today.items} />
+                      <Box title="주간" note="목요일 0시 초기화" items={sheet.hw.week.items} />
+                    </div>
+                    <BossBox card={sheet} />
                   </div>
-                  <BossBox card={sheet} />
                 </div>
-              </div>
+              )}
             </>
           )}
         </SheetContent>

@@ -9,7 +9,7 @@ import { WeekTabs } from "./week-tabs";
 
 // Every value sits in the same wrapper, so a line is as tall with a number as while it waits.
 const waiting = <span className="inline-block h-5 w-14 animate-pulse rounded bg-white/10 align-middle" />;
-const WAITING_HOMEWORK: Line[] = ["오늘 숙제", "주간 숙제", "주간 보스"].map((label) => ({ label, value: waiting, href: "/homework" }));
+const WAITING_HOMEWORK: Line[] = ["일일 숙제", "주간 숙제", "주간 보스"].map((label) => ({ label, value: waiting, href: "/homework" }));
 /** No numbers to say (lib/homework/model.ts homeworkLeft): the line is only the way to the page. */
 const HOMEWORK_PAGE: Line[] = [{ label: "숙제 현황", value: <span className="text-xs font-semibold text-primary-text">보기 →</span>, lead: true, href: "/homework" }];
 

@@ -6,13 +6,14 @@
 export const PICK_COOKIE = "maple_hw_pick";
 /** NEXON's character ids are 32 or 64 hex characters. */
 const OCID = /^[0-9a-f]{32,64}$/;
+export const isOcid = (v: unknown): v is string => typeof v === "string" && OCID.test(v);
 
 /** The picked ids out of what is kept (or the old cookie's value, or what a form sent): well-formed ones, each once, at most `max`. */
 export function cleanPick(value: unknown, max: number): string[] {
   const parts = typeof value === "string" ? value.split(".") : Array.isArray(value) ? value : [];
   const out: string[] = [];
   for (const p of parts) {
-    if (typeof p !== "string" || !OCID.test(p) || out.includes(p)) continue;
+    if (!isOcid(p) || out.includes(p)) continue;
     out.push(p);
     if (out.length >= max) break;
   }

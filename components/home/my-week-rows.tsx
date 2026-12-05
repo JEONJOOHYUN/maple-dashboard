@@ -66,7 +66,7 @@ export const amount = (value: string, unit = "", lead = false) => (
 );
 
 const HOMEWORK = [
-  { key: "today", label: "오늘 숙제", unit: "개 남음", done: "다 함" },
+  { key: "today", label: "일일 숙제", unit: "개 남음", done: "다 함" },
   { key: "week", label: "주간 숙제", unit: "개 남음", done: "다 함" },
   { key: "bosses", label: "주간 보스", unit: "마리 남음", done: "다 잡음" },
 ] as const;

@@ -2,6 +2,7 @@
 // What the fields mean was read off real answers (2026-11-24): see the notes on each rule below.
 import { addDays, dayStart, kstDate } from "../kst.ts";
 import { bossRows, type SchedulerState as BossState } from "../revenue/calc.ts";
+import { diffName } from "../revenue/data.ts";
 
 /** One row of the scheduler's `daily_contents` / `weekly_contents`. */
 export type SchedulerContent = {
@@ -71,7 +72,17 @@ export type Shown = (row: { content_name?: string; registration_flag?: string })
 const registered: Shown = (c) => c.registration_flag === "true";
 
 /**
- * One character's own homework: today (daily rows), this week (weekly rows), weekly bosses and monthly bosses.
+ * The daily bosses on the scheduler, after today's other rows as the in-game scheduler lists them. A boss cleared
+ * today at any difficulty is done, as with the weekly ones (lib/revenue/calc.ts bossRows).
+ */
+function dailyBosses(state: HomeworkState, shown: Shown): Item[] {
+  const rows = (state.boss_contents ?? []).filter((b) => b.cycle === "bossDaily" && b.content_name && b.difficulty);
+  const cleared = new Set(rows.filter((b) => b.complete_flag === "true").map((b) => b.content_name));
+  return rows.filter(shown).map((b) => ({ name: b.content_name as string, diff: diffName(b.difficulty as string), done: cleared.has(b.content_name) }));
+}
+
+/**
+ * One character's own homework: today (daily rows and daily bosses), this week (weekly rows), weekly bosses and monthly bosses.
  * `shown` picks the rows; by default the ones registered on the in-game scheduler. Account-wide rows are left to
  * `accountHomework`. Bosses come from the same rows as boss revenue: a boss registered at one difficulty and cleared
  * at another is done, a boss cleared without being registered (for that cycle) is not homework.
@@ -83,7 +94,7 @@ export function charHomework(state: HomeworkState | null | undefined, shown: Sho
   const wanted = new Set((state.boss_contents ?? []).filter(shown).map((b) => `${b.cycle}|${b.content_name}`));
   const rows = bossRows(state).filter((r) => wanted.has(`${r.monthly ? "bossMonthly" : "bossWeekly"}|${r.boss}`));
   const boss = (monthly: boolean) => group(rows.filter((r) => r.monthly === monthly).map((r) => ({ name: r.boss, diff: r.diff, done: r.done })));
-  const today = own(state.daily_contents);
+  const today = group([...own(state.daily_contents).items, ...dailyBosses(state, shown)]);
   const week = own(state.weekly_contents);
   const bosses = boss(false);
   const monthly = boss(true);

@@ -60,9 +60,11 @@ test("account-wide homework and short names", () => {
 
 test("a character's own homework: registered rows only, account-wide rows left out", () => {
   const hw = charHomework(main);
+  // Daily bosses come after the daily rows, as in the in-game scheduler.
   assert.deepEqual(hw.today.items, [
     { name: "세르니움 조사", done: true },
     { name: "오디움 일대 탐사", done: false },
+    { name: "자쿰", diff: "이지", done: true },
   ]);
   assert.deepEqual(
     hw.week.items.map((i) => [i.name, i.done]),
@@ -71,14 +73,14 @@ test("a character's own homework: registered rows only, account-wide rows left o
       ["플래그 레이스", false],
     ]
   );
-  // Registered normal and cleared hard = done (hard); cleared without being registered (윌) is not homework; no daily boss.
+  // Registered normal and cleared hard = done (hard); cleared without being registered (윌) is not homework.
   assert.deepEqual(hw.bosses.items, [
     { name: "스우", diff: "하드", done: true },
     { name: "카링", diff: "하드", done: true },
     { name: "림보", diff: "노멀", done: false },
   ]);
   assert.deepEqual(hw.monthly.items, [{ name: "검은 마법사", diff: "하드", done: false }]);
-  assert.deepEqual([hw.today.done, hw.today.total, hw.week.done, hw.week.total, hw.bosses.done, hw.bosses.total, hw.monthly.done, hw.monthly.total], [1, 2, 1, 2, 2, 3, 0, 1]);
+  assert.deepEqual([hw.today.done, hw.today.total, hw.week.done, hw.week.total, hw.bosses.done, hw.bosses.total, hw.monthly.done, hw.monthly.total], [2, 3, 1, 2, 2, 3, 0, 1]);
   assert.equal(hw.left, 4);
 });
 
@@ -98,7 +100,7 @@ test("a boss registered on the daily list only is not weekly homework", () => {
 
 test("every row can be shown instead of the registered ones", () => {
   const hw = charHomework(main, () => true);
-  assert.deepEqual(hw.today.items.map((i) => i.name), ["세르니움 조사", "오디움 일대 탐사", "리멘 조사"]);
+  assert.deepEqual(hw.today.items.map((i) => i.name), ["세르니움 조사", "오디움 일대 탐사", "리멘 조사", "자쿰"]);
   assert.deepEqual(hw.week.items.find((i) => i.name === "주간 미션 포인트"), { name: "주간 미션 포인트", done: true, progress: "10/10" });
   assert.equal(hw.bosses.items.some((i) => i.name === "윌" && i.done), true);
 });
@@ -126,7 +128,7 @@ test("account-wide homework is taken once for the account, done when any charact
 
 test("the page's four numbers: today, the week's contents, weekly bosses, monthly bosses", () => {
   const sum = summarize([charHomework(main), charHomework(idle)], [accountHomework([main])]);
-  assert.deepEqual(sum.today, { done: 2, total: 3, left: 1 });
+  assert.deepEqual(sum.today, { done: 3, total: 4, left: 1 });
   assert.deepEqual(sum.week, { done: 2, total: 4, left: 2 });
   assert.deepEqual(sum.bosses, { done: 2, total: 3, left: 1 });
   assert.deepEqual(sum.monthly, { done: 0, total: 1, left: 1 });

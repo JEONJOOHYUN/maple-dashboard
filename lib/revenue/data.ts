@@ -5,6 +5,8 @@ import { STAR_ITEMS } from "../ev/defaults.ts";
 
 /** Scheduler difficulty words → the names the game shows. */
 export const DIFFICULTY: Record<string, string> = { easy: "이지", normal: "노멀", hard: "하드", chaos: "카오스", extreme: "익스트림" };
+/** A difficulty as the pages name it; one NEXON adds later stays as NEXON writes it. */
+export const diffName = (id: string) => DIFFICULTY[id] ?? id;
 
 /**
  * Sale price of one crystal (meso), by "boss|difficulty". NEXON update notice 2026-09-17; rows that notice leaves out

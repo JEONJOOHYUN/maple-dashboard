@@ -14,8 +14,10 @@ import { bossLines, untilReset, type SchedulerBoss } from "@/lib/revenue/calc";
 import { MAX_PICKED } from "@/lib/revenue/data";
 import { FAST, REFUSED_RETRIES, SLOW, listedOf, once, pacerPool, refusedWait, type Listed, type RawCharacterList } from "@/lib/nexon/open-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { accountHomework, charHomework, leftChips, mergeShared, summarize, untilDailyReset, type AccountHomework, type CharHomework, type HomeworkState } from "./model";
+import { accountHomework, charHomework, isAccountWide, leftChips, mergeShared, summarize, untilDailyReset, type AccountHomework, type CharHomework, type HomeworkState } from "./model";
 import { PICK_COOKIE, cleanPick } from "./pick";
+import { applyPicks, splitPick, type Picks } from "./picks";
+import { cleanEdits, keptState, taskList, withEdits, type TaskList } from "./task-list";
 import { dailyBehind, fillThin, latestFull, needsFill, schedulerAsk, type Registrations } from "./thin";
 
 /** Without a pick of the member's own: the highest characters of each account (one call each). */
@@ -63,11 +65,27 @@ const cookiePick = async () => cleanPick((await cookies()).get(PICK_COOKIE)?.val
  * this browser's cookie, and only the homework page gets that cookie: another page cannot tell what the homework
  * page shows until the first visit there has settled it (settlePick).
  */
-export async function readPick(memberId: string): Promise<{ picked: string[]; settled: boolean } | undefined> {
-  const found = await supabaseAdmin().from("homework_settings").select("picked").eq("user_id", memberId).maybeSingle();
+export async function readPick(memberId: string): Promise<{ picked: string[]; settled: boolean; tasks: Tasks } | undefined> {
+  const found = await supabaseAdmin().from("homework_settings").select("picked, tasks").eq("user_id", memberId).maybeSingle();
   if (found.error) return undefined;
-  return found.data ? { picked: cleanPick(found.data.picked, MAX_PICKED), settled: true } : { picked: await cookiePick(), settled: false };
+  return found.data ? { picked: cleanPick(found.data.picked, MAX_PICKED), settled: true, tasks: tasksOf(found.data.tasks) } : { picked: await cookiePick(), settled: false, tasks: {} };
 }
+
+/**
+ * The homework the member picked on top of the in-game scheduler (migration 021, lib/homework/picks.ts): picks by
+ * character id, and an account's own homework (Monster Park, epic dungeons …) under "a:" + the account's NEXON
+ * id hash, since one clear counts for the whole account. Only what differs from the game is kept.
+ */
+export type Tasks = Record<string, Picks>;
+const tasksOf = (raw: unknown): Tasks => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Tasks) : {});
+const accountBucket = (account: Opened) => `a:${account.ouid}`;
+/** The member's picks alone (boss revenue). A failed read is none: the page then counts what the game has. */
+export async function readTasks(memberId: string): Promise<Tasks> {
+  const found = await supabaseAdmin().from("homework_settings").select("tasks").eq("user_id", memberId).maybeSingle();
+  return found.error ? {} : tasksOf(found.data?.tasks);
+}
+/** What one character counts: its account's picks and its own. */
+export const picksFor = (tasks: Tasks, account: Opened, ocid: string): Picks => ({ ...tasks[accountBucket(account)], ...tasks[ocid] });
 
 /** Keeps the member's pick ([] = back to the automatic choice). false = it could not be kept. */
 export async function savePick(memberId: string, picked: string[]): Promise<boolean> {
@@ -149,11 +167,11 @@ export const accountTag = (id: number) => `m${id}`;
 export const tagRow = (tag: unknown): number | null => (typeof tag === "string" && /^m\d{1,12}$/.test(tag) ? Number(tag.slice(1)) : null);
 
 /** One of the member's connected accounts, its key opened (null = it does not open). */
-export type Opened = { id: number; name: string; stamp: string; get: Get | null };
+export type Opened = { id: number; name: string; stamp: string; /** The NEXON account's id hash: stays when the key is registered again. */ ouid: string; get: Get | null };
 
 /** Rows are read with the service role key (members cannot read the sealed key), so the query names the member. */
 export async function openAccounts(memberId: string): Promise<Opened[] | null> {
-  const rows = await supabaseAdmin().from("nexon_accounts").select("id, label, key_cipher, updated_at").eq("user_id", memberId).order("created_at");
+  const rows = await supabaseAdmin().from("nexon_accounts").select("id, label, key_cipher, updated_at, ouid_hash").eq("user_id", memberId).order("created_at");
   if (rows.error) return null;
   return rows.data.map((row) => {
     let get: Get | null = null;
@@ -162,7 +180,7 @@ export async function openAccounts(memberId: string): Promise<Opened[] | null> {
     } catch {
       // Sealed with another secret, or changed: shown as a problem of this account.
     }
-    return { id: row.id as number, name: unpackLabel(row.label).name, stamp: String(row.updated_at), get };
+    return { id: row.id as number, name: unpackLabel(row.label).name, stamp: String(row.updated_at), ouid: String(row.ouid_hash), get };
   });
 }
 
@@ -188,7 +206,17 @@ function listOf(memberId: string, account: Opened, get: Get): Promise<Listed[]> 
   }
 }
 
-export type Answer = { at: number; /** NEXON had not filled the day's daily list yet (dailyBehind). */ behind: boolean; /** As the scheduler says it now; 0 = it does not. */ level: number; hw: CharHomework; shared: AccountHomework; clears: number; limit: number; /** The boss lines boss revenue reads (lib/revenue/server.ts): one answer serves both pages. */ boss: SchedulerBoss[] };
+/**
+ * One character's scheduler as it is kept: the answer with a thin day filled in, without what no page reads. The
+ * member's picks go on top of it when it is read (viewOf), so a saved pick needs no call to NEXON.
+ */
+export type Answer = { at: number; /** NEXON had not filled the day's daily list yet (dailyBehind). */ behind: boolean; state: HomeworkState };
+/** What the pages read of an answer, the member's picks counted as if they were on the in-game scheduler. */
+export type View = { /** As the scheduler says it now; 0 = it does not. */ level: number; hw: CharHomework; shared: AccountHomework; clears: number; limit: number; /** The boss lines boss revenue reads (lib/revenue/server.ts): one answer serves both pages. */ boss: SchedulerBoss[] };
+export function viewOf(answer: Answer, picks: Picks): View {
+  const state = applyPicks(answer.state, picks);
+  return { level: state.character_level ?? 0, hw: charHomework(state), shared: accountHomework([state]), clears: state.weekly_boss_clear_count ?? 0, limit: state.weekly_boss_clear_limit_count ?? 0, boss: bossLines(state) };
+}
 
 /**
  * The registrations a thin answer lacks (lib/homework/thin.ts), from the character's latest full day: looked for once
@@ -211,16 +239,16 @@ function fullOf(memberId: string, account: Opened, get: Get, ocid: string): Prom
   );
 }
 
-/** One character's scheduler, already worked out (the raw answer is some 15 KB a character; this is what the page needs). */
+/** One character's scheduler, a thin day filled in (Answer). */
 export function answerOf(memberId: string, account: Opened, get: Get, ocid: string): Promise<Answer> {
-  return kept(memberId, account, ocid, async () => {
+  // "s3": what is kept became the answer itself (the picks go on top when it is read); an older build kept its view.
+  return kept(memberId, account, `s3|${ocid}`, async () => {
     const answer = await get<HomeworkState>(...schedulerAsk(ocid));
     if ("problem" in answer) throw new Refused(answer.problem);
     // Not logged in since the reset, or NEXON not caught up with it: the registrations come from the latest full day
     // (a failed search shows it as it came).
     const full = needsFill(answer.body) ? await fullOf(memberId, account, get, ocid).catch(() => null) : null;
-    const state = fillThin(answer.body, full);
-    return { at: Date.now(), behind: dailyBehind(answer.body, full), level: state.character_level ?? 0, hw: charHomework(state), shared: accountHomework([state]), clears: state.weekly_boss_clear_count ?? 0, limit: state.weekly_boss_clear_limit_count ?? 0, boss: bossLines(state) };
+    return { at: Date.now(), behind: dailyBehind(answer.body, full), state: keptState(fillThin(answer.body, full)) };
   });
 }
 
@@ -250,11 +278,11 @@ function appliedPick(lists: Lists, picked: string[]): Set<string> | null {
 }
 
 /** The member's accounts with their characters, and the member's pick as it applies to them. null = the accounts or the pick could not be read. */
-async function memberLists(memberId: string): Promise<{ lists: Lists; pick: Set<string> | null; settled: boolean } | null> {
+async function memberLists(memberId: string): Promise<{ lists: Lists; pick: Set<string> | null; settled: boolean; tasks: Tasks } | null> {
   const [opened, kept] = await Promise.all([openAccounts(memberId), readPick(memberId)]);
   if (!opened || !kept) return null;
   const lists = await listsOf(memberId, opened);
-  return { lists, pick: appliedPick(lists, kept.picked), settled: kept.settled };
+  return { lists, pick: appliedPick(lists, kept.picked), settled: kept.settled, tasks: kept.tasks };
 }
 
 /** The characters of an account that are on show: the picked ones, or its highest. */
@@ -268,15 +296,15 @@ const onShow = (list: Listed[], pick: Set<string> | null) => (pick ? list.filter
 async function memberHomework(memberId: string): Promise<{ accounts: AccountView[]; picking: boolean; settled: boolean } | null> {
   const found = await memberLists(memberId);
   if (!found) return null;
-  const { lists, pick, settled } = found;
+  const { lists, pick, settled, tasks } = found;
   const accounts = await Promise.all(
     lists.map(async ({ account, list, problem }): Promise<AccountView> => {
       const base = { id: account.id, name: account.name };
       const get = account.get;
       if (problem || !get) return { ...base, problem: problem ?? "locked", chars: [], shared: mergeShared([]), failed: 0, at: 0, behind: false };
       const asked = onShow(list, pick);
-      const answers = await Promise.all(asked.map((c) => answerOf(memberId, account, get, c.ocid).catch((e) => problemOf(e))));
-      const good = answers.filter((a): a is Answer => typeof a !== "string");
+      const answers = await Promise.all(asked.map((c) => answerOf(memberId, account, get, c.ocid).then((a) => ({ ...viewOf(a, picksFor(tasks, account, c.ocid)), at: a.at, behind: a.behind }), problemOf)));
+      const good = answers.filter((a) => typeof a !== "string");
       // Nobody answered: the reason is the account's (maintenance, the day's call limit), not a character's.
       if (asked.length > 0 && good.length === 0) return { ...base, problem: answers[0] as KeyProblem, chars: [], shared: mergeShared([]), failed: 0, at: 0, behind: false };
       const chars: CharView[] = [];
@@ -369,4 +397,76 @@ type MemberBoard = BoardData & { settled: boolean };
 export async function memberBoard(memberId: string): Promise<MemberBoard | null> {
   const found = await memberHomework(memberId);
   return found && { ...boardData(found.accounts, found.picking, Date.now()), settled: found.settled };
+}
+
+/**
+ * One of the member's own characters: the account that has it and its (kept) answer. null = not theirs, or the lists
+ * or the answer could not be read.
+ */
+async function ownAnswer(memberId: string, ocid: string) {
+  const found = await memberLists(memberId);
+  const account = found?.lists.find((l) => l.list.some((c) => c.ocid === ocid))?.account;
+  if (!found || !account?.get) return null;
+  const answer = await answerOf(memberId, account, account.get, ocid).catch(() => null);
+  return answer && { found, account, answer };
+}
+
+/** The "숙제 고르기" editor of one character: its rows (lib/homework/task-list.ts) and what the member picked. The answer is the kept one. */
+export type TaskEditor = { list: TaskList; picks: Picks };
+export async function memberTaskList(memberId: string, ocid: string): Promise<TaskEditor | null> {
+  const own = await ownAnswer(memberId, ocid);
+  if (!own) return null;
+  const picks = picksFor(own.found.tasks, own.account, ocid);
+  return { list: taskList(own.answer.state, picks), picks };
+}
+
+/**
+ * Keeps what the member changed for one character: the editor sends the rows it changed (cleanEdits), laid row by row
+ * over the character's picks and its account's as they are when the save lands (withEdits). Picks of characters and
+ * accounts no longer on the member's lists are dropped on the way, when every list was read (an account that did not
+ * answer keeps its picks). false = not kept.
+ */
+export async function saveMemberTasks(memberId: string, ocid: string, sent: unknown): Promise<boolean> {
+  const own = await ownAnswer(memberId, ocid);
+  if (!own) return false;
+  const list = taskList(own.answer.state, picksFor(own.found.tasks, own.account, ocid));
+  const mine: Picks = {};
+  const shared: Picks = {};
+  for (const [key, value] of Object.entries(cleanEdits(sent, list))) {
+    const p = splitPick(key);
+    (p && (p.kind === "daily" || p.kind === "weekly") && isAccountWide(p.name) ? shared : mine)[key] = value;
+  }
+  const owners = new Set(own.found.lists.flatMap((l) => [accountBucket(l.account), ...l.list.map((c) => c.ocid)]));
+  const whole = !own.found.lists.some((l) => l.problem);
+  return updateTasks(memberId, (now) => {
+    const tasks: Tasks = Object.fromEntries(Object.entries(now).filter(([owner]) => !whole || owners.has(owner)));
+    for (const [owner, edits] of [[ocid, mine], [accountBucket(own.account), shared]] as const) {
+      const picks = withEdits(tasks[owner], edits, list);
+      if (Object.keys(picks).length) tasks[owner] = picks;
+      else delete tasks[owner];
+    }
+    return tasks;
+  });
+}
+
+/**
+ * Rewrites the member's picks with `change`, read fresh each time and written only if the row is still as it was read
+ * (`updated_at`): two saves at once (two tabs, two characters) each keep what the other wrote. false = not kept.
+ */
+async function updateTasks(memberId: string, change: (tasks: Tasks) => Tasks): Promise<boolean> {
+  const table = () => supabaseAdmin().from("homework_settings");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await table().select("tasks, updated_at").eq("user_id", memberId).maybeSingle();
+    if (row.error) return false;
+    const next = { tasks: change(tasksOf(row.data?.tasks)), updated_at: new Date().toISOString() };
+    if (!row.data) {
+      // No row yet (the homework page makes it on the first visit): a row made meanwhile refuses this, and the loop reads it.
+      if (!(await table().insert({ user_id: memberId, ...next })).error) return true;
+      continue;
+    }
+    const kept = await table().update(next).eq("user_id", memberId).eq("updated_at", row.data.updated_at).select("user_id");
+    if (kept.error) return false;
+    if (kept.data.length) return true;
+  }
+  return false;
 }

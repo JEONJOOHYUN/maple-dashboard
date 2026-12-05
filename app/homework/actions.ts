@@ -4,8 +4,8 @@ import { cookies } from "next/headers";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMember } from "@/lib/auth/server";
-import { PICK_COOKIE, cleanPick } from "@/lib/homework/pick";
-import { homeworkTag, memberCharacters, savePick, settlePick, type PickData } from "@/lib/homework/server";
+import { PICK_COOKIE, cleanPick, isOcid } from "@/lib/homework/pick";
+import { homeworkTag, memberCharacters, memberTaskList, saveMemberTasks, savePick, settlePick, type PickData, type TaskEditor } from "@/lib/homework/server";
 import { allowAttempt } from "@/lib/rate-limit";
 import { MAX_PICKED } from "@/lib/revenue/data";
 import { readSettings } from "@/lib/revenue/server";
@@ -72,4 +72,20 @@ export async function saveCharacters(ocids: string[]): Promise<boolean> {
 export async function settleFirstPick(): Promise<void> {
   const { id } = await member();
   if (await settlePick(id)) await dropPickCookie();
+}
+
+/** The "숙제 고르기" editor of one of the member's characters. null = not theirs, not readable now, or over the limit. */
+export async function loadTasks(ocid: string): Promise<TaskEditor | null> {
+  const { id } = await member();
+  if (!isOcid(ocid) || !(await counted("tasks", id))) return null;
+  return memberTaskList(id, ocid);
+}
+
+/** Keeps the homework picked for one character (lib/homework/server.ts saveMemberTasks), then draws the page again. */
+export async function saveTasks(ocid: string, picks: Record<string, boolean | string>): Promise<boolean> {
+  const { id } = await member();
+  if (!isOcid(ocid) || !(await counted("tasks-save", id))) return false;
+  if (!(await saveMemberTasks(id, ocid, picks))) return false;
+  refresh();
+  return true;
 }

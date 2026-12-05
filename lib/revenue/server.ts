@@ -5,7 +5,8 @@
 // one scheduler answer per character serves both pages.
 import "server-only";
 import { createHash } from "node:crypto";
-import { accountTag, answerOf, kept, listsOf, openAccounts, Refused, type AccountProblem, type Answer, type Get, type Listed, type Opened } from "@/lib/homework/server";
+import { accountTag, answerOf, kept, listsOf, openAccounts, picksFor, readTasks, Refused, viewOf, type AccountProblem, type Answer, type Get, type Listed, type Opened, type Tasks } from "@/lib/homework/server";
+import type { Picks } from "@/lib/homework/picks";
 import { schedulerAsk } from "@/lib/homework/thin";
 import { DAY } from "@/lib/kst";
 import { NOT_READY } from "@/lib/nexon/open-api";
@@ -45,7 +46,11 @@ export async function accountsOf(memberId: string): Promise<{ accounts: MemberAc
   return { accounts: lists.map(({ account, list, problem }) => ({ id: accountTag(account.id), name: account.name, chars: list, problem })), owned };
 }
 
-const stateOf = (a: Answer): SchedulerState => ({ boss_contents: a.boss, weekly_boss_clear_count: a.clears, weekly_boss_clear_limit_count: a.limit });
+/** The boss part of an answer, with the bosses the member picked on the homework page counted as registered ones. */
+function stateOf(a: Answer, picks: Picks): SchedulerState {
+  const v = viewOf(a, picks);
+  return { boss_contents: v.boss, weekly_boss_clear_count: v.clears, weekly_boss_clear_limit_count: v.limit };
+}
 
 /**
  * The scheduler of one character as one past day ended: only its boss lines are kept. A refusal is thrown and not
@@ -74,8 +79,11 @@ function pastOf(memberId: string, account: Opened, get: Get, ocid: string, date:
 /** The past days the page asks for: the last day of last week, as this server or a browser a day off counts it. */
 const pastDays = (now: number) => new Set([lastWeekDate(now - DAY), lastWeekDate(now), lastWeekDate(now + DAY)]);
 
-/** Schedulers of the member's own characters among `ocids` (another's id is simply not answered). */
-export async function statesOf(memberId: string, owned: Owned, ocids: string[], date?: string): Promise<States> {
+/**
+ * Schedulers of the member's own characters among `ocids` (another's id is simply not answered). `tasks` = the
+ * homework the member picked by hand (lib/homework/server.ts Tasks): none = as registered in the game.
+ */
+export async function statesOf(memberId: string, owned: Owned, ocids: string[], date?: string, tasks: Tasks = {}): Promise<States> {
   const states: Record<string, SchedulerState | null> = {};
   let at = 0;
   await Promise.all(
@@ -86,7 +94,7 @@ export async function statesOf(memberId: string, owned: Owned, ocids: string[], 
         if (date) states[ocid] = await pastOf(memberId, mine.account, mine.get, ocid, date);
         else {
           const answer = await answerOf(memberId, mine.account, mine.get, ocid);
-          states[ocid] = stateOf(answer);
+          states[ocid] = stateOf(answer, picksFor(tasks, mine.account, ocid));
           at = at ? Math.min(at, answer.at) : answer.at;
         }
       } catch {
@@ -109,18 +117,18 @@ export const followedOf = (settings: Settings | null, owned: Owned): string[] =>
  * two) this week's schedulers of the characters the member follows. null = the accounts or settings could not be read.
  */
 export async function memberRevenue(memberId: string): Promise<MemberRevenue | null> {
-  const [found, settings] = await Promise.all([accountsOf(memberId), readSettings(memberId)]);
+  const [found, settings, tasks] = await Promise.all([accountsOf(memberId), readSettings(memberId), readTasks(memberId)]);
   if (!found || settings === undefined) return null;
   const followed = followedOf(settings, found.owned);
   const who = createHash("sha256").update(`revenue:${memberId}`).digest("hex").slice(0, 16);
-  return { who, accounts: found.accounts, settings, ...(await statesOf(memberId, found.owned, followed)) };
+  return { who, accounts: found.accounts, settings, ...(await statesOf(memberId, found.owned, followed, undefined, tasks)) };
 }
 
 /** Schedulers of these characters: this week's, or (with `date`) the last day of last week's. null = not readable. */
 export async function memberSchedulers(memberId: string, ocids: string[], date?: string): Promise<States | null> {
   if (date !== undefined && !pastDays(Date.now()).has(date)) return { states: {}, at: 0 };
-  const found = await accountsOf(memberId);
-  return found && statesOf(memberId, found.owned, ocids, date);
+  const [found, tasks] = await Promise.all([accountsOf(memberId), date === undefined ? readTasks(memberId) : {}]);
+  return found && statesOf(memberId, found.owned, ocids, date, tasks);
 }
 
 /** Look pictures of these characters by id (NEXON's own address; left out when there is none). */
