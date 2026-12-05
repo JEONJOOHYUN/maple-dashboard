@@ -1,10 +1,10 @@
 "use server";
 
 import { clearHintCookie, getMember } from "@/lib/auth/server";
-import { charsLeft } from "@/lib/homework/model";
+import { homeworkLeft, type HomeworkLeft } from "@/lib/homework/model";
 import { memberBoard } from "@/lib/homework/server";
 import { syncBoss } from "@/lib/income/boss";
-import { eok } from "@/components/income/format";
+import { eokCell } from "@/lib/income/format";
 import { memberWeek } from "@/lib/income/server";
 import { allowAttempt } from "@/lib/rate-limit";
 
@@ -12,16 +12,14 @@ const TEN_MINUTES = 600;
 
 /** Written out here (as the calendar of 내 수익 writes meso), so the home page loads no formatter for two numbers. */
 export type MyWeek = { hunt: string; boss: string };
-/** The characters the homework page shows that still have homework of their own, out of all it shows. */
-export type MyHomework = { left: number; all: number };
-/** `week` null = the kept numbers stand · `homework` null = no number to say (lib/homework/model.ts charsLeft). */
-export type MyWeekNow = { week: MyWeek | null; homework: MyHomework | null };
+/** `week` null = the kept numbers stand · `homework` null = no number to say (lib/homework/model.ts homeworkLeft). */
+export type MyWeekNow = { week: MyWeek | null; homework: HomeworkLeft | null };
 
 const allowed = (memberId: string) => allowAttempt([{ name: "home:week", value: memberId, max: 240, windowSeconds: TEN_MINUTES }]);
 
 async function weekOf(memberId: string): Promise<MyWeek | null> {
   const week = await memberWeek(memberId);
-  return week && { hunt: eok(week.hunt.meso), boss: eok(week.boss.meso) };
+  return week && { hunt: eokCell(week.hunt.meso), boss: eokCell(week.boss.meso) };
 }
 
 /**
@@ -58,7 +56,7 @@ async function weekNow(memberId: string): Promise<MyWeek | null> {
   return weekOf(memberId);
 }
 
-async function homeworkNow(memberId: string): Promise<MyHomework | null> {
+async function homeworkNow(memberId: string): Promise<HomeworkLeft | null> {
   const board = await memberBoard(memberId).catch(() => null);
-  return board && charsLeft(board);
+  return board && homeworkLeft(board);
 }

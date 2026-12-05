@@ -2,14 +2,14 @@ import Image from "next/image";
 import bossArt from "@/public/home/boss-art.webp";
 import { Badge } from "@/components/ui/badge";
 import { MyWeekLines } from "./my-week-lines";
-import { LABEL, LIST, NUM, ROW, ROW_LEAD, ROW_PLAIN, UNIT } from "./my-week-style";
-import { cn } from "@/lib/utils";
+import { Lines, amount, homeworkLines } from "./my-week-rows";
+import { WeekTabs } from "./week-tabs";
 
 /** What a visitor who is not signed in sees: made-up numbers, and the badge says so. A member sees their own (MyWeekLines). */
-const SAMPLE = [
-  { label: "숙제 남은 캐릭터", value: "13", unit: "/ 14명", lead: true },
-  { label: "사냥 수익", value: "+12.7", unit: "억" },
-  { label: "보스 수익", value: "+134", unit: "억" },
+const SAMPLE_HOMEWORK = homeworkLines({ today: 0, week: 5, bosses: 12 });
+const SAMPLE_MONEY = [
+  { label: "사냥 수익", value: amount("+12.7", "억") },
+  { label: "보스 수익", value: amount("+134", "억") },
 ];
 
 /**
@@ -43,17 +43,10 @@ export function MyWeek() {
       <div className="when-member relative">
         <MyWeekLines />
       </div>
-      <ul aria-hidden="true" className={cn("when-guest", LIST)}>
-        {SAMPLE.map((row) => (
-          <li key={row.label} className={cn(ROW, row.lead ? ROW_LEAD : ROW_PLAIN)}>
-            <span className={cn(LABEL, row.lead ? "text-primary-text" : "text-muted-foreground")}>{row.label}</span>
-            <span className="whitespace-nowrap">
-              <b className={cn(NUM, row.lead && "text-primary-text")}>{row.value}</b>
-              <span className={UNIT}>{row.unit}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {/* Made-up numbers: the tabs work, the lines are marked as an example by the badge above. */}
+      <div className="when-guest relative">
+        <WeekTabs homework={<Lines lines={SAMPLE_HOMEWORK} />} money={<Lines lines={SAMPLE_MONEY} />} />
+      </div>
       <p className="when-guest relative text-xs text-muted-foreground">로그인하면 내 숫자로 바뀜</p>
       <p className="when-member relative text-xs text-muted-foreground">이번 주 · 목 ~ 수</p>
     </section>

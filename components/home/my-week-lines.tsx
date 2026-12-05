@@ -1,22 +1,23 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { myWeek, myWeekNow, type MyHomework, type MyWeek } from "@/app/actions";
-import { IntentLink } from "@/components/intent-link";
-import { syncMemberHint } from "@/lib/auth/member-hint";
-import { cn } from "@/lib/utils";
-import { LABEL, LIST, NUM, ROW, ROW_LEAD, ROW_PLAIN, UNIT } from "./my-week-style";
-import { isMemberMarked } from "@/lib/auth/member-hint";
+import { useEffect, useState } from "react";
+import { myWeek, myWeekNow, type MyWeek } from "@/app/actions";
+import type { HomeworkLeft } from "@/lib/homework/model";
+import { isMemberMarked, syncMemberHint } from "@/lib/auth/member-hint";
+import { Lines, amount, homeworkLines, type Line } from "./my-week-rows";
+import { WeekTabs } from "./week-tabs";
 
-/** A member's lines are links: what a pointer or the keyboard adds to a line. */
-const LINK = "outline-none focus-visible:ring-3 focus-visible:ring-focus";
+// Every value sits in the same wrapper, so a line is as tall with a number as while it waits.
 const waiting = <span className="inline-block h-5 w-14 animate-pulse rounded bg-white/10 align-middle" />;
+const WAITING_HOMEWORK: Line[] = ["오늘 숙제", "주간 숙제", "주간 보스"].map((label) => ({ label, value: waiting, href: "/homework" }));
+/** No numbers to say (lib/homework/model.ts homeworkLeft): the line is only the way to the page. */
+const HOMEWORK_PAGE: Line[] = [{ label: "숙제 현황", value: <span className="text-xs font-semibold text-primary-text">보기 →</span>, lead: true, href: "/homework" }];
 
 /** A member's own week, asked for once the tile is on the page (it is drawn only for a signed-in visitor). */
 export function MyWeekLines() {
   const [week, setWeek] = useState<MyWeek | "failed" | null>(null);
-  // undefined = not answered yet · null = nothing to count: the line is then only the way to the page.
-  const [homework, setHomework] = useState<MyHomework | null>();
+  // undefined = not answered yet · null = nothing to count.
+  const [homework, setHomework] = useState<HomeworkLeft | null>();
   useEffect(() => {
     // The header's mark of a sign-in (lib/auth/member-hint.ts): a visitor without it is not asked about.
     if (!isMemberMarked()) return;
@@ -35,35 +36,19 @@ export function MyWeekLines() {
     })();
     return () => void (live = false);
   }, []);
-  const money = (pick: (w: MyWeek) => string) => (week === null ? waiting : week === "failed" ? <span className="text-xs text-muted-foreground">못 불러옴</span> : <b className={NUM}>{pick(week)}</b>);
-  // Every value sits in the same wrapper, so a line is as tall with a number as while it waits.
-  const line = (href: string, label: string, value: ReactNode, lead = false) => (
-    <li>
-      <IntentLink href={href} className={cn(ROW, LINK, lead ? [ROW_LEAD, "hover:bg-primary/30"] : [ROW_PLAIN, "hover:bg-black/60"])}>
-        <span className={cn(LABEL, lead ? "text-primary-text" : "text-muted-foreground")}>{label}</span>
-        <span className="whitespace-nowrap">{value}</span>
-      </IntentLink>
-    </li>
-  );
+  const money = (pick: (w: MyWeek) => string) =>
+    week === null ? waiting : week === "failed" ? <span className="text-xs text-muted-foreground">못 불러옴</span> : amount(pick(week));
   return (
-    <ul className={LIST}>
-      {line(
-        "/homework",
-        homework === null ? "숙제 현황" : "숙제 남은 캐릭터",
-        homework === undefined ? (
-          waiting
-        ) : homework ? (
-          <>
-            <b className={cn(NUM, "text-primary-text")}>{homework.left}</b>
-            <span className={UNIT}>/ {homework.all}명</span>
-          </>
-        ) : (
-          <span className="text-xs font-semibold text-primary-text">보기 →</span>
-        ),
-        true
-      )}
-      {line("/income", "사냥 수익", money((w) => w.hunt))}
-      {line("/revenue", "보스 수익", money((w) => w.boss))}
-    </ul>
+    <WeekTabs
+      homework={<Lines lines={homework === undefined ? WAITING_HOMEWORK : homework ? homeworkLines(homework, "/homework") : HOMEWORK_PAGE} />}
+      money={
+        <Lines
+          lines={[
+            { label: "사냥 수익", value: money((w) => w.hunt), href: "/income" },
+            { label: "보스 수익", value: money((w) => w.boss), href: "/revenue" },
+          ]}
+        />
+      }
+    />
   );
 }

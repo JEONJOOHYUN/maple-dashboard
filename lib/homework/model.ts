@@ -1,6 +1,6 @@
 // Homework from NEXON's scheduler answer, kept apart from the screen so it can be tested.
 // What the fields mean was read off real answers (2026-11-24): see the notes on each rule below.
-import { addDays, dayStart, kstDate } from "../enhance/kst.ts";
+import { addDays, dayStart, kstDate } from "../kst.ts";
 import { bossRows, type SchedulerState as BossState } from "../revenue/calc.ts";
 
 /** One row of the scheduler's `daily_contents` / `weekly_contents`. */
@@ -25,6 +25,15 @@ export type AccountHomework = { today: Group; week: Group; left: number };
 const group = (items: Item[]): Group => ({ items, done: items.filter((i) => i.done).length, total: items.length });
 const EMPTY = group([]);
 const leftOf = (...groups: Group[]) => groups.reduce((n, g) => n + g.total - g.done, 0);
+/** Every row once by its name, in the order first seen: the done copy when any copy is done. */
+function onceEach(rows: (readonly [string, Item])[]): Group {
+  const byName = new Map<string, Item>();
+  for (const [name, item] of rows) {
+    const had = byName.get(name);
+    if (!had || (item.done && !had.done)) byName.set(name, item);
+  }
+  return group([...byName.values()]);
+}
 
 /**
  * Homework that one clear finishes for every character of the NEXON account: the answer carries the same state (and
@@ -86,17 +95,8 @@ export function charHomework(state: HomeworkState | null | undefined, shown: Sho
  * row will do (a character that has not logged in for long carries fewer rows); a row is done when any of them says so.
  */
 export function accountHomework(states: (HomeworkState | null | undefined)[], shown: Shown = registered): AccountHomework {
-  const collect = (part: "daily_contents" | "weekly_contents") => {
-    const byName = new Map<string, Item>();
-    for (const s of states)
-      for (const c of s?.[part] ?? []) {
-        if (!c.content_name || !isAccountWide(c.content_name) || !shown(c)) continue;
-        const item = toItem(c);
-        const had = byName.get(c.content_name);
-        if (!had || (item.done && !had.done)) byName.set(c.content_name, item);
-      }
-    return group([...byName.values()]);
-  };
+  const collect = (part: "daily_contents" | "weekly_contents") =>
+    onceEach(states.flatMap((s) => (s?.[part] ?? []).filter((c) => c.content_name && isAccountWide(c.content_name) && shown(c)).map((c) => [c.content_name as string, toItem(c)] as const)));
   const today = collect("daily_contents");
   const week = collect("weekly_contents");
   return { today, week, left: leftOf(today, week) };
@@ -119,15 +119,23 @@ export function summarize(chars: CharHomework[], accounts: AccountHomework[]): {
   };
 }
 
+/** What is left of the homework the homework page counts at its top: today, this week's contents, the weekly bosses. */
+export type HomeworkLeft = { today: number; week: number; bosses: number };
+
 /**
- * The home page's line: the characters on show that still have homework of their own, out of all on show.
- * null = not to be said as a number: nothing is on show, the pick is not settled (the homework page may show other
- * characters than were counted here: lib/homework/server.ts readPick), or an account or a character did not
- * answer (a count of the rest would read as the whole; the homework page says what is missing).
+ * The home tile's homework lines: the same three numbers the homework page shows at its top (summarize), so the two
+ * pages never disagree. null = not to be said as numbers: nothing is on show, the pick is not settled (the homework
+ * page may show other characters than were counted here: lib/homework/server.ts readPick), or an account or a
+ * character did not answer (a count of the rest would read as the whole; the homework page says what is missing).
  */
-export function charsLeft(board: { settled: boolean; cards: { hw: { left: number } }[]; accounts: { problem?: string; failed: number }[] }): { left: number; all: number } | null {
+export function homeworkLeft(board: {
+  settled: boolean;
+  cards: unknown[];
+  accounts: { problem?: string; failed: number }[];
+  sum: { today: Tally; week: Tally; bosses: Tally };
+}): HomeworkLeft | null {
   if (!board.settled || board.cards.length === 0 || board.accounts.some((a) => a.problem || a.failed > 0)) return null;
-  return { left: board.cards.filter((c) => c.hw.left > 0).length, all: board.cards.length };
+  return { today: board.sum.today.left, week: board.sum.week.left, bosses: board.sum.bosses.left };
 }
 
 /** What is left on a card, in a few words: counts for the long lists, names for the short ones. */
@@ -155,15 +163,7 @@ export function untilDailyReset(now: number): { hours: number; minutes: number }
  * every row once, done when any character says so.
  */
 export function mergeShared(parts: AccountHomework[]): AccountHomework {
-  const merge = (lists: Item[][]) => {
-    const byName = new Map<string, Item>();
-    for (const items of lists)
-      for (const item of items) {
-        const had = byName.get(item.name);
-        if (!had || (item.done && !had.done)) byName.set(item.name, item);
-      }
-    return group([...byName.values()]);
-  };
+  const merge = (lists: Item[][]) => onceEach(lists.flatMap((items) => items.map((item) => [item.name, item] as const)));
   const today = merge(parts.map((p) => p.today.items));
   const week = merge(parts.map((p) => p.week.items));
   return { today, week, left: leftOf(today, week) };
