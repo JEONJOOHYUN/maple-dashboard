@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Package, Split } from "lucide-react";
 import { NumberField, eok, parseNum } from "@/components/ev/ui";
 import { BasisButton, BasisRow, CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, NothingCounted, PICK_W, PeriodBar, ROW_PAGE, SpentSummary, SyncBanners, WorldStrip, inPeriodOf, itemMatches, liveFilter, newestPage, useGroupsOff, useItemNames, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
-import { Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, signed, type Sort, CHIP, ItemWindow, useEventPick, useItemWindow } from "@/components/enhance/parts";
+import { Card, Delta, DuoBox, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, TopShare, signed, type Sort, CHIP, ItemWindow, useEventPick, useItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
 import { useItemDict, type Rolled } from "@/components/enhance/use-item-dict";
 import { useInsights, useJobs, useWorldOf } from "@/components/enhance/use-worlds";
@@ -203,6 +203,7 @@ function PieceCard({ piece, found, onOpen, note }: { piece: PieceStat; found: Ic
         )}
         <Tile label="손익" className={piece.delta !== null && piece.delta > 0 ? "bg-gain/10" : piece.delta !== null && piece.delta < 0 ? "bg-loss/10" : ""}>
           {piece.delta !== null ? <Delta v={piece.delta} className="text-sm" /> : <b className="text-[13px] text-muted-foreground">제외</b>}
+          {piece.delta !== null && <TopShare q={piece.share} className="basis-full text-center" />}
         </Tile>
       </div>
       {note}
@@ -226,7 +227,7 @@ function PieceDialog({ piece: live, entries, found, onClose }: { piece: PieceSta
     tiles: [
       { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.spent > 0 ? eok(piece.spent) : "—"}</b> },
       { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{piece.expected !== null ? eok(piece.expected) : "—"}</b> },
-      { label: "손익", node: piece.delta !== null ? <Delta v={piece.delta} className="text-lg leading-tight" /> : <b className="font-num text-lg leading-tight text-muted-foreground">—</b> },
+      { label: "손익", node: piece.delta !== null ? <Delta v={piece.delta} share={piece.share} className="text-lg leading-tight" /> : <b className="font-num text-lg leading-tight text-muted-foreground">—</b> },
     ],
     // How each grade went.
     extra: (
@@ -264,7 +265,7 @@ function PieceDialog({ piece: live, entries, found, onClose }: { piece: PieceSta
 }
 
 /** `css` = the colour of the value on the right. `pieces` = the whole ranking, best first. */
-type Rank = { title: string; empty: string; pieces: PieceStat[]; value: (p: PieceStat) => string; sub: (p: PieceStat) => string; css?: string };
+type Rank = { title: string; empty: string; pieces: PieceStat[]; value: (p: PieceStat) => string; share?: (p: PieceStat) => number | null; sub: (p: PieceStat) => string; css?: string };
 
 /** Lucky and unlucky item, main vs additional potential, and the items that took the most meso, resets and cubes. */
 function PotInsight({ stats, found, onOpen }: { stats: PotStats; found: Icons; onOpen: (key: string) => void }) {
@@ -282,27 +283,14 @@ function PotInsight({ stats, found, onOpen }: { stats: PotStats; found: Icons; o
   const ranks: Rank[] = [
     { title: "메소를 많이 쓴 아이템", empty: "사용 메소 없음", pieces: top((p) => p.spent), value: (p) => eok(p.spent), sub: (p) => `재설정 ${rolls(p.resets)}` },
     { title: "큐브를 많이 쓴 아이템", empty: "큐브 사용 없음", pieces: top((p) => p.rolls - p.resets), value: (p) => `${(p.rolls - p.resets).toLocaleString("ko-KR")}개`, sub: (p) => p.types.find((t) => !t.includes("재설정")) ?? "" },
-    { title: "운이 좋은 아이템", empty: "이득 본 아이템 없음", pieces: lucky, value: (p) => signed(p.delta!), sub: (p) => p.goalBy || "등급 상승", css: "text-gain" },
+    { title: "운이 좋은 아이템", empty: "이득 본 아이템 없음", pieces: lucky, value: (p) => signed(p.delta!), share: (p) => p.share, sub: (p) => p.goalBy || "등급 상승", css: "text-gain" },
   ];
-  const luck = (label: string, p: PieceStat | undefined, css: string) => (
-    <button
-      type="button"
-      disabled={!p}
-      onClick={() => p && onOpen(p.key)}
-      className={cn(
-        "flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-left outline-none transition-[filter,scale] focus-visible:ring-3 focus-visible:ring-focus enabled:hover:brightness-95 dark:enabled:hover:brightness-125",
-        css
-      )}
-    >
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-      {/* One line: a name on two lines made this box taller than the boxes of the card next to it. */}
-      <b className="truncate text-sm leading-snug" data-tip={p ? p.item : undefined}>
-        {p ? p.item : "해당 없음"}
-      </b>
-      {p ? <Delta v={p.delta!} className="text-lg" /> : <b className="font-num text-lg text-muted-foreground">—</b>}
-      <span className="text-[11px] text-muted-foreground">{p ? `${kindLabel(p)} · ${p.goalBy || "등급 상승"} · 사용 ${eok(p.spent)}` : ""}</span>
-    </button>
-  );
+  const luck = (label: string, p: PieceStat | undefined, className: string) =>
+    p ? (
+      <DuoBox label={label} title={p.item} value={p.delta} share={p.share} sub={`${kindLabel(p)} · ${p.goalBy || "등급 상승"} · 사용 ${eok(p.spent)}`} onOpen={() => onOpen(p.key)} className={className} />
+    ) : (
+      <DuoBox label={label} title="해당 없음" value={null} sub="" className={className} />
+    );
   const kind = (which: PotKind) => {
     const label = KIND_LABEL[which];
     const t = side(which);
@@ -358,6 +346,7 @@ function PotInsight({ stats, found, onOpen }: { stats: PotStats; found: Icons; o
             sub={(p) => `${kindLabel(p)}${p.of > 1 ? ` ${p.n}번째` : ""} · ${rank.sub(p)}`}
             cutSub
             value={rank.value}
+            share={rank.share}
             color={rank.css}
             onOpen={onOpen}
           />
@@ -621,7 +610,7 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
         <>
           <Card>
             <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} grid="grid grid-cols-3 gap-2.5" />
+            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} />
           </Card>
 
           <ViewTabs label="강화 기록 보기" views={VIEWS} value={view} onChange={setView} wiring={tabs} />

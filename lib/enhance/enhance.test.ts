@@ -8,6 +8,7 @@ import { restorePrice } from "../ev/starforce.ts";
 import { datesBetween, kstDate, kstWeekday } from "../kst.ts";
 import { inRange, parseStarforce, type RawStarforce, type SfRow } from "./parse.ts";
 import { buildStats, type Entry } from "./stats.ts";
+import { tryShare } from "../ev/luck.ts";
 
 const near = (actual: number, expected: number, tolerance: number, label: string) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -80,7 +81,7 @@ test("judge: a try made the cheapest way is worth 0 on average", () => {
         const j = judge(r, ITEM);
         assert.ok(j.ok);
         near(j.mean / plan.meso, 0, 1e-9, `mean at ${s} (${some.set}, catch ${caught(some)})`);
-        assert.ok(j.variance > 0);
+        assert.ok(j.gains[0] > j.gains[1] && j.gains[1] > j.gains[2], "success > fail > destroy");
       }
     }
   }
@@ -184,8 +185,13 @@ test("stats: counts, items and streaks", () => {
   const pants = s.items.find((it) => it.item === "에테르넬 메이지팬츠")!;
   assert.deepEqual([pants.tries, pants.start, pants.now, pants.streak.n, pants.streak.star, pants.top.star, pants.top.destroy], [4, 17, 12, 2, 17, 18, 1]);
   near(pants.delta, s.delta, 1e-6, "one judged item holds the whole delta");
-  assert.equal(s.luckTop, null);
-  assert.deepEqual(s.odds.map((o) => [o.star, o.n]), [[17, 3], [18, 1]]);
+  // Two fails, a success and a destroy: neither the luckiest nor the unluckiest way those four tries could go.
+  assert.ok(pants.share! > 0 && pants.share! < 1, `share ${pants.share}`);
+  assert.equal(buildStats(entries).items.find((it) => it.item === "에테르넬 메이지팬츠")!.share, pants.share, "same share on every build");
+  // Other odds on the same tries (prevention on): not the share kept for the first ones (Codex review, 2026-12-06).
+  const guarded = list.map((r) => ({ ...r, pr: r.from >= 15 && r.from <= 17 }));
+  const other = buildStats(guarded.map((r) => ({ row: r, j: judge(r, info), info, copy: 1 }))).items.find((it) => it.item === "에테르넬 메이지팬츠")!;
+  near(other.share!, tryShare(guarded.map((r) => judge(r, info)).filter((j) => j.ok), other.delta, "fresh")!, 0.04, "worked out for its own odds");
   assert.equal(s.days.get("2026-11-01")!.tries, 3);
   assert.equal(s.days.get("2026-11-01")!.best!.label, "에테르넬 메이지팬츠 18성");
   // 2026-11-01 is a Sunday.

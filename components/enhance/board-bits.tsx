@@ -333,9 +333,13 @@ export function NothingCounted({ done, any, tallies, off, onToggle, empty }: { d
 }
 
 /** The top of a board's summary card: the meso spent in the period, the big number, and the board's boxes next to it. */
-export function SpentSummary({ label, spent, tiles, grid }: { label: string; spent: number; tiles: { label: string; value: string; css?: string }[]; grid: string }) {
+/**
+ * The boxes are one width (user, 2026-12-06): three in a row, or four (two by two on a phone). They stand beside the
+ * big number from 1280px only: at 1024 a quarter of that column (79px) cut the profit to "−81…".
+ */
+export function SpentSummary({ label, spent, tiles }: { label: string; spent: number; tiles: { label: string; value: string; css?: string }[] }) {
   return (
-    <div className="grid items-end gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:p-7">
+    <div className="grid items-end gap-5 p-5 lg:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="flex flex-col gap-1.5">
         {/* The meso spent is the big number on both boards; the star force profit is one of the boxes (user, 2026-11-13). */}
         <span className="text-[13px] text-muted-foreground">사용 메소 · {label}</span>
@@ -344,9 +348,10 @@ export function SpentSummary({ label, spent, tiles, grid }: { label: string; spe
           <span className="text-sm text-muted-foreground">메소</span>
         </span>
       </div>
-      <div className={grid}>
+      <div className={cn("grid gap-2.5", tiles.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         {tiles.map((t) => (
-          <div key={t.label} className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted px-3 py-2.5">
+          // The number sits on the box's floor: a label on two lines in a narrow box keeps the numbers of a row level.
+          <div key={t.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-lg bg-muted px-3 py-2.5">
             <span className="text-xs text-muted-foreground">{t.label}</span>
             <b className={cn("truncate font-num text-lg", t.css)} data-tip={t.value}>
               {t.value}

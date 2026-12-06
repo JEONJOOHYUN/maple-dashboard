@@ -4,6 +4,7 @@
 // Expected cost of a piece = for every grade it went up: average rolls to go up × the price at that grade,
 // plus, at the grade it ended on: average rolls to get the option it ended with (or better) × the price.
 // Profit = expected − spent. A cube's cost is the fee it takes on use (rollMeso), a reset's its price.
+import { costShare, shareWhenRead, type CostPart } from "../ev/luck.ts";
 import type { Grade, StatConv } from "../ev/potential.ts";
 import { kstDate } from "../kst.ts";
 import { goalChance, goalExact, goalOf, gradeBefore, potKey, rollMeso, rollsToUp, statRules, upChance, type CubePrices, type Goal, type Pieces, type PotRow, type StatRule } from "./potential.ts";
@@ -54,6 +55,8 @@ export type PieceStat = {
   /** Average meso for the same result; null when no phase could be priced. */
   expected: number | null;
   delta: number | null;
+  /** 상위 % of the meso spent: the share of people who reach the same grades and option for at most as much. */
+  share: number | null;
   from: Grade | null;
   grade: Grade | null;
   /** The option it ended with, the goal read from it and the average rolls that goal takes at this grade. */
@@ -188,6 +191,9 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
     // only counts when every roll shared it: rolls of different cubes do not fill one counter.
     const toUp = (phase: (typeof phases)[number]) => rollsToUp(phase.chance / phase.rolls, phase.caps.size === 1 ? [...phase.caps][0] : 0);
     let expected: number | null = null;
+    // The stretches as the share sees them: the rolls each took, at the chance its average was worked out with.
+    const parts: CostPart[] = [];
+    let unpriced = false;
     for (const phase of phases) {
       if (phase.up) phase.expected = phase.blind ? null : toUp(phase);
       else if (phase === tailPhase) {
@@ -200,13 +206,23 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
       }
       // Priced only where the rolls cost meso.
       if (phase.expected !== null && phase.meso > 0) expected = (expected ?? 0) + phase.expected * (phase.meso / phase.rolls);
+      if (phase.meso > 0) {
+        if (phase.expected === null) unpriced = true;
+        else
+          parts.push({
+            p: phase.up ? phase.chance / phase.rolls : 1 / phase.expected,
+            cap: phase.up && phase.caps.size === 1 ? [...phase.caps][0] : 0,
+            cost: phase.meso / phase.rolls,
+            n: phase.rolls,
+          });
+      }
     }
     // A last phase with nothing to show for it yet (no goal) still cost meso: it counts as spent with no worth.
     const spent = list.reduce((sum, e) => sum + e.cost, 0);
     // The old option was kept: people roll on because they do not like what they have, so meso that changed
     // nothing is a loss, not something to leave out of the profit (user, 2026-11-13). Worth 0 against what was spent.
     if (final.keptOld && spent > 0 && expected === null) expected = 0;
-    pieces.push({
+    const piece: PieceStat = {
       key,
       item: head.item,
       who: head.who,
@@ -222,6 +238,8 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
       spent,
       expected,
       delta: expected === null ? null : expected - spent,
+      // A kept old option won nothing, so there is no result to rank (its profit is still the meso it lost).
+      share: null,
       from: gradeBefore(head),
       grade: tail.grade,
       option: final.option,
@@ -236,7 +254,9 @@ export function buildPotStats(entries: PotEntry[], conv: StatConv, xenons: Reado
       first: head.t,
       last: tail.t,
       types: [...new Set(list.map((e) => e.row.type))],
-    });
+    };
+    if (!unpriced && parts.length) shareWhenRead(piece, `pot|${key}|${parts.map((x) => `${x.p},${x.cap},${x.cost},${x.n}`).join(";")}`, () => costShare(parts, key));
+    pieces.push(piece);
   }
   // How many pieces the character has of one item name and potential kind.
   const count = new Map<string, number>();

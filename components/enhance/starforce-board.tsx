@@ -136,7 +136,7 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
         <>
           <Card>
             <WorldStrip tallies={groups} off={groupsOff} onToggle={toggleGroup} />
-            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} grid="grid grid-cols-2 gap-2.5 sm:grid-cols-[1fr_1fr_1fr_1.5fr]" />
+            <SpentSummary label={period.label} spent={stats.spent} tiles={tiles} />
             {/* How many tries the profit counts and how many it leaves out, the way to the items that wait for a
                 level, and under it — next to an info mark — what is left out (user, 2026-11-13). */}
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-5 text-xs text-muted-foreground lg:px-7">

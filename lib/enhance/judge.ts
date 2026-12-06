@@ -38,15 +38,18 @@ export type Judged = {
   /** Chances the game gave this try. */
   p: number;
   d: number;
-  /** Expected delta and its variance for this try (for the luck index). */
+  /** Expected delta of this try (0 for the cheapest choice). */
   mean: number;
-  variance: number;
+  /** What a success, a fail and a destroy of this try would each be worth (for the item's 상위 %). */
+  gains: readonly [number, number, number];
   /** Destroyed and brought back at the same star with 확정 복구. */
   restored: boolean;
 };
 
+const NO_GAINS = [0, 0, 0] as const;
+
 // A try left out of profit still remembers whether its destroy was restored: the log shows the star it ended on.
-const SKIP = (why: SkipReason, restored: boolean): Judged => ({ ok: false, why, cost: 0, list: 0, delta: 0, p: 0, d: 0, mean: 0, variance: 0, restored });
+const SKIP = (why: SkipReason, restored: boolean): Judged => ({ ok: false, why, cost: 0, list: 0, delta: 0, p: 0, d: 0, mean: 0, gains: NO_GAINS, restored });
 
 /** Discounts the API does not record: the user says which ones they had (applied to every try, up to the 16→17 one). */
 export type Discount = { mvp: MvpGrade; pcRoom: boolean };
@@ -99,7 +102,6 @@ export function judge(row: SfRow, item: JudgeItem, restored = false, discount: D
   const planRestore = Number.isFinite(toRestore) && !!steps[restoreAt]?.restore;
   const gainDestroy = -cost - (planRestore ? toRestore : toFloor);
   const mean = p * gainSuccess + (1 - p - d) * gainFail + d * gainDestroy;
-  const variance = p * gainSuccess ** 2 + (1 - p - d) * gainFail ** 2 + d * gainDestroy ** 2 - mean ** 2;
 
   const didRestore = row.r === "destroy" && restored && Number.isFinite(toRestore);
   const delta =
@@ -110,7 +112,7 @@ export function judge(row: SfRow, item: JudgeItem, restored = false, discount: D
         : -cost - (didRestore ? toRestore : toFloor);
 
   const paid = cost + (didRestore && restore ? restore.meso * (1 - row.rs / 100) : 0);
-  return { ok: true, cost: paid, list: base + (row.pr ? 2 * base : 0), delta, p, d, mean, variance: Math.max(0, variance), restored: didRestore };
+  return { ok: true, cost: paid, list: base + (row.pr ? 2 * base : 0), delta, p, d, mean, gains: [gainSuccess, gainFail, gainDestroy], restored: didRestore };
 }
 
 /**

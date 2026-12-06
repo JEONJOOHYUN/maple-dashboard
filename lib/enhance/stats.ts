@@ -1,5 +1,6 @@
 // Everything the star force views show, counted in one pass over the tries of the chosen period.
 import { FLOOR_STAR } from "../ev/starforce.ts";
+import { fingerprint, shareWhenRead, tryShare, type TryOdds } from "../ev/luck.ts";
 import { starEventOn } from "./events.ts";
 import type { ItemInfo } from "./items.ts";
 import { itemKey, starAfter, type Judged, type SkipReason } from "./judge.ts";
@@ -45,17 +46,8 @@ export type ItemStat = {
   win: { n: number; from: number; to: number };
   /** Why nothing was judged (only when judged = 0). */
   skip?: SkipReason;
-};
-
-type OddsRow = {
-  star: number;
-  n: number;
-  /** Average chance the game gave these tries. */
-  expSuccess: number;
-  expDestroy: number;
-  success: number;
-  fail: number;
-  destroy: number;
+  /** 상위 % of its profit: the share of people who, making the same tries, would have done as well or better. */
+  share: number | null;
 };
 
 type DayStat = { date: string; delta: number; tries: number; event: boolean; best: { label: string; delta: number } | null };
@@ -70,10 +62,7 @@ export type Stats = {
   destroy: number;
   spent: number;
   delta: number;
-  /** Share of equally careful accounts that did better with the same tries (0~1); null under 30 tries. */
-  luckTop: number | null;
   items: ItemStat[];
-  odds: OddsRow[];
   /** Sunday first. */
   weekdays: number[];
   days: Map<string, DayStat>;
@@ -87,15 +76,6 @@ export type Stats = {
 /** The piece was at 12 stars or tried from there in the period ("12성 미만 숨기기" hides the others). */
 export const reachedFloor = (it: Pick<ItemStat, "now" | "top">) => Math.max(it.now, it.top.star) >= FLOOR_STAR;
 
-/** Standard normal CDF (Abramowitz–Stegun 7.1.26, error under 1e-7). */
-function phi(z: number): number {
-  const x = Math.abs(z) / Math.SQRT2;
-  const t = 1 / (1 + 0.3275911 * x);
-  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
-}
-
-const MIN_FOR_LUCK = 30;
 
 /** `entries` oldest first. */
 export function buildStats(entries: Entry[]): Stats {
@@ -105,7 +85,7 @@ export function buildStats(entries: Entry[]): Stats {
   const runs = new Map<string, [number, number]>();
   /** Successes in a row, per item: [count, star the run started at]. */
   const wins = new Map<string, [number, number]>();
-  const odds = new Map<number, OddsRow>();
+  const judgedTries = new Map<string, TryOdds[]>();
   const weekdays = [0, 0, 0, 0, 0, 0, 0];
   const days = new Map<string, DayStat>();
   const months = new Map<string, MonthStat>();
@@ -119,8 +99,6 @@ export function buildStats(entries: Entry[]): Stats {
   let destroy = 0;
   let spent = 0;
   let delta = 0;
-  let luck = 0;
-  let variance = 0;
 
   for (const entry of entries) {
     const { row, j, info } = entry;
@@ -137,6 +115,7 @@ export function buildStats(entries: Entry[]): Stats {
         top: { star: row.from, success: 0, fail: 0, destroy: 0 },
         streak: { star: row.from, n: 0 },
         win: { n: 0, from: row.from, to: row.from },
+        share: null,
       };
       items.set(key, it);
       runs.set(key, [0, row.from]);
@@ -176,19 +155,13 @@ export function buildStats(entries: Entry[]): Stats {
     else fail++;
     spent += j.cost;
     delta += j.delta;
-    luck += j.delta - j.mean;
-    variance += j.variance;
     it.judged++;
     it.spent += j.cost;
     it.delta += j.delta;
     it.worth += j.delta + j.cost;
-
-    let o = odds.get(row.from);
-    if (!o) odds.set(row.from, (o = { star: row.from, n: 0, expSuccess: 0, expDestroy: 0, success: 0, fail: 0, destroy: 0 }));
-    o.n++;
-    o.expSuccess += j.p;
-    o.expDestroy += j.d;
-    o[row.r]++;
+    let mine = judgedTries.get(key);
+    if (!mine) judgedTries.set(key, (mine = []));
+    mine.push(j);
 
     weekdays[kstWeekday(row.t)] += j.delta;
     // The same line the 모아보기 event rounds use (events.ts).
@@ -214,15 +187,16 @@ export function buildStats(entries: Entry[]): Stats {
     month.event ||= on;
   }
 
-  for (const o of odds.values()) {
-    o.expSuccess /= o.n;
-    o.expDestroy /= o.n;
+  for (const [key, tries] of judgedTries) {
+    const it = items.get(key)!;
+    // Everything the draw reads, in short: another discount or event setting changes what a try is worth.
+    const at = `sf|${key}|${tries.length}|${it.delta}|${fingerprint(tries.flatMap((t) => [t.p, t.d, ...t.gains]))}`;
+    shareWhenRead(it, at, () => tryShare(tries, it.delta, at));
   }
   // How many pieces each character has of one item name.
   const pieces = new Map<string, number>();
   for (const it of items.values()) pieces.set(itemKey(it), Math.max(pieces.get(itemKey(it)) ?? 0, it.copy));
   for (const it of items.values()) it.copies = pieces.get(itemKey(it)) ?? 1;
-  const sd = Math.sqrt(variance);
   return {
     total: entries.length,
     judged,
@@ -232,9 +206,7 @@ export function buildStats(entries: Entry[]): Stats {
     destroy,
     spent,
     delta,
-    luckTop: judged >= MIN_FOR_LUCK && sd > 0 ? 1 - phi(luck / sd) : null,
     items: [...items.values()],
-    odds: [...odds.values()].sort((a, b) => a.star - b.star),
     weekdays,
     days,
     months: [...months.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)),

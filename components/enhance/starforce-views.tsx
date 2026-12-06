@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Package, Pencil } from "lucide-react";
 import { NumberField, Segment, eok, parseNum } from "@/components/ev/ui";
 import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter, newestPage, useItemNames } from "@/components/enhance/board-bits";
-import { CHIP, Card, Delta, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TryBadges, signed, signedShort, tone, useEventPick, useItemWindow, ItemWindow } from "@/components/enhance/parts";
+import { CHIP, Card, Delta, DuoBox, type DuoItem, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TopShare, TryBadges, signed, signedShort, tone, useEventPick, useItemWindow, ItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
 import type { ItemOverrides } from "@/lib/enhance/items";
 import { starAfter } from "@/lib/enhance/judge";
@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 /* ───────────── 한눈에 ───────────── */
 
-function Duo({ good, bad }: { good: Box; bad: Box }) {
+function Duo({ good, bad }: { good: DuoItem; bad: DuoItem }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 px-4 pt-2 pb-3.5">
       <DuoBox {...good} className="bg-gain/10" />
@@ -30,38 +30,15 @@ function Duo({ good, bad }: { good: Box; bad: Box }) {
     </div>
   );
 }
-/** `onOpen` = the box is an item: pressing it opens that item's tries. */
-type Box = { label: string; title: string; value: number | null; sub: string; onOpen?: () => void };
-function DuoBox({ label, title, value, sub, onOpen, className }: Box & { className: string }) {
-  const body = (
-    <>
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-      {/* One line: a name on two lines made this box taller than the one next to it. */}
-      <b className="truncate text-sm leading-snug" data-tip={title}>
-        {title}
-      </b>
-      {value === null ? <b className="font-num text-lg text-muted-foreground">—</b> : <Delta v={value} className="text-lg" />}
-      <span className="text-[11px] text-muted-foreground">{sub}</span>
-    </>
-  );
-  const css = cn("flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5", className);
-  if (!onOpen) return <div className={css}>{body}</div>;
-  return (
-    <button type="button" onClick={onOpen} className={cn(css, "text-left outline-none transition-[filter,scale] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-focus dark:hover:brightness-125")}>
-      {body}
-    </button>
-  );
-}
-
-const tallyBox = (label: string, title: string, t: Tally): Box => ({
+const tallyBox = (label: string, title: string, t: Tally): DuoItem => ({
   label,
   title,
   value: t.tries ? t.delta : null,
   sub: t.tries ? `${t.tries.toLocaleString("ko-KR")}회 · 사용 ${eok(t.spent)}` : "기록 없음",
 });
-const itemBox = (label: string, it: ItemStat | undefined, onOpen: (key: string) => void): Box =>
+const itemBox = (label: string, it: ItemStat | undefined, onOpen: (key: string) => void): DuoItem =>
   it
-    ? { label, title: it.item, value: it.delta, sub: `${it.judged.toLocaleString("ko-KR")}회 · 파괴 ${it.destroy} · 사용 ${eok(it.spent)}`, onOpen: () => onOpen(it.key) }
+    ? { label, title: it.item, value: it.delta, share: it.share, sub: `${it.judged.toLocaleString("ko-KR")}회 · 파괴 ${it.destroy} · 사용 ${eok(it.spent)}`, onOpen: () => onOpen(it.key) }
     : { label, title: "해당 없음", value: null, sub: "" };
 
 /** How a ranking card reads an item. Each ranking adds its own line under the name (after the character) and its value. */
@@ -371,9 +348,14 @@ export function ItemsView({
                 </Tile>
                 <Tile label="손익" className={it.judged > 0 && it.delta > 0 ? "bg-gain/10" : it.judged > 0 && it.delta < 0 ? "bg-loss/10" : ""}>
                   {it.judged > 0 ? <Delta v={it.delta} className="text-sm" /> : <b className="text-[13px] text-muted-foreground">제외</b>}
+                  {it.judged > 0 && <TopShare q={it.share} className="basis-full text-center" />}
                 </Tile>
               </div>
               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                {/* Which star the counts are of: the highest one tried (user, 2026-12-06 "22 > 23 강화 이런 거"). */}
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  <span className="font-num">{it.top.star}</span> → <span className="font-num">{it.top.star + 1}성</span>
+                </span>
                 {it.top.success > 0 && <span className={cn(CHIP, "tile-edge")}>성공 {it.top.success}</span>}
                 {it.top.fail > 0 && <span className={cn(CHIP, "tile-edge")}>실패 {it.top.fail}</span>}
                 {it.top.destroy > 0 && <span className={cn(CHIP, "border-control bg-muted")}>파괴 {it.top.destroy}</span>}
@@ -415,7 +397,7 @@ export function ItemDialog({ item: live, entries, onClose }: { item: ItemStat | 
         ? [
             { label: "사용 메소", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{eok(item.spent)}</b> },
             { label: "기댓값", node: <b className="font-num text-lg leading-tight whitespace-nowrap">{item.worth > 0 ? eok(item.worth) : "—"}</b> },
-            { label: "손익", node: <Delta v={item.delta} className="text-lg leading-tight" /> },
+            { label: "손익", node: <Delta v={item.delta} share={item.share} className="text-lg leading-tight" /> },
           ]
         : undefined,
   };

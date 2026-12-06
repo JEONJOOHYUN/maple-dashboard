@@ -11,6 +11,7 @@ import { eventGroups, roundDates, roundName, roundsPerCard, splitGroup, type Eve
 import type { ItemInfo } from "@/lib/enhance/items";
 import type { SkipReason } from "@/lib/enhance/judge";
 import type { SfRow } from "@/lib/enhance/parse";
+import { topText } from "@/lib/ev/luck";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +93,7 @@ export function RankCard<T>({
   sub,
   cutSub = false,
   value,
+  share,
   color,
   info,
   onOpen,
@@ -108,6 +110,8 @@ export function RankCard<T>({
   cutSub?: boolean;
   /** The text on the right, in `color`. */
   value: (row: T) => string;
+  /** 상위 % under that text (rankings by profit). */
+  share?: (row: T) => number | null;
   color?: string;
   info: (row: T) => ItemInfo;
   onOpen: (key: string) => void;
@@ -142,7 +146,10 @@ export function RankCard<T>({
             </span>
           </span>
         </span>
-        <b className={cn("font-num text-sm whitespace-nowrap", color)}><Digits>{value(row)}</Digits></b>
+        <span className="flex flex-col items-end">
+          <b className={cn("font-num text-sm whitespace-nowrap", color)}><Digits>{value(row)}</Digits></b>
+          {share && <TopShare q={share(row)} />}
+        </span>
       </button>
     );
   };
@@ -254,11 +261,48 @@ export function ItemWindow({
   );
 }
 
-export function Delta({ v, className }: { v: number; className?: string }) {
-  return (
+/** `share` adds the item's 상위 % beside the profit, small (user, 2026-12-06). */
+export function Delta({ v, share, className }: { v: number; share?: number | null; className?: string }) {
+  const value = (
     <b className={cn("font-num whitespace-nowrap", tone(v), className)}>
       <Digits>{signed(v)}</Digits>
     </b>
+  );
+  if (share == null) return value;
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+      {value}
+      <TopShare q={share} />
+    </span>
+  );
+}
+
+/** "상위 8.4%": the share of people who would have done as well or better (lib/ev/luck.ts). */
+export function TopShare({ q, className }: { q: number | null; className?: string }) {
+  if (q === null) return null;
+  return <span className={cn("font-num text-[11px] font-semibold whitespace-nowrap text-muted-foreground", className)}>{topText(q)}</span>;
+}
+
+/** 행운 · 저주 on both boards: one item, its profit and a line on it. `onOpen` = pressing it opens the item. */
+export type DuoItem = { label: string; title: string; value: number | null; share?: number | null; sub: string; onOpen?: () => void };
+export function DuoBox({ label, title, value, share, sub, onOpen, className }: DuoItem & { className: string }) {
+  const body = (
+    <>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+      {/* One line: a name on two lines made this box taller than the one next to it. */}
+      <b className="truncate text-sm leading-snug" data-tip={title}>
+        {title}
+      </b>
+      {value === null ? <b className="font-num text-lg text-muted-foreground">—</b> : <Delta v={value} share={share} className="text-lg" />}
+      <span className="text-[11px] text-muted-foreground">{sub}</span>
+    </>
+  );
+  const css = cn("flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5", className);
+  if (!onOpen) return <div className={css}>{body}</div>;
+  return (
+    <button type="button" onClick={onOpen} className={cn(css, "text-left outline-none transition-[filter,scale] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-focus dark:hover:brightness-125")}>
+      {body}
+    </button>
   );
 }
 
