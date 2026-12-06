@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useId, useMemo, useState } from "react";
-import { Chip, Label, NumberField, Panel, RESULT_SHELL, Segment, count, eok, parseNum, pct } from "@/components/ev/ui";
+import { Chip, FindRow, Label, NumberField, Panel, RESULT_SHELL, Segment, count, eok, geometricFinder, parseNum, pct } from "@/components/ev/ui";
 import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { FLAMES, armorChance, bestWeaponGrade, goalChips, hpScore, hpTarget, tierValues, weaponChance, DEFAULT_HP_WEIGHTS, DEFAULT_WEIGHTS, DEFAULT_XENON_WEIGHTS, type FlameJob } from "@/lib/ev/flame";
 import { LUCK_LEVELS, averageTries, triesAt } from "@/lib/ev/luck";
@@ -340,6 +340,14 @@ export function FlameTab() {
             <span className="text-lg font-bold">불꽃으로 불가 · 목표 낮추기</span>
           )}
         </div>
+        {best && (
+          <FindRow
+            finder={geometricFinder(best.p, 0, Number.isFinite(bestMeso) ? priceOf(best.id) : 0)}
+            unit={Number.isFinite(bestMeso) ? "억" : "개"}
+            tries="개"
+            onPage
+          />
+        )}
         {/* Narrower than 28rem (phones, the lg two-column layout at its narrowest) the flame takes a line of its own and the
             three numbers go under their headings: beside them the name had about 65px, and the price field with it. */}
         <div className="@container overflow-hidden tile">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { count, eok, Label, LuckBox, NumberField, Panel, parseNum, ResultCard, Segment } from "@/components/ev/ui";
+import { count, eok, FindRow, Label, LuckBox, NumberField, Panel, parseNum, ResultCard, Segment } from "@/components/ev/ui";
 import { LUCK_LEVELS, percentileOf } from "@/lib/ev/luck";
 import { SOUL_STAGES, soulPlan, tryChance } from "@/lib/ev/soul";
 import { useSiteValues } from "@/components/site-values";
@@ -98,6 +98,7 @@ export function SoulTab() {
             return <LuckBox key={l.q} label={l.label} value={eok(plan.costAt(l.q))} sub={`${n}번`} onPage />;
           })}
         </div>
+        {plan.dist.length > 0 && <FindRow finder={{ atShare: plan.costAt, shareAt: plan.shareAt, triesAt: (q) => percentileOf(plan.dist, q) }} onPage />}
         {/* Narrower than 26rem (phones, the lg two-column layout at its narrowest) the stage takes a line of its own and
             the three numbers go under their headings: beside them the name had about 80px. */}
         <div className="@container overflow-hidden tile">

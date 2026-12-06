@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
-import { LUCK_LEVELS, triesAt } from "@/lib/ev/luck";
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { ArrowLeftRight } from "lucide-react";
+import { LUCK_LEVELS, luckWord, shareWithin, triesAt } from "@/lib/ev/luck";
 import { koreanUnits } from "@/lib/format";
-import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore } from "@/lib/number-text";
+import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore, parseNum } from "@/lib/number-text";
 import { Digits } from "@/components/ui/digits";
 import { pickWithArrows, tabStop } from "@/components/ui/roving";
 import { extraTip } from "@/lib/tip";
@@ -300,6 +301,83 @@ export function LuckRow({ p, cap = 0, cost, unit = "번" }: { p: number; cap?: n
         // Meso first when there is a price; the count goes underneath.
         return cost && Number.isFinite(n) ? <LuckBox key={l.q} label={l.label} value={cost(n)} sub={tries} /> : <LuckBox key={l.q} label={l.label} value={tries} />;
       })}
+    </div>
+  );
+}
+
+/** What a find row needs: the amount a share stays within, the share that stays within an amount, the tries of a share. */
+export type Finder = { atShare: (q: number) => number; shareAt: (amount: number) => number; triesAt: (q: number) => number };
+
+/** A finder for one roll repeated: `price` meso a roll (0 = count the rolls instead). */
+export const geometricFinder = (p: number, cap: number, price: number): Finder => ({
+  atShare: (q) => triesAt(p, q, cap) * (price || 1),
+  shareAt: (amount) => shareWithin(p, Math.floor(amount / (price || 1) + 1e-9), cap),
+  triesAt: (q) => triesAt(p, q, cap),
+});
+
+const shareInput = (q: number) => String(+(q * 100).toFixed(q < 0.01 ? 2 : 1));
+
+/**
+ * 상위 % ⇄ 메소 under a result (user, 2026-12-06 — A안): typing either side fills the other. Meso is typed in 억;
+ * without a price (`unit` = the count's word) the other side is the count. Not kept: a look-up, not a setting.
+ * `onPage` = it stands on the page (a tile of its own), else it closes a card (a line above it).
+ */
+export function FindRow({ finder, unit = "억", tries = "번", onPage }: { finder: Finder; unit?: string; tries?: string; onPage?: boolean }) {
+  const [typed, setTyped] = useState({ side: "share" as "share" | "amount", text: "" });
+  const scale = unit === "억" ? 1e8 : 1;
+  const n = parseNum(typed.text, NaN);
+  let q: number | null = null;
+  let amount = 0;
+  if (n > 0) {
+    if (typed.side === "share") {
+      q = Math.min(n, 99.99) / 100;
+      amount = finder.atShare(q);
+    } else {
+      amount = n * scale;
+      q = finder.shareAt(amount);
+    }
+  }
+  const shareText = typed.side === "share" ? typed.text : q === null ? "" : shareInput(q);
+  // Rounded up: 0.425억 shown as 0.42억 would not buy the one roll it stands for (Codex review, 2026-12-06).
+  const toText = (v: number) => (Number.isFinite(v) ? String(Math.ceil((v / scale) * 100 - 1e-6) / 100) : "");
+  const amountText = typed.side === "amount" ? typed.text : q === null ? "" : toText(amount);
+  // The examples are one real pair: 상위 25% and what it takes here.
+  const example = toText(finder.atShare(0.25));
+  const field = "min-w-0 flex-1 whitespace-nowrap";
+  return (
+    <div className={cn("flex flex-col gap-2", onPage ? "tile p-4" : "border-t border-border pt-3")}>
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] text-muted-foreground">
+          상위
+          <NumberField value={shareText} onChange={(text) => setTyped({ side: "share", text })} label="상위 퍼센트" suffix="%" decimal placeholder="25" className={field} inputClassName="w-full" />
+        </label>
+        <ArrowLeftRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <NumberField
+          value={amountText}
+          onChange={(text) => setTyped({ side: "amount", text })}
+          label={unit === "억" ? "메소 (억)" : `${tries === "개" ? "개수" : "횟수"}`}
+          suffix={unit === "억" ? "억 메소" : unit}
+          decimal={scale > 1}
+          placeholder={example}
+          className={field}
+          inputClassName="w-full"
+        />
+      </div>
+      <p className="flex justify-between gap-2 text-[11px] text-muted-foreground" aria-live="polite">
+        {q === null ? (
+          "한쪽을 적으면 다른 쪽을 채움"
+        ) : q <= 0 ? (
+          "이 안에 끝내는 사람 없음"
+        ) : (
+          <>
+            <span>
+              <b className="font-num text-foreground">{koreanUnits(finder.triesAt(q))}</b>
+              {tries} 안에 끝
+            </span>
+            <span className="font-semibold">{luckWord(q)}</span>
+          </>
+        )}
+      </p>
     </div>
   );
 }

@@ -120,6 +120,12 @@ test("soul ether averages", () => {
   near(r.dist.reduce((s, x) => s + x, 0), 1, 1e-9, "dist sum");
   assert.ok(soulPlan(0, 1, 10, ether).avgTries < soulPlan(0, 1, 0, ether).avgTries);
   assert.ok(percentileOf(r.dist, 0.9) > percentileOf(r.dist, 0.1));
+  // shareAt is the inverse of costAt: the meso of 상위 q% is within reach of at least q, a hair less is not.
+  for (const q of [0.1, 0.25, 0.5, 0.9]) {
+    const meso = r.costAt(q);
+    assert.ok(r.shareAt(meso) >= q - 1e-9 && r.shareAt(meso - 1e6) < q, `q ${q}`);
+  }
+  assert.equal(r.shareAt(0), 0);
   // Nothing left to amplify: no tries, no distribution.
   assert.deepEqual([soulPlan(4, 4, 0, ether).avgTries, soulPlan(4, 4, 0, ether).dist], [0, []]);
 });

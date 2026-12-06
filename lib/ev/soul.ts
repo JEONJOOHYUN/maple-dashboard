@@ -50,6 +50,8 @@ export type SoulResult = {
   dist: number[];
   /** Meso that a share q (0~1) of players stay within; stages cost differently per try, so this is its own distribution. */
   costAt: (q: number) => number;
+  /** The share of players that stay within `meso` (the inverse of costAt). */
+  shareAt: (meso: number) => number;
   stages: { stage: number; avgTries: number }[];
 };
 
@@ -83,10 +85,19 @@ export function soulPlan(now: number, goal: number, fails: number, etherEok: num
     }
     return (sorted.at(-1)?.[0] ?? 0) * 1e6;
   };
+  const shareAt = (meso: number) => {
+    let acc = 0;
+    for (const [c, p] of sorted) {
+      if (c * 1e6 > meso + 1e-6) break;
+      acc += p;
+    }
+    return Math.min(1, acc);
+  };
   return {
     avgTries,
     avgMeso,
     costAt,
+    shareAt,
     dist,
     stages: STAGE_AVERAGES,
   };
