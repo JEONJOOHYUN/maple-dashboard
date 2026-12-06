@@ -103,7 +103,8 @@ test("page data: recorded week, Friday notice time, stale data", async () => {
   // Saturday 2026-11-07 KST: this Sunday (11-08) is recorded -> show it, predict 11-15
   const sat = getSundayPageData(new Date("2026-11-07T03:00:00Z"));
   assert.equal(sat.thisWeek.date, "2026-11-08");
-  assert.equal(sat.thisWeek.recorded?.title, "사냥데이");
+  // No "○○데이" names on the pages: a hunting week has no headline, its benefits are its line.
+  assert.equal(sat.thisWeek.recorded?.headline, null);
   assert.equal(sat.prediction.date, "2026-11-15");
   // The home card: days left (0 on the Sunday itself), and each benefit as name · amount.
   assert.deepEqual([sat.thisWeek.daysLeft, getSundayPageData(new Date("2026-11-08T03:00:00Z")).thisWeek.daysLeft], [1, 0]);
@@ -129,7 +130,7 @@ test("page data: recorded week, Friday notice time, stale data", async () => {
   assert.equal(getSundayPageData(new Date("2026-11-17T03:00:00Z")).prediction.missingWeeks, 1);
   // shining week detail shows the actual benefits, not the title again
   const nov1 = sat.recent.find((w) => w.date === "2026-11-01")!;
-  assert.equal(nov1.title, "샤이닝 스타포스 타임");
+  assert.equal(nov1.headline, "샤이닝 스타포스 타임");
   assert.ok(nov1.detail.includes("파괴 확률"));
 });
 
@@ -162,4 +163,19 @@ test("big day window: last time + the usual gap (shining 4~6 weeks in 8 of 13 ga
   assert.ok(m.covered >= 3 && m.total === 8);
   // Too few appearances: no window.
   assert.equal(bigDayWindow(SUNDAYS, "shining", "2025-06-01"), null);
+});
+
+test("next shining / miracle: the dates chosen on 2026-12-06", async () => {
+  const { nextBigDays } = await import("./predict.ts");
+  const { mergeStored } = await import("./stored.ts");
+  // The four weeks the Cron recorded after the bundled history (only the bundles matter here).
+  const weeks = mergeStored(SUNDAYS, [
+    { sunday: "2026-11-15", notice_id: 1409, special: false, items: [{ name: "주문의 흔적 강화 비용 50% 할인" }, { name: "어빌리티 재설정 비용 50% 할인" }] },
+    { sunday: "2026-11-22", notice_id: 1418, special: true, items: [{ name: "미라클 타임" }] },
+    { sunday: "2026-11-29", notice_id: 1421, special: false, items: [{ name: "21성 이하에서 스타포스 강화 시 파괴 확률 30% 감소" }] },
+    { sunday: "2026-12-06", notice_id: 1424, special: false, items: [{ name: "룬 경험치 버프 효과 +100%" }] },
+  ]);
+  // Shining: 12-13 is within 80% of the likeliest first Sunday (01-03, the winter patch's big day). Miracle: the low end
+  // of its gap is 01-17, but the winter patch's big day (01-03) goes to the one away longer once shining has come.
+  assert.deepEqual(nextBigDays(weeks, "2026-12-13"), { shining: "2026-12-13", miracle: "2027-01-03" });
 });

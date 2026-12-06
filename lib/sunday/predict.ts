@@ -13,7 +13,7 @@
 // 25% on the big days, 75% on the other bundles, then calibrated); this file stays the statistical part and the fallback.
 import { THEMES, bundleTheme, isBigBundle, type ThemeId } from "./bundles.ts";
 import patchData from "./data/patches.json" with { type: "json" };
-import { weekIndex, type SundayWeek } from "./history.ts";
+import { addWeeks, weekIndex, type SundayWeek } from "./history.ts";
 
 /** Stored with every logged prediction (sunday_predictions.model); change it whenever the scores change. */
 export const MODEL_VERSION = "2026-11-15";
@@ -281,4 +281,53 @@ export function bigDayWindow(weeks: SundayWeek[], id: string, date: string, star
   }
   const last = seen[seen.length - 1];
   return { id, last: last.date, minWeeks: best.lo, maxWeeks: best.lo + 2, covered: best.n, total: gaps.length, sinceWeeks: t - last.t };
+}
+
+/** How far ahead the next big days are looked for, in Sundays from the predicted one. */
+const BIG_DAY_HORIZON = 16;
+/** A nearer Sunday wins when its chance to be the first one is at least this share of the likeliest Sunday's. */
+const NEARER_SHARE = 0.8;
+
+/**
+ * One Sunday each for the next shining and miracle (user 2026-12-06: a date, not a range). Chosen by walk-forward
+ * backtests over every Sunday since 2025-03 (C:/dev/_work/maple-sunday-data, 2026-12-06), mean miss in weeks:
+ * - shining: the model's chance that it first comes on each Sunday (this model, statistics only, the weeks between
+ *   assumed without it); the nearest Sunday within NEARER_SHARE of the likeliest. 1.40 (the likeliest alone 1.36, last +
+ *   the usual gap 1.54, last + the mean of the last three gaps 1.60).
+ * - miracle: last + the low end of the usual gap (bigDayWindow), moved earlier to a season patch's big-day Sunday
+ *   (seasonCall "hit") when miracle has been away longer than shining there, counting the shining date above. 1.07
+ *   (the low end alone 1.20, the model 2.46, last + the mean of the last three gaps 2.22).
+ * Null when there is not enough history for one.
+ */
+export function nextBigDays(
+  weeks: SundayWeek[],
+  target: string,
+  patches: SeasonPatch[] = SEASON_PATCHES,
+): { shining: string | null; miracle: string | null } {
+  const sundays = Array.from({ length: BIG_DAY_HORIZON }, (_, k) => addWeeks(target, k));
+  let none = 1;
+  const first = sundays.map((date) => {
+    const p = predictSunday(weeks, date, TRAIN_START, patches).ranked.find((r) => r.id === "shining")?.p ?? 0;
+    const f = p * none;
+    none *= 1 - p;
+    return { date, f };
+  });
+  const best = Math.max(...first.map((x) => x.f));
+  const shining = best > 0 ? first.find((x) => x.f >= NEARER_SHARE * best)!.date : null;
+
+  const win = bigDayWindow(weeks, "miracle", target);
+  if (!win?.last) return { shining, miracle: null };
+  const low = addWeeks(win.last, win.minWeeks);
+  let miracle = low > target ? low : target;
+  const lastShining = weeks.filter((w) => w.date < target && w.bundles.has("shining")).at(-1)?.date ?? "";
+  for (const date of sundays) {
+    if (date >= miracle) break;
+    if (date === shining || seasonCall(weeks, date, patches)?.kind !== "hit") continue;
+    const shiningLast = shining && shining < date ? shining : lastShining;
+    if (win.last < shiningLast) {
+      miracle = date;
+      break;
+    }
+  }
+  return { shining, miracle };
 }

@@ -12,33 +12,34 @@ export const THEMES: { id: ThemeId; label: string; day: string; hint: string }[]
   { id: "hunt", label: "사냥", day: "사냥데이", hint: "룬 · 몬스터파크 · 트레져 헌터 · 솔 에르다" },
 ];
 
-type BundleInfo = { label: string; theme?: ThemeId; big?: boolean };
+/** `short`: the name where a few words fit (the home tile's "다음 주" box). */
+type BundleInfo = { label: string; short: string; theme?: ThemeId; big?: boolean };
 
 /** Bundle id -> display label and theme. `big` = shining / miracle, the rare all-day events predicted as their own cycle. */
 export const BUNDLES: Record<string, BundleInfo> = {
-  shining: { label: "샤이닝 스타포스 타임", theme: "starforce", big: true },
-  miracle: { label: "미라클 타임", theme: "enhance", big: true },
-  "starforce-sale": { label: "스타포스 강화 비용 30% 할인", theme: "starforce" },
-  "starforce-1plus1": { label: "10성 이하 스타포스 1+1 강화", theme: "starforce" },
-  "starforce-100": { label: "5 · 10 · 15성 강화 100% 성공", theme: "starforce" },
-  "starforce-destroy": { label: "21성 이하 파괴 확률 30% 감소", theme: "starforce" },
-  "trace-restore": { label: "흔적 복구 비용 20% 할인", theme: "starforce" },
-  "spell-trace": { label: "주문의 흔적 강화 비용 할인", theme: "enhance" },
-  ability: { label: "어빌리티 재설정 비용 50% 할인", theme: "enhance" },
-  soul: { label: "위대한 소울 획득 확률 5배", theme: "enhance" },
-  "hexa-stat": { label: "HEXA 스탯 강화 확률 20% 증가", theme: "enhance" },
-  "potential-cost": { label: "잠재능력 감정 · 재설정 비용 할인", theme: "enhance" },
-  rune: { label: "룬 · 콤보킬 경험치", theme: "hunt" },
-  "monster-park": { label: "몬스터파크 클리어 경험치 추가", theme: "hunt" },
-  treasure: { label: "트레져 헌터", theme: "hunt" },
-  "sol-erda-hunt": { label: "사냥 솔 에르다 획득량 증가", theme: "hunt" },
-  "sol-erda-time": { label: "솔 에르다 타임", theme: "hunt" },
-  collection: { label: "몬스터 컬렉션 · 엘리트 몬스터", theme: "hunt" },
-  bounty: { label: "현상금 사냥 · 불꽃늑대 경험치", theme: "hunt" },
-  "extreme-levelup": { label: "익스트림 레벨업 타임", theme: "hunt" },
-  "exp-allday": { label: "하루 종일 경험치 2배", theme: "hunt" },
-  "arcane-daily": { label: "아케인리버 일일 보상 2배", theme: "hunt" },
-  gift: { label: "아이템 선물" },
+  shining: { label: "샤이닝 스타포스 타임", short: "샤이닝 스타포스", theme: "starforce", big: true },
+  miracle: { label: "미라클 타임", short: "미라클 타임", theme: "enhance", big: true },
+  "starforce-sale": { label: "스타포스 강화 비용 30% 할인", short: "스타포스 할인", theme: "starforce" },
+  "starforce-1plus1": { label: "10성 이하 스타포스 1+1 강화", short: "스타포스 1+1", theme: "starforce" },
+  "starforce-100": { label: "5 · 10 · 15성 강화 100% 성공", short: "100% 성공", theme: "starforce" },
+  "starforce-destroy": { label: "21성 이하 파괴 확률 30% 감소", short: "파괴 감소", theme: "starforce" },
+  "trace-restore": { label: "흔적 복구 비용 20% 할인", short: "흔적 복구 할인", theme: "starforce" },
+  "spell-trace": { label: "주문의 흔적 강화 비용 할인", short: "주흔 할인", theme: "enhance" },
+  ability: { label: "어빌리티 재설정 비용 50% 할인", short: "어빌리티 할인", theme: "enhance" },
+  soul: { label: "위대한 소울 획득 확률 5배", short: "위대한 소울", theme: "enhance" },
+  "hexa-stat": { label: "HEXA 스탯 강화 확률 20% 증가", short: "HEXA 스탯", theme: "enhance" },
+  "potential-cost": { label: "잠재능력 감정 · 재설정 비용 할인", short: "잠재능력 할인", theme: "enhance" },
+  rune: { label: "룬 · 콤보킬 경험치", short: "룬 · 콤보킬", theme: "hunt" },
+  "monster-park": { label: "몬스터파크 클리어 경험치 추가", short: "몬스터파크", theme: "hunt" },
+  treasure: { label: "트레져 헌터", short: "트레져 헌터", theme: "hunt" },
+  "sol-erda-hunt": { label: "사냥 솔 에르다 획득량 증가", short: "솔 에르다 사냥", theme: "hunt" },
+  "sol-erda-time": { label: "솔 에르다 타임", short: "솔 에르다 타임", theme: "hunt" },
+  collection: { label: "몬스터 컬렉션 · 엘리트 몬스터", short: "몬스터 컬렉션", theme: "hunt" },
+  bounty: { label: "현상금 사냥 · 불꽃늑대 경험치", short: "현상금 사냥", theme: "hunt" },
+  "extreme-levelup": { label: "익스트림 레벨업 타임", short: "익스트림 레벨업", theme: "hunt" },
+  "exp-allday": { label: "하루 종일 경험치 2배", short: "경험치 2배", theme: "hunt" },
+  "arcane-daily": { label: "아케인리버 일일 보상 2배", short: "아케인리버 보상", theme: "hunt" },
+  gift: { label: "아이템 선물", short: "아이템 선물" },
 };
 
 /** Benefit group (benefits.json) -> bundle id, for groups that merge into a bigger bundle. */
@@ -68,5 +69,6 @@ export function bundleOf(item: HistoryItem, groupOfName: (name: string) => strin
 }
 
 export const bundleLabel = (id: string) => BUNDLES[id]?.label ?? id;
+export const bundleShort = (id: string) => BUNDLES[id]?.short ?? bundleLabel(id);
 export const bundleTheme = (id: string) => BUNDLES[id]?.theme;
 export const isBigBundle = (id: string) => BUNDLES[id]?.big === true;

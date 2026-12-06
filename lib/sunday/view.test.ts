@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SUNDAYS } from "./history.ts";
-import { getSundayPageData } from "./view.ts";
+import { getSundayHomeData, getSundayPageData } from "./view.ts";
 
 const upTo = (date: string) => SUNDAYS.filter((w) => w.date <= date);
 
@@ -28,12 +28,14 @@ test("the notice counts as out from Friday 10:00 KST", () => {
   assert.equal(getSundayPageData(new Date("2026-11-13T01:00:00Z"), weeks).thisWeek.announced, true);
 });
 
-test("shining / miracle windows read in weeks from the coming Sunday", () => {
+test("shining / miracle as one Sunday each, the same on both pages", () => {
   const weeks = upTo("2026-11-08");
-  const when = (now: string) =>
-    Object.fromEntries(getSundayPageData(new Date(now), weeks).prediction.bigDays.map((d) => [d.id, d.when]));
-  // Wednesday 2026-11-11: this week = 11-15. Shining 11-29 ~ 12-13, miracle 11-22 ~ 12-06.
-  assert.deepEqual(when("2026-11-11T03:00:00Z"), { shining: "2 ~ 4주 후", miracle: "다음 주 ~ 3주 후" });
-  // Saturday 2026-11-07 (11-08 already recorded): this week = 11-08, the prediction is for 11-15.
-  assert.deepEqual(when("2026-11-07T03:00:00Z"), { shining: "3 ~ 5주 후", miracle: "2 ~ 4주 후" });
+  const dates = (now: string) =>
+    Object.fromEntries(getSundayPageData(new Date(now), weeks).prediction.bigDays.map((d) => [d.id, [d.date, d.dateLabel]]));
+  const wed = dates("2026-11-11T03:00:00Z");
+  assert.deepEqual(Object.keys(wed), ["shining", "miracle"]);
+  // Never before the predicted Sunday (11-15), and the home tile reads the very same dates.
+  for (const [date] of Object.values(wed)) assert.ok(date >= "2026-11-15");
+  const home = getSundayHomeData(new Date("2026-11-11T03:00:00Z"), weeks).prediction.bigDays;
+  assert.deepEqual(Object.fromEntries(home.map((d) => [d.id, [d.date, d.dateLabel]])), wed);
 });

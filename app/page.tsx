@@ -25,7 +25,7 @@ export default async function Home() {
       <h1 className="sr-only">메이플 대시보드</h1>
 
       <div className="flex flex-wrap gap-2">
-        <SundayHomeCard week={sunday.thisWeek} prediction={sunday.prediction} />
+        <SundayHomeCard {...sunday} />
 
         <MyWeek />
       </div>

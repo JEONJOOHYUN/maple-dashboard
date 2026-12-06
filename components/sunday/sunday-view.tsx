@@ -10,17 +10,7 @@ import { cn } from "@/lib/utils";
 
 const THEME_ICON: Record<ThemeId, LucideIcon> = { starforce: Star, enhance: Sparkles, hunt: Swords };
 
-function ThemeChip({ id, className }: { id: ThemeId; className?: string }) {
-  const Icon = THEME_ICON[id];
-  return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md bg-primary-soft pr-2 pl-1.5 py-0.5 text-xs font-semibold text-primary-text", className)}>
-      <Icon className="size-3.5" aria-hidden="true" />
-      {THEMES.find((t) => t.id === id)?.day}
-    </span>
-  );
-}
-
-/** Benefits grouped like the theme tiles above (starforce / option / hunting / other), each group by probability. */
+/** Benefits grouped by what they help (starforce / option / hunting / other), each group by probability. */
 function groupByTheme(ranked: OddsView[]) {
   const groups: { key: string; label: string; icon: LucideIcon | null; items: OddsView[] }[] = THEMES.map((t) => ({
     key: t.id,
@@ -43,13 +33,12 @@ export function SundayView({ data }: { data: SundayPageData }) {
   const picked = new Set(prediction.picks.map((p) => p.id));
   return (
     <div className="flex flex-col gap-2 break-keep">
-      <PageHeader title="썬데이 메이플" description="이번 주 혜택 · 다음 썬데이 테마와 혜택 예측(참고용)" />
+      <PageHeader title="썬데이 메이플" description="이번 주 혜택 · 다음 썬데이 혜택 예측(참고용)" />
 
       {/* Full-width bands, so neither side runs empty before the notice (Mon 00:00 ~ Fri) or after it. */}
       <div className="flex flex-col gap-2">
         {thisWeek.recorded && <ThisWeekBand week={thisWeek} recorded={thisWeek.recorded} />}
-        <ThemeBand week={thisWeek} prediction={prediction} />
-        <PicksBand picks={prediction.picks} hits={prediction.hits} />
+        <PicksBand week={thisWeek} prediction={prediction} />
         <Outlook bigDays={prediction.bigDays} last={thisWeek.recorded ? undefined : recent.find((w) => w.date < thisWeek.date)} />
       </div>
 
@@ -123,7 +112,7 @@ export function SundayView({ data }: { data: SundayPageData }) {
         <li>
           예측 · 2025-03 스타포스 개편 이후 기록의 주기 통계{data.prediction.ml ? " + AI 모델(TabICL · TabPFN)" : ""}
         </li>
-        <li>샤이닝 · 미라클 예상 · 지난번 + 평소 간격, 간격이 일정하지 않아 범위로 표시</li>
+        <li>샤이닝 · 미라클 날짜 · 지난번 + 평소 간격과 시즌 패치 뒤 리듬으로 고른 가장 유력한 일요일</li>
         <li>넥슨과 무관한 참고용 예측 · Built with PriorLabs-TabPFN</li>
       </ul>
     </div>
@@ -143,13 +132,10 @@ function ThisWeekBand({ week, recorded: r }: { week: SundayPageData["thisWeek"];
           {week.isToday ? "오늘" : "이번 주"} · {week.label}
           {r.special && <span className="rounded-md border border-primary px-1.5 text-[11px]">스페셜</span>}
         </span>
-        <h2 className={BAND_TITLE}>{r.title}</h2>
+        <h2 className={BAND_TITLE}>{r.headline ?? `혜택 ${r.items.length}가지`}</h2>
         {/* No update time: only we need it (user, 2026-11-14), as on the home card. */}
-        {(r.themes.length > 0 || r.noticeUrl || r.images.length > 0) && (
+        {(r.noticeUrl || r.images.length > 0) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {r.themes.map((id) => (
-              <ThemeChip key={id} id={id} />
-            ))}
             {r.noticeUrl && <NoticeLink href={r.noticeUrl} />}
             <NoticeImage images={r.images} label={week.label} className={cn("text-[13px]", NOTICE_HIT)} />
           </div>
@@ -170,63 +156,15 @@ function ThisWeekBand({ week, recorded: r }: { week: SundayPageData["thisWeek"];
   );
 }
 
-/** Theme outlook for the predicted Sunday: this one until its notice is recorded, then the next. */
-function ThemeBand({ week, prediction }: { week: SundayPageData["thisWeek"]; prediction: SundayPageData["prediction"] }) {
-  const recorded = week.recorded != null;
-  const maxP = Math.max(...prediction.themes.map((t) => t.p));
-  return (
-    <section
-      // This week's band wears the orange line alone, like ThisWeekBand: over the tile's shadow edge the two lines doubled.
-      className={cn(
-        "grid grid-cols-1 gap-4 p-[18px] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6 lg:p-6",
-        recorded ? "tile" : "rounded-[1rem] border border-primary bg-card",
-      )}
-    >
-      <div className="flex flex-col gap-2.5">
-        {recorded ? (
-          <span className={EYEBROW}>다음 주 · {prediction.label} 예측</span>
-        ) : (
-          <span className={EYEBROW}>
-            <Sun className="size-4" aria-hidden="true" />
-            <span>
-              {week.isToday ? "오늘" : "이번 주"} · {week.label}
-            </span>
-            <span>· {week.announced ? "공지 나옴 · 기록 전" : "금요일 오전 10시 공지"}</span>
-          </span>
-        )}
-        <h2 className={BAND_TITLE}>{prediction.headline ?? "뚜렷한 테마 없음"}</h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">테마마다 따로 낸 확률 · 같이 나오는 주가 많아 합은 100%를 넘음</p>
-        {!recorded && week.announced && <NoticeLink href={EVENT_LIST} />}
-      </div>
-      <ul className="grid grid-cols-3 gap-2 lg:grid-cols-[repeat(3,140px)] lg:gap-2.5 xl:grid-cols-[repeat(3,176px)]" aria-label="테마별 나올 확률">
-        {prediction.themes.map((t) => {
-          const Icon = THEME_ICON[t.id];
-          const top = t.p === maxP;
-          return (
-            <li key={t.id} className={cn("flex flex-col gap-2 rounded-lg border p-2.5 lg:p-4", top ? "border-primary bg-primary-soft" : "tile-edge bg-muted")}>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap lg:gap-1.5 lg:text-[13px]">
-                <Icon className={cn("size-3.5 shrink-0 lg:size-4", top ? "text-primary-text" : "text-muted-foreground")} aria-hidden="true" />
-                {t.label}
-              </span>
-              <b className={cn("font-num text-[28px] leading-tight lg:text-4xl", top && "text-primary-text")}>{pct(t.p)}</b>
-              <span className="h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
-                <span className={cn("block h-full rounded-full", top ? "bg-primary" : "bg-muted-foreground/60")} style={{ width: pct(t.p) }} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
 /** Card label of each kind; "스페셜": shining and miracle came only on Special Sundays (32 of 32 since 2023-08). */
 const KIND_LABEL: Record<OddsView["kind"], string> = { big: "스페셜", hunt: "사냥", enhance: "강화", other: "기타" };
 
 type Hits = SundayPageData["prediction"]["hits"];
 
 /** The likeliest benefit of each kind as cards 1 ~ 3 (side by side on wide screens), then two more as short rows. */
-function PicksBand({ picks, hits }: { picks: OddsView[]; hits: Hits }) {
+function PicksBand({ week, prediction }: { week: SundayPageData["thisWeek"]; prediction: SundayPageData["prediction"] }) {
+  const { picks, hits } = prediction;
+  const recorded = week.recorded != null;
   const top = picks.slice(0, 3);
   const rest = picks.slice(3);
   // A single benefit is unlikely on its own (2 ~ 3 of ~15 come a week), so the sure part comes first: how often the
@@ -237,7 +175,23 @@ function PicksBand({ picks, hits }: { picks: OddsView[]; hits: Hits }) {
   // once (summer / winter patch big days).
   const period = hits.weeks === 52 ? "최근 1년 적중률" : `최근 ${hits.weeks}주 적중률`;
   return (
-    <section className="flex flex-col gap-3 tile p-[18px] lg:px-6 lg:py-5" aria-labelledby="sunday-picks">
+    // Before the notice this is the week's own band and wears the orange line, as ThisWeekBand does after it.
+    <section
+      className={cn("flex flex-col gap-3 p-[18px] lg:px-6 lg:py-5", recorded ? "tile" : "rounded-[1rem] border border-primary bg-card")}
+      aria-labelledby="sunday-picks"
+    >
+      {recorded ? (
+        <span className={EYEBROW}>다음 주 · {prediction.label} 예측</span>
+      ) : (
+        <span className={EYEBROW}>
+          <Sun className="size-4" aria-hidden="true" />
+          <span>
+            {week.isToday ? "오늘" : "이번 주"} · {week.label}
+          </span>
+          <span>· {week.announced ? "공지 나옴 · 기록 전" : `${week.noticeLabel} 오전 10시 공지 예정`}</span>
+        </span>
+      )}
+      {!recorded && week.announced && <NoticeLink href={EVENT_LIST} />}
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2 lg:max-w-md">
           <h2 id="sunday-picks" className="text-[15px] font-bold">
@@ -380,8 +334,8 @@ function Outlook({ bigDays, last }: { bigDays: SundayPageData["prediction"]["big
     <div className={cn("grid grid-cols-1 gap-2", count === 2 && "sm:grid-cols-2", count >= 3 && "md:grid-cols-3")}>
       {bigDays.map((d) => (
         <section key={d.id} className={OUTLOOK_CARD}>
-          <h2 className="text-xs font-normal text-muted-foreground">{d.label} 예상</h2>
-          <b className="font-num text-2xl leading-tight text-primary-text">{d.overdue ? "나올 때 지남" : d.when}</b>
+          <h2 className="text-xs font-normal text-muted-foreground">다음 {d.label}</h2>
+          <b className="font-num text-2xl leading-tight text-primary-text">{d.dateLabel}</b>
           <span className="text-xs leading-normal text-pretty text-muted-foreground">
             지난번 {d.lastLabel} · {d.gap} ({d.record})
           </span>
@@ -390,8 +344,8 @@ function Outlook({ bigDays, last }: { bigDays: SundayPageData["prediction"]["big
       {last && (
         <section className={OUTLOOK_CARD}>
           <h2 className="text-xs font-normal text-muted-foreground">지난 썬데이 · {last.label}</h2>
-          <b className="font-num text-2xl leading-tight">{last.title}</b>
-          <span className="text-xs leading-normal text-pretty text-muted-foreground">{last.detail || EVENT_ONLY}</span>
+          <b className="font-num text-2xl leading-tight">{last.headline ?? `혜택 ${last.items.length}가지`}</b>
+          {(last.detail || !last.headline) && <span className="text-xs leading-normal text-pretty text-muted-foreground">{last.detail || EVENT_ONLY}</span>}
         </section>
       )}
     </div>
@@ -429,13 +383,12 @@ function RecentRow({ week, current, wideOnly }: { week: RecentWeekView; current:
         <Digits>{week.label.replace(/\(.\)$/, "")}</Digits>
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {/* "+" is held to the next word (no-break space), so a wrap never leaves it at a line end ("옵션 강화 / + 사냥데이"). */}
-        <b>{week.title.split(" + ").join(" +\u00a0")}</b>
+        {week.headline ? <b>{week.headline}</b> : <span>{week.detail || EVENT_ONLY}</span>}
         {week.special && <span className="rounded-md tile-edge px-1.5 text-[11px] text-muted-foreground">스페셜</span>}
       </span>
       {week.hitCards && <HitChip cards={week.hitCards} />}
-      {/* Under the title and the chip both: the chip column takes no width from the benefits. */}
-      <span className="col-span-2 col-start-2 text-xs leading-normal text-pretty text-muted-foreground">{week.detail || EVENT_ONLY}</span>
+      {/* Under the headline and the chip both: the chip column takes no width from the benefits. */}
+      {week.headline && week.detail && <span className="col-span-2 col-start-2 text-xs leading-normal text-pretty text-muted-foreground">{week.detail}</span>}
     </li>
   );
 }
