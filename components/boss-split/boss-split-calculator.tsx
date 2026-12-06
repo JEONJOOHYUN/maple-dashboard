@@ -99,6 +99,8 @@ export function BossSplitCalculator() {
   const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
   // Party members on another server: the leader moves their share through the meso market (1 % more).
   const [otherServer, setOtherServer] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
+  // …and whether the leader pays that market fee alone (user, 2026-12-06: the leader can go to the other server to hand it).
+  const [leaderPays, setLeaderPays] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [imageState, setImageState] = useState<ImageState>("idle");
 
@@ -128,38 +130,44 @@ export function BossSplitCalculator() {
         isValidSplit ? netMeso : 0,
         sharePercents.map((p) => p / 100),
         feeRate,
-        otherServer
+        otherServer,
+        leaderPays
       ),
-    [isValidSplit, netMeso, sharePercents, feeRate, otherServer]
+    [isValidSplit, netMeso, sharePercents, feeRate, otherServer, leaderPays]
   );
   const anyOtherServer = otherServer.slice(1, count).some(Boolean);
 
   // Leader keeps finalMeso; everyone else is handed beforeMeso (their share plus the fee they pay again).
   // Other server: beforeMeso is what the leader sells on the meso market, handedMeso what is handed over there.
   // Every card in whole meso, adding up to the net exactly (shown, copied and drawn as such).
-  const whole = wholeMeso(isValidSplit ? netMeso : 0, shares.map((share, index) => (index === 0 ? share.finalMeso : share.beforeMeso)));
+  // The leader pays a market fee out of a share too small for it (Codex review, 2026-12-06): no amounts, and why.
+  const leaderShort = isValidSplit && shares.length > 0 && shares[0].finalMeso < 0;
+  const splitOk = isValidSplit && !leaderShort;
+  const whole = wholeMeso(splitOk ? netMeso : 0, shares.map((share, index) => (index === 0 ? share.finalMeso : share.beforeMeso)));
   const cards = shares.map((share, index) => {
     const cross = index > 0 && otherServer[index];
+    const pays = cross && leaderPays[index];
     const amount = whole[index];
     return {
       index,
       cross,
+      pays,
       name: nameOf(index),
       pctLabel: `${Math.round(sharePercents[index] * 10) / 10}%`,
       amount,
       // Same server: what is handed is the card's amount itself. Other server: what arrives after the market fee.
-      handed: cross ? share.handedMeso : amount,
-      final: index === 0 ? amount : share.finalMeso,
+      handed: !splitOk ? 0 : cross ? share.handedMeso : amount,
+      final: !splitOk ? 0 : index === 0 ? amount : share.finalMeso,
       // One line for the image; the card shows an other-server member's amounts as rows instead.
       role:
         index === 0
           ? "실수령 기준 잔여 · 내가 갖는 몫"
           : cross
-            ? `메소마켓에 팔 금액 (수수료 ${MARKET_PCT}% 포함) · 다른 서버에 도착 ${formatNumber(share.handedMeso)} · 받는 몫 ${formatNumber(share.finalMeso)}`
+            ? `메소마켓에 팔 금액 (수수료 ${MARKET_PCT}% 포함${pays ? " · 파티장이 냄" : ""}) · 다른 서버에 도착 ${formatNumber(share.handedMeso)} · 받는 몫 ${formatNumber(share.finalMeso)}`
             : `전달 금액 (수수료 포함) · 받는 몫 ${formatNumber(share.finalMeso)}`,
     };
   });
-  const hasResult = isValidSplit && netMeso > 0;
+  const hasResult = splitOk && netMeso > 0;
   // The members' amounts as shown (whole meso): the net less this is exactly the leader's amount.
   const membersTotal = cards.slice(1).reduce((sum, card) => sum + card.amount, 0);
 
@@ -404,7 +412,25 @@ export function BossSplitCalculator() {
                         </button>
                       ))}
                     </div>
-                    <span className="text-xs text-pretty text-muted-foreground">{card.cross ? `메소마켓으로 보냄 · 수수료 ${MARKET_PCT}%` : "같은 서버에서 바로 건넴"}</span>
+                    {card.cross ? (
+                      // In the hint row: the cards keep their seven rows level.
+                      <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+                        메소마켓으로 보냄 ·
+                        <button
+                          type="button"
+                          aria-pressed={card.pays}
+                          onClick={() => setLeaderPays((prev) => prev.map((v, j) => (j === card.index ? !v : v)))}
+                          className={cn(
+                            "relative h-6 rounded-full px-2 font-semibold transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
+                            card.pays ? "bg-primary text-primary-foreground" : "tile-edge text-foreground"
+                          )}
+                        >
+                          수수료 {MARKET_PCT}% 내가 냄
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-pretty text-muted-foreground">같은 서버에서 바로 건넴</span>
+                    )}
                   </>
                 ) : (
                   <>
@@ -475,7 +501,7 @@ export function BossSplitCalculator() {
 
         {!hasResult && (
           <p className="text-center text-sm text-muted-foreground">
-            {isValidSplit ? "판매가를 넣으면 금액 표시" : percentsInRange ? "비율 합계 100%로 맞추면 금액 표시" : "비율은 0 ~ 100%로 넣으면 금액 표시"}
+            {leaderShort ? "파티장 몫이 메소마켓 수수료보다 작음 → 수수료를 나눠 내거나 비율 고치기" : isValidSplit ? "판매가를 넣으면 금액 표시" : percentsInRange ? "비율 합계 100%로 맞추면 금액 표시" : "비율은 0 ~ 100%로 넣으면 금액 표시"}
           </p>
         )}
 

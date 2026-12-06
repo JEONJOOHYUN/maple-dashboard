@@ -9,6 +9,8 @@
 // 타 서버 파티원: 파티장이 메소마켓에서 메소를 메이플포인트로 바꿔(수수료 1%, 파는 쪽 = 파티장이 냄) 그 서버로
 // 가져가 다시 메소로 바꾼 뒤 건네야 합니다. 그래서 그 사람 몫에는 메소마켓 수수료가 한 번 더 붙습니다.
 // 수수료는 다른 수수료와 마찬가지로 모두가 비율대로 나눠 부담합니다(최종 분배금이 비율대로 나오게).
+// 예외: 파티장이 그 사람 몫의 메소마켓 수수료를 혼자 내기로 하면(leaderPays) 그 사람은 같은 서버와 같은 몫을 받고,
+// 수수료만큼 파티장 몫이 줄어듭니다(2026-12-06 사용자).
 export const MESO_MARKET_FEE_RATE = 0.01;
 /** Auction house fee choices in percent; the first is the default. Boss revenue offers the same ones. */
 export const AUCTION_FEE_OPTIONS = [3, 5] as const;
@@ -27,29 +29,34 @@ export function computeBossSplit(
   ratios: number[],
   transferFeeRate: number,
   /** 구성원별 타 서버 여부 (파티장 = 첫 번째는 무시). 없으면 모두 같은 서버. */
-  otherServer: boolean[] = []
+  otherServer: boolean[] = [],
+  /** 구성원별로 그 사람의 메소마켓 수수료를 파티장이 혼자 내는지 (타 서버일 때만 뜻이 있음). */
+  leaderPays: boolean[] = []
 ): SplitShare[] {
   if (ratios.length === 0 || netMeso <= 0) {
     return ratios.map((ratio) => ({ ratio, beforeMeso: 0, handedMeso: 0, finalMeso: 0, deduction: 0 }));
   }
 
-  // 그 사람 몫에서 수수료를 내고 남는 비율: 받는 사람이 다시 내는 수수료 × (타 서버면) 메소마켓 수수료.
+  // 그 사람 몫에서 수수료를 내고 남는 비율: 받는 사람이 다시 내는 수수료 × (타 서버면, 모두가 나눠 낼 때) 메소마켓 수수료.
   const handKeep = 1 - transferFeeRate;
-  const keep = ratios.map((_, index) => (index === 0 ? 1 : handKeep * (otherServer[index] ? 1 - MESO_MARKET_FEE_RATE : 1)));
+  const market = (index: number) => index > 0 && otherServer[index] === true;
+  const keep = ratios.map((_, index) => (index === 0 ? 1 : handKeep * (market(index) && !leaderPays[index] ? 1 - MESO_MARKET_FEE_RATE : 1)));
   const denominator = ratios.reduce((sum, ratio, index) => sum + ratio / keep[index], 0);
   const scale = denominator > 0 ? netMeso / denominator : 0;
 
-  return ratios.map((ratio, index) => {
+  const shares = ratios.map((ratio, index) => {
     const finalMeso = ratio * scale;
-    const beforeMeso = finalMeso / keep[index];
-    return {
-      ratio,
-      beforeMeso,
-      handedMeso: index === 0 ? finalMeso : finalMeso / handKeep,
-      finalMeso,
-      deduction: beforeMeso - finalMeso,
-    };
+    const handedMeso = index === 0 ? finalMeso : finalMeso / handKeep;
+    const beforeMeso = market(index) ? handedMeso / (1 - MESO_MARKET_FEE_RATE) : index === 0 ? finalMeso : handedMeso;
+    return { ratio, beforeMeso, handedMeso, finalMeso, deduction: beforeMeso - finalMeso };
   });
+  // 파티장이 낸 메소마켓 수수료는 파티장 몫에서 나갑니다.
+  const paid = shares.reduce((sum, s, index) => sum + (market(index) && leaderPays[index] ? s.beforeMeso - s.handedMeso : 0), 0);
+  if (paid > 0) {
+    const leader = shares[0];
+    leader.finalMeso = leader.beforeMeso = leader.handedMeso = leader.finalMeso - paid;
+  }
+  return shares;
 }
 
 /**

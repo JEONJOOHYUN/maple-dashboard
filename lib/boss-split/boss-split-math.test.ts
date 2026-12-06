@@ -29,6 +29,19 @@ test("other server: the meso market takes 1 % more out of that member's amount",
   assert.ok(leader.finalMeso < plain[0].finalMeso);
 });
 
+test("other server, the leader pays the meso market: the member gets the same-server share, the leader the rest", () => {
+  const net = 950_000_000;
+  const same = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05);
+  const [leader, near1, far] = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05, [false, false, true], [false, false, true]);
+  near(far.finalMeso, same[2].finalMeso, "the member gets what a same-server member gets");
+  near(near1.finalMeso, same[1].finalMeso, "the others too");
+  near(far.beforeMeso * (1 - MESO_MARKET_FEE_RATE), far.handedMeso, "still sold on the meso market");
+  near(leader.finalMeso, same[0].finalMeso - (far.beforeMeso - far.handedMeso), "the leader takes the market fee");
+  near(leader.finalMeso + near1.beforeMeso + far.beforeMeso, net, "nothing left over");
+  // A same-server member's flag changes nothing.
+  near(computeBossSplit(net, [0.5, 0.5], 0.05, [false, false], [false, true])[0].finalMeso, computeBossSplit(net, [0.5, 0.5], 0.05)[0].finalMeso, "flag without other server");
+});
+
 test("the leader's own flag is ignored, custom ratios keep their proportions, empty input is zero", () => {
   const a = computeBossSplit(1_000_000_000, [0.5, 0.3, 0.2], 0.03, [true, true, false]);
   near(a[1].finalMeso / a[0].finalMeso, 0.3 / 0.5, "ratio kept for the other-server member");
