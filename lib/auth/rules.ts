@@ -30,6 +30,25 @@ export function safeNext(raw: unknown): string {
   return raw;
 }
 
+/** Member-only pages (and anything under them). /admin is not one: it has its own password (lib/auth/admin.ts). */
+export const MEMBER_PAGES = ["/me", "/homework", "/income"] as const;
+
+export type GateRequest = { method: string; pathname: string; search: string; isAction: boolean; isMember: boolean };
+
+/**
+ * Where the proxy sends a request that is not a member's, before any page code or loading screen goes out:
+ * "/login?next=<the page>" for a plain load (GET / HEAD) of a member page, otherwise null (let it through).
+ * Server Actions keep their own redirect (a 307 would replay the POST), and each page still checks getMember().
+ * `next` goes through safeNext, so it is always a same-site path; "/" is left readable like the pages' own redirects.
+ */
+export function loginRedirect(req: GateRequest): string | null {
+  if (req.isMember || req.isAction || (req.method !== "GET" && req.method !== "HEAD")) return null;
+  const { pathname } = req;
+  if (!MEMBER_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`))) return null;
+  const next = safeNext(pathname + req.search);
+  return `/login?next=${encodeURIComponent(next).replaceAll("%2F", "/")}`;
+}
+
 /** True when the token claims belong to a member of this site. */
 export function isMemberClaims(claims: { app_metadata?: Record<string, unknown> } | null | undefined): boolean {
   return claims?.app_metadata?.app === MEMBER_APP;
