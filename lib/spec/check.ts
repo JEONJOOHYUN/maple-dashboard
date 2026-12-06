@@ -400,8 +400,6 @@ function linkPreset(raw: Pick<SpecRaw, "link">, rule: ClassRule | undefined): nu
 // ---------- skills (the character check and the guild view share these) ----------
 /** What the guild checks read: the guild view fetches only these for each member (lib/spec/guild.ts). */
 export type SkillRaw = Pick<SpecRaw, "basic" | "skill0" | "hyperPassive" | "link" | "pet">;
-/** Categories of the lines checkSkills gives: what the guild view can show of a member. */
-export const SKILL_CATS = ["직업 0차 스킬", "공용 스킬", "보약", "하이퍼 패시브", "펫 버프", "링크 스킬"] as const;
 
 // How to fill each one (user, 2026-11-17). 여제의 축복 goes to 24 by raising Cygnus / Mihile characters and from
 // there to 30 only through their 고귀한 정신 (NEXON's skill text), so the hint changes at 24.
@@ -828,7 +826,7 @@ export function checkSpec(raw: SpecRaw, now: Date = new Date(), data: Data = SPE
     world: raw.basic.world_name,
     cls,
     level: raw.basic.character_level,
-    image: raw.basic.character_image ?? null,
+    image: apiIcon(raw.basic.character_image),
     presets,
     misses,
     tips,

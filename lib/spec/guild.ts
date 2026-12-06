@@ -74,19 +74,23 @@ async function loadMember(name: string, eventSkills: string[], date?: string): P
   const ocid = await ocidOrNull(name, nexonGetBulk);
   if (!ocid) return { ok: false, name, reason: "notFound" };
   const q: Record<string, string> = date ? { ocid, date } : { ocid };
+  // The ranking only groups the member under its main: when it does not answer (refused even after the retries, an
+  // error, a lost connection) the member is shown on its own instead of failing the whole row, and the row is kept a
+  // few minutes only (SHORT_CACHE_SECONDS), so the grouping comes back with the next look. A daily quota spent would
+  // fail the other five calls of the row as well, so it still ends as a failed row (not cached).
+  let mainLost = false;
   const [basic, skill0, hyperPassive, link, pet, main] = await Promise.all([
     nexonGetBulk<SkillRaw["basic"] & { access_flag?: string }>("character/basic", q),
     nexonGetBulk<SkillRaw["skill0"]>("character/skill", { ...q, character_skill_grade: "0" }),
     nexonGetBulk<SkillRaw["hyperPassive"]>("character/skill", { ...q, character_skill_grade: "hyperpassive" }),
     nexonGetBulk<SkillRaw["link"]>("character/link-skill", q),
     nexonGetBulk<SkillRaw["pet"]>("character/pet-equipment", q),
-    // The ranking is dated already. Under maintenance it may not answer either: the member is then shown on its own.
-    date
-      ? nexonUnionMain(ocid, nexonGetBulk).catch((e) => {
-          if (e instanceof NexonError && e.kind === "maintenance") return null;
-          throw e;
-        })
-      : nexonUnionMain(ocid, nexonGetBulk),
+    // The ranking is dated already. Under maintenance it may not answer either: expected then, the row is kept as long
+    // as the rest of yesterday's data.
+    nexonUnionMain(ocid, nexonGetBulk).catch((e: unknown) => {
+      if (!(date && e instanceof NexonError && e.kind === "maintenance")) mainLost = true;
+      return null;
+    }),
   ]);
   // Never logged in since the API began (2023-12): empty fields, like the character view's "not found".
   if (!basic?.character_class) return { ok: false, name, reason: "notFound" };
@@ -104,10 +108,15 @@ async function loadMember(name: string, eventSkills: string[], date?: string): P
     main,
     cells,
     ...(date ? { asOf: date } : {}),
+    ...(mainLost ? { mainLostAt: Date.now() } : {}),
   };
 }
 
-/** A member's row, cached 3 hours under the same tag as the character ("다시 조회" there drops this too). */
+/**
+ * A member's row, cached 3 hours under the same tag as the character ("다시 조회" there drops this too); a row whose
+ * ranking did not answer only SHORT_CACHE_SECONDS. A member not found keeps the 3 hours: its name comes from NEXON's own
+ * member list, and a guild of long-gone characters would otherwise send their calls again every few minutes.
+ */
 function memberRow(name: string, eventSkills: string[]): Promise<MemberRow> {
   const key = name.trim();
   // Yesterday's row is kept apart and only briefly, so it is never served once live data is back.
@@ -117,6 +126,7 @@ function memberRow(name: string, eventSkills: string[]): Promise<MemberRow> {
     SPEC_CACHE_SECONDS,
     ["spec-check", specTag(key)],
     (date) => loadMember(key, eventSkills, date),
+    (r) => (r.ok ? r.mainLostAt : undefined),
   );
 }
 

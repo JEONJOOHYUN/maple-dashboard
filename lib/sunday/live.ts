@@ -1,12 +1,12 @@
-// History for the pages: the bundled JSON plus published weeks from sunday_weeks (filled by the Friday Cron).
+// History for the pages: the bundled JSON plus published weeks from sunday_weeks (filled by the Cron).
 // A database problem never breaks the page; it falls back to the bundled history.
 import { unstable_cache } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { SUNDAYS, type SundayWeek } from "./history";
 import { ML_MODEL, type MlScores } from "./ml";
-import { mergePatches, type StoredPatch } from "./patches";
+import { withBundledPatches, type StoredPatch } from "./patches";
 import { mlScoresQuery, patchesQuery, publishedWeeksQuery } from "./queries";
-import { SEASON_PATCHES, type SeasonPatch } from "./predict";
+import type { SeasonPatch } from "./predict";
 import { mergeStored, type StoredWeek } from "./stored";
 
 /** Cache tag of the published rows; the Cron clears it as soon as it publishes a week. */
@@ -47,13 +47,8 @@ const loadPatchRows = unstable_cache(
 );
 
 /** The season patch dates for every prediction on the pages; the bundled list alone when the rows cannot be read. */
-export async function loadSeasonPatches(): Promise<SeasonPatch[]> {
-  try {
-    return mergePatches(SEASON_PATCHES, await loadPatchRows());
-  } catch (e) {
-    console.error("sunday_patches read failed, using the bundled patch dates", e);
-    return SEASON_PATCHES;
-  }
+export function loadSeasonPatches(): Promise<SeasonPatch[]> {
+  return withBundledPatches(loadPatchRows);
 }
 
 /** Cache tag of the foundation-model scores; the upload route (app/api/sunday/ml) clears it. */

@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addIncomeDay, readIncomeYear, removeIncomeDay, saveIncomeDay, saveIncomePrices, syncIncomeBoss } from "@/app/income/actions";
-import { Segment } from "@/components/ev/ui";
+import { Segment } from "@/components/ev/segment";
 import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
-import { bossOf, dayTable, huntOf, keepsItsPrices, monthOf, rangeSum, weekOf, yearOf, type BossSum, type HuntDay } from "@/lib/income/calc";
+import { bossOf, dayTable, huntOf, keepsItsPrices, monthOf, pricesInForce, rangeSum, weekOf, yearOf, type BossSum, type HuntDay } from "@/lib/income/calc";
 import type { DayInput, PriceInput } from "@/lib/income/records";
 import type { IncomeOpen } from "@/lib/income/server";
 import { useStored } from "@/lib/use-stored";
@@ -129,7 +129,8 @@ export function Board({ data }: { data: IncomeOpen }) {
   }, [data.connected, data.from, data.to, answer]);
 
   const putDay = (day: string, next: HuntDay[]) => setHunt((list) => withRange(list, day, day, next));
-  const save = (keepPrices: boolean) => (input: DayInput) => answer(saveIncomeDay(input, keepPrices), (got) => putDay(got.day, [got]));
+  // The record panel and the list's correction save alike: a past day keeps its prices, today takes those in force.
+  const save = (input: DayInput) => answer(saveIncomeDay(input, keepsItsPrices(input.day, today)), (got) => putDay(got.day, [got]));
   const add = async (input: DayInput) => {
     let over = false;
     const ok = await answer(addIncomeDay(input), (got) => (got === "over" ? (over = true) : putDay(got.day, [got])));
@@ -163,7 +164,7 @@ export function Board({ data }: { data: IncomeOpen }) {
           </div>
         }
       />
-      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={(input) => save(keepsItsPrices(input.day, today))(input)} onAdd={add} />
+      <RecordPanel today={today} prices={prices} unit={unit} days={byDay} known={known} missed={missed} onNeed={needYear} onSave={save} onAdd={add} />
       <div className="grid gap-2 sm:grid-cols-3">
         <section className={STAT}>
           <Stat title="이번 주 · 목 ~ 수" value={money(huntOf(inWeek.parts), unit)}>
@@ -193,7 +194,7 @@ export function Board({ data }: { data: IncomeOpen }) {
         </Link>
       </div>
       <Calendar table={table} hunt={hunt} today={today} first={earlier(data.first, hunt[0]?.day)} unit={unit} onShow={needYear} />
-      <Journal hunt={hunt} today={today} unit={unit} onSave={save(true)} onRemove={remove} more={olderYear !== null ? { busy: loading.has(olderYear), load: () => void loadYear(olderYear) } : undefined} />
+      <Journal hunt={hunt} today={today} prices={pricesInForce(prices)} unit={unit} onSave={save} onRemove={remove} more={olderYear !== null ? { busy: loading.has(olderYear), load: () => void loadYear(olderYear) } : undefined} />
     </div>
   );
 }

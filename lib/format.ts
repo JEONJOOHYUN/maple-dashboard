@@ -2,6 +2,12 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString("ko-KR");
 }
 
+/** `n` rounded to `digits` decimal places (half up, as Math.round): roundTo(0.123456, 4) → 0.1235. */
+export function roundTo(n: number, digits: number): number {
+  const p = 10 ** digits;
+  return Math.round(n * p) / p;
+}
+
 const UNITS = ["", "만", "억", "조", "경", "해"] as const;
 
 /**

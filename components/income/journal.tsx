@@ -8,7 +8,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { addDays } from "@/lib/kst";
 import { formatNumber, koreanUnits } from "@/lib/format";
-import { dayHunt, huntWeeks, weekOf, type HuntDay } from "@/lib/income/calc";
+import { dayHunt, huntWeeks, recordAt, weekOf, type DayPrices, type HuntDay } from "@/lib/income/calc";
 import { heldOf, textOfMeso, type DayInput } from "@/lib/income/records";
 import { cn } from "@/lib/utils";
 import { dateOf, dayLabel, money, weekdayLetter, type Unit } from "./format";
@@ -31,6 +31,7 @@ function weekLabel(week: string, thisWeek: string): string {
 export function Journal({
   hunt,
   today,
+  prices,
   unit,
   onSave,
   onRemove,
@@ -38,8 +39,10 @@ export function Journal({
 }: {
   hunt: readonly HuntDay[];
   today: string;
+  /** The prices in force (calc.ts pricesInForce): today's record is corrected at these, as the record panel does. */
+  prices: DayPrices;
   unit: Unit;
-  /** A correction of a kept day: its own prices stay. */
+  /** A correction of a kept day: a past day keeps its own prices, today follows those in force (calc.ts keepsItsPrices). */
   onSave: (input: DayInput) => Promise<boolean>;
   onRemove: (day: string) => Promise<boolean>;
   /** Older records are not on the page yet: brings one more year (absent = everything is here). */
@@ -97,7 +100,7 @@ export function Journal({
             <Reveal open={open} className="pb-2">
               {open &&
                 w.days.map((d) => (
-                  <DayRow key={d.day} d={d} unit={unit} editing={editing === d.day} onEdit={(on) => setEditing(on ? d.day : null)} onSave={onSave} onRemove={remove} />
+                  <DayRow key={d.day} d={d} today={today} prices={prices} unit={unit} editing={editing === d.day} onEdit={(on) => setEditing(on ? d.day : null)} onSave={onSave} onRemove={remove} />
                 ))}
             </Reveal>
           </div>
@@ -115,11 +118,11 @@ export function Journal({
   );
 }
 
-function DayRow({ d, unit, editing, onEdit, onSave, onRemove }: { d: HuntDay; unit: Unit; editing: boolean; onEdit: (on: boolean) => void; onSave: (input: DayInput) => Promise<boolean>; onRemove: (day: string) => Promise<boolean> }) {
+function DayRow({ d, today, prices, unit, editing, onEdit, onSave, onRemove }: { d: HuntDay; today: string; prices: DayPrices; unit: Unit; editing: boolean; onEdit: (on: boolean) => void; onSave: (input: DayInput) => Promise<boolean>; onRemove: (day: string) => Promise<boolean> }) {
   return (
     <>
       <div className={cn(ROW, "-mx-2 min-h-10 rounded-[10px] px-2", editing ? "bg-primary/14 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_60%,transparent)]" : "hover:bg-muted")}>
-        <span className="pl-[26px] text-sm whitespace-nowrap">{`${dateOf(d.day)}일 (${weekdayLetter(d.day)})`}</span>
+        <span className="pl-[26px] text-sm whitespace-nowrap">{`${dateOf(d.day)}일(${weekdayLetter(d.day)})`}</span>
         <span className="text-right font-num text-sm text-muted-foreground max-sm:hidden">
           <Digits>{koreanUnits(d.meso)}</Digits>
         </span>
@@ -137,7 +140,7 @@ function DayRow({ d, unit, editing, onEdit, onSave, onRemove }: { d: HuntDay; un
           <Pencil className="size-[15px]" aria-hidden="true" />
         </button>
       </div>
-      <Reveal open={editing}>{editing && <DayEdit d={d} unit={unit} onClose={() => onEdit(false)} onSave={onSave} onRemove={onRemove} />}</Reveal>
+      <Reveal open={editing}>{editing && <DayEdit d={d} today={today} prices={prices} unit={unit} onClose={() => onEdit(false)} onSave={onSave} onRemove={onRemove} />}</Reveal>
     </>
   );
 }
@@ -145,8 +148,8 @@ function DayRow({ d, unit, editing, onEdit, onSave, onRemove }: { d: HuntDay; un
 // A phone gives the meso field the whole row (a number pasted whole is eleven digits wide), the other two share the next.
 const CELL = "flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-muted-foreground";
 
-/** Opens right under its row: the day's own prices stay, only what was held changes. */
-function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Unit; onClose: () => void; onSave: (input: DayInput) => Promise<boolean>; onRemove: (day: string) => Promise<boolean> }) {
+/** Opens right under its row: what was held changes; a past day keeps its own prices, today follows those in force. */
+function DayEdit({ d, today, prices, unit, onClose, onSave, onRemove }: { d: HuntDay; today: string; prices: DayPrices; unit: Unit; onClose: () => void; onSave: (input: DayInput) => Promise<boolean>; onRemove: (day: string) => Promise<boolean> }) {
   const [mesoText, setMesoText] = useState(() => textOfMeso(d.meso));
   const [shardText, setShardText] = useState(() => String(d.shards));
   // A capture read again fills both fields; while this row is open a pasted picture comes here too.
@@ -161,8 +164,10 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
   // Taking a day out cannot be undone: the button asks once more.
   const [sure, setSure] = useState(false);
   const { meso, shards, over, overMeso, overShards } = heldOf(mesoText, shardText);
-  // The day at its own prices, as the list above shows it (dayHunt): typing a number previews that line.
-  const total = dayHunt({ ...d, meso, shards });
+  // The day at the prices it will be kept with (calc.ts recordAt, as the record panel previews and saves it).
+  const { prices: use, money: total } = recordAt(d.day, today, { meso, shards }, d, prices);
+  // Today corrected after a price change saves the same numbers at the new prices.
+  const same = meso === d.meso && shards === d.shards && use.shardPrice === d.shardPrice && use.fee === d.fee && use.wonPerEok === d.wonPerEok;
   const [mesoId, shardsId, overId] = [useId(), useId(), useId()];
   const run = async (what: "save" | "remove") => {
     // Over a limit, "저장" stays on and takes the focus to the field to fix (a11y audit 2026-12-05 #5).
@@ -214,7 +219,7 @@ function DayEdit({ d, unit, onClose, onSave, onRemove }: { d: HuntDay; unit: Uni
           <Button variant="outline" disabled={busy !== null} onClick={onClose}>
             취소
           </Button>
-          <Button className="min-w-14 font-bold" disabled={busy !== null || (meso === d.meso && shards === d.shards)} onClick={() => run("save")}>
+          <Button className="min-w-14 font-bold" disabled={busy !== null || same} onClick={() => run("save")}>
             {busy === "save" ? <Spinner /> : "저장"}
           </Button>
         </div>

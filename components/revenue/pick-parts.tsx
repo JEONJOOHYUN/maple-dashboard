@@ -3,7 +3,7 @@
 import type { ComponentProps } from "react";
 import { ArrowRight, Check, Search } from "lucide-react";
 import { chip, focus, hoverRing, pickedRing } from "@/components/revenue/styles";
-import { pickWithArrows, tabStop } from "@/components/ui/roving";
+import { radioWiring } from "@/components/ui/roving";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -20,21 +20,12 @@ export const headBtn = cn("h-8 rounded-lg px-1.5 text-[13px] font-bold text-prim
 export const charGrid = "grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4";
 
 export function Tabs({ items, value, onChange, label }: { items: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  const stop = tabStop(items.map((t) => t.id), value);
+  const wire = radioWiring(label, items.map((t) => t.id), value, onChange);
   return (
     // Wraps inside what holds it (an account can have a dozen worlds); never wider than that.
-    // An arrow, Home or End moves to an option and picks it; Tab stops on the picked one only.
-    <div role="radiogroup" aria-label={label} onKeyDown={pickWithArrows} className="flex w-fit max-w-full flex-wrap gap-[3px] rounded-xl bg-muted p-[3px]">
+    <div {...wire.group} className="flex w-fit max-w-full flex-wrap gap-[3px] rounded-xl bg-muted p-[3px]">
       {items.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="radio"
-          aria-checked={value === t.id}
-          tabIndex={t.id === stop ? 0 : -1}
-          onClick={() => onChange(t.id)}
-          className={cn(tab, value === t.id && tabOn)}
-        >
+        <button key={t.id} {...wire.radio(t.id)} className={cn(tab, value === t.id && tabOn)}>
           {t.label}
         </button>
       ))}

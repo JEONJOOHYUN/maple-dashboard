@@ -7,6 +7,7 @@ import { AUCTION_FEE_OPTIONS } from "../boss-split/boss-split-math.ts";
 import { cleanPick } from "../homework/pick.ts";
 import type { Marks, PartyStore } from "./calc.ts";
 import { CATEGORIES, ITEMS } from "./data.ts";
+import { isRecord } from "../utils.ts";
 
 export type Got = { week: string; marks: Marks };
 export type Settings = {
@@ -51,12 +52,11 @@ const PRICE_TEXT = /^[\d.,]{1,16}$/;
 const WEEK = /^\d{4}-\d{2}-\d{2}$/;
 const AUTO_ID = /^[\w-]{1,40}$/;
 
-const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const has = (map: object) => Object.keys(map).length > 0;
 
 /** The entries of `raw` that `value` accepts (it returns undefined for the others), at most MAX_ENTRIES. */
 function cleanMap<T>(raw: unknown, key: (k: string) => boolean, value: (v: unknown, k: string) => T | null | undefined): Record<string, T | null> | undefined {
-  if (!isMap(raw)) return undefined;
+  if (!isRecord(raw)) return undefined;
   const out: Record<string, T | null> = {};
   let n = 0;
   for (const [k, v] of Object.entries(raw)) {
@@ -84,13 +84,13 @@ const priceValue = (v: unknown) => (typeof v !== "string" ? undefined : !v.trim(
  * browser copy with a stray entry still moves to the account). null = not a patch at all.
  */
 export function cleanPatch(raw: unknown): Patch | null {
-  if (!isMap(raw)) return null;
+  if (!isRecord(raw)) return null;
   const out: Patch = {};
   const party = cleanMap(raw.party, (k) => PARTY_KEY.test(k), partyValue);
   if (party) out.party = party;
   const prices = cleanMap(raw.prices, (k) => k in ITEMS, priceValue);
   if (prices) out.prices = prices;
-  if (isMap(raw.marks) && typeof raw.marks.week === "string" && WEEK.test(raw.marks.week))
+  if (isRecord(raw.marks) && typeof raw.marks.week === "string" && WEEK.test(raw.marks.week))
     out.marks = { week: raw.marks.week, set: cleanMap(raw.marks.set, (k) => MARK_KEY.test(k), markValue) ?? {} };
   if ((AUCTION_FEE_OPTIONS as readonly unknown[]).includes(raw.fee)) out.fee = raw.fee as number;
   if (typeof raw.material === "boolean") out.material = raw.material;

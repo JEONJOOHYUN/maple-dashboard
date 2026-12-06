@@ -3,10 +3,12 @@
 import { getMember } from "@/lib/auth/server";
 import { memberAccounts, memberKey } from "@/lib/enhance/member";
 import { tagRow } from "@/lib/homework/server";
-import { allowAttempt } from "@/lib/rate-limit";
+import { memberLimit } from "@/lib/rate-limit";
 
 // 강화 기록 is a public, static page: a visitor without a session never calls these, and a call without one is
 // answered "guest" (the page goes on with the keys kept in the browser).
+
+const counted = memberLimit("enhance");
 
 /** The member's connected NEXON accounts, to pick from in 강화 기록. */
 export async function enhanceAccounts(): Promise<{ id: string; name: string; ok: boolean }[] | "guest" | "failed"> {
@@ -14,7 +16,7 @@ export async function enhanceAccounts(): Promise<{ id: string; name: string; ok:
   if (!member) return "guest";
   // Asked once per opening of the page: 60 in 10 minutes is far above a person. Refused = "failed", which the
   // page already takes as "no accounts to offer" (a pasted key still works).
-  if (!(await allowAttempt([{ name: "enhance:accounts", value: member.id, max: 60, windowSeconds: 600 }]))) return "failed";
+  if (!(await counted("accounts", member.id, 60))) return "failed";
   return (await memberAccounts(member.id)) ?? "failed";
 }
 
@@ -27,7 +29,7 @@ export async function enhanceKey(account: string): Promise<{ key: string } | "gu
   if (!member) return "guest";
   const row = tagRow(account);
   if (row === null) return "failed";
-  if (!(await allowAttempt([{ name: "enhance:key", value: member.id, max: 60, windowSeconds: 600 }]))) return "limited";
+  if (!(await counted("key", member.id, 60))) return "limited";
   const key = await memberKey(member.id, row);
   return key ? { key } : "failed";
 }

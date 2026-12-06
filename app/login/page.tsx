@@ -6,6 +6,8 @@ import { GoogleButton } from "@/components/auth/google-button";
 import { NavIcon } from "@/components/nav-icon";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { NoteList } from "@/components/ui/note-list";
+import { ProblemLine } from "@/components/ui/problem-line";
 import { safeNext } from "@/lib/auth/rules";
 import { getMember } from "@/lib/auth/server";
 import { allNavItems } from "@/lib/nav";
@@ -52,19 +54,15 @@ export default async function LoginPage({ searchParams }: Props) {
             <input type="hidden" name="next" value={back} />
             <GoogleButton />
           </form>
-          {message && (
-            <p role="alert" className="text-[13px] font-semibold text-destructive">
-              {message}
-            </p>
-          )}
-          <ul className="flex list-disc flex-col gap-1 pl-[18px] text-xs leading-relaxed text-muted-foreground">
+          {message && <ProblemLine>{message}</ProblemLine>}
+          <NoteList>
             <li>구글에서 받는 것 = 이메일 · 이름 · 프로필 사진</li>
             <li>
               <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
                 개인정보처리방침
               </Link>
             </li>
-          </ul>
+          </NoteList>
         </section>
 
         {/* The corners and the edge of the tile next to it; the fill stays the quieter one (as on the key screens). */}

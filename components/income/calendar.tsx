@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Segment } from "@/components/ev/ui";
-import { Step, WEEKDAYS, addMonths } from "@/components/ui/calendar-step";
+import { Segment } from "@/components/ev/segment";
+import { MonthStepper, WeekdayRow } from "@/components/ui/calendar-step";
 import { Digits } from "@/components/ui/digits";
 import { useDayKeys } from "@/components/ui/roving";
-import { clampMonth, monthCells, monthSteps } from "@/lib/days";
+import { monthCells, monthDay } from "@/lib/days";
 import { NO_PARTS, bestDays, bossOf, cumulative, huntOf, monthLast, monthOf, totalOf, yearMonths, type HuntDay, type Money, type Parts, type View } from "@/lib/income/calc";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
@@ -21,10 +20,6 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "all", label: "전체" },
   { id: "hunt", label: "사냥" },
   { id: "boss", label: "보스" },
-];
-const MODES: { id: "month" | "year"; label: string }[] = [
-  { id: "month", label: "월" },
-  { id: "year", label: "년" },
 ];
 const SPANS = [
   { id: "10", label: "10일" },
@@ -94,11 +89,8 @@ export function Calendar({
   const firstMonth = first && monthOf(first) < last ? monthOf(first) : last;
   const [ym, setYm] = useState(last);
   const [sel, setSel] = useState(today);
-  const [year, mon] = ym.split("-").map(Number);
+  const year = Number(ym.slice(0, 4));
   useEffect(() => onShow(year), [year, onShow]);
-
-  const { canBack, canNext, step } = monthSteps(ym, mode, firstMonth, last);
-  const move = (n: number) => setYm(clampMonth(addMonths(ym, n * step), firstMonth, last));
 
   const cells = useMemo(() => monthCells(ym), [ym]);
   const months = useMemo(() => yearMonths(table, year), [table, year]);
@@ -129,32 +121,20 @@ export function Calendar({
   return (
     <div className="grid items-stretch gap-2 min-[1200px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <section className="flex min-w-0 flex-col gap-3 tile p-[18px]">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex items-center gap-2">
-            <Step label={mode === "month" ? "이전 달" : "이전 해"} disabled={!canBack} onClick={() => move(-1)}>
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </Step>
-            {/* One width for every month and centred in it: the next button stays under the pointer while stepping. */}
-            <h2 className="min-w-[7.5rem] text-center font-num text-[15px] font-bold whitespace-nowrap">
-              <Digits>{mode === "month" ? `${year}년 ${mon}월` : `${year}년`}</Digits>
-            </h2>
-            <Step label={mode === "month" ? "다음 달" : "다음 해"} disabled={!canNext} onClick={() => move(1)}>
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </Step>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Segment label="보여 줄 수익" value={view} onChange={setView} options={VIEWS} className="w-[168px]" />
-            <Segment label="달력 단위" value={mode} onChange={setMode} options={MODES} className="w-[112px]" />
-          </div>
-        </div>
+        <MonthStepper
+          ym={ym}
+          mode={mode}
+          first={firstMonth}
+          last={last}
+          onMonth={setYm}
+          onMode={setMode}
+          titleClassName="min-w-[7.5rem]"
+          aside={<Segment label="보여 줄 수익" value={view} onChange={setView} options={VIEWS} className="w-[168px]" />}
+        />
 
         {mode === "month" ? (
           <>
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
-              {WEEKDAYS.map((d) => (
-                <span key={d}>{d}</span>
-              ))}
-            </div>
+            <WeekdayRow />
             <MonthGrid ym={ym} cells={cells} table={table} view={view} unit={unit} sel={sel} today={today} onPick={setSel} />
             {/* A phone's cell holds the sum only: what the chosen day is made of goes under the calendar. */}
             <div className="grid grid-cols-2 gap-2 rounded-[10px] bg-muted px-3 py-2.5 text-xs sm:hidden">
@@ -218,7 +198,7 @@ export function Calendar({
           {best.map((b) => ({ ...b, pairs: detail(b.parts) })).map((b) => (
             <div key={b.day} className="flex min-h-10 items-center gap-2.5 border-t border-border">
               <span className="w-11 shrink-0 font-num text-[13px] text-muted-foreground">
-                <Digits>{`${Number(b.day.slice(5, 7))}/${dateOf(b.day)}`}</Digits>
+                <Digits>{monthDay(b.day)}</Digits>
               </span>
               {/* Room between the two, no dot: each begins with its name. */}
               <span className="flex min-w-0 flex-1 gap-3 overflow-hidden text-[13px] whitespace-nowrap text-muted-foreground" data-tip={b.pairs.map((pair) => pair.join(" ")).join(" · ")}>

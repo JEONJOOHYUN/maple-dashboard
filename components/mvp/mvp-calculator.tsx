@@ -9,8 +9,8 @@ import { Field } from "@/components/mvp/field";
 import { BOUTIQUE_OPEN_ID, CREDIT_PCT, MVP_METHODS, type CREDIT_SHOP, type MVP_ITEMS } from "@/lib/ev/defaults";
 import { creditShop, market as marketNow, mvpItems, type Market as Rates } from "@/lib/site-values/values";
 import { useSiteValues } from "@/components/site-values";
-import { weekdayLetter } from "@/lib/days";
-import { DAY, addDays, weekId } from "@/lib/kst";
+import { monthDay, weekdayLetter } from "@/lib/days";
+import { DAY, addDays } from "@/lib/kst";
 import { ticketsPer10 } from "@/lib/mvp/boutique";
 import {
   MVP_TIERS,
@@ -26,14 +26,16 @@ import {
   type MvpTier,
   type Route,
 } from "@/lib/mvp/mvp";
-import { useNow } from "@/lib/use-now";
+import { useHydrated, useNow, useWeek } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { fullOf, isSparse, sparseOf } from "@/lib/mvp/saved";
 import { ZEBRA_HEAD, ZEBRA_ROW, ZEBRA_SCROLL, ZEBRA_TABLE } from "@/components/ui/zebra";
 import { Reveal, useReveal } from "@/components/ui/reveal";
 import { LEAVE_MS, useSelfGlide } from "@/components/ui/glide";
 import { Digits } from "@/components/ui/digits";
-import { pickWithArrows, tabStop } from "@/components/ui/roving";
+import { radioWiring } from "@/components/ui/roving";
+import { StatTile } from "@/components/ui/stat-tile";
+import { EmptyLine } from "@/components/ui/empty-line";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
@@ -45,8 +47,7 @@ import { useDropFocus } from "@/components/ui/focus-after";
 const man = (won: number) => `${(Math.round(won / 1000) / 10).toLocaleString("ko-KR")}만`;
 const won = (v: number) => `${koreanUnits(v, Infinity)}원`;
 const num = (v: number) => koreanUnits(v, Infinity);
-const md = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
-const mdw = (day: string) => `${md(day)}(${weekdayLetter(day)})`;
+const mdw = (day: string) => `${monthDay(day)}(${weekdayLetter(day)})`;
 
 /** price = auction price in 억, or one 부티크 티켓 in 만 on the opened 부티크 기프트 row. */
 type Item = { id: string; name: string; cash: string; price: string };
@@ -140,12 +141,10 @@ function TierDot({ tier }: { tier: MvpTier | null }) {
 
 function Stat({ label, big, sub, accent }: { label: string; big: ReactNode; sub: ReactNode; accent?: boolean }) {
   return (
-    // The corners and the edge of the tile next to it; the accent one keeps its orange border on the same corners.
-    <div className={cn("flex min-w-0 flex-col gap-1 px-4 py-3.5", accent ? "rounded-[1rem] border border-primary bg-primary-soft" : "tile")}>
-      <span className={cn("text-xs", accent ? "font-semibold text-primary-text" : "text-muted-foreground")}>{label}</span>
+    <StatTile label={label} accent={accent}>
       <b className="flex items-center gap-2 text-[22px] leading-tight">{big}</b>
       <span className="text-xs text-muted-foreground">{sub}</span>
-    </div>
+    </StatTile>
   );
 }
 
@@ -160,18 +159,13 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Toggle<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  const stop = tabStop(options.map((o) => o.id), value);
+  const wire = radioWiring(label, options.map((o) => o.id), value, onChange);
   return (
-    // An arrow, Home or End moves to an option and picks it; Tab stops on the picked one only.
-    <span role="radiogroup" aria-label={label} onKeyDown={pickWithArrows} className="inline-flex gap-1">
+    <span {...wire.group} className="inline-flex gap-1">
       {options.map((o) => (
         <button
           key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          tabIndex={o.id === stop ? 0 : -1}
-          onClick={() => onChange(o.id)}
+          {...wire.radio(o.id)}
           // The `after` box makes the 32px option as tall as its 40px field to the finger.
           className={cn(
             "relative h-8 rounded-lg px-3 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1",
@@ -188,7 +182,8 @@ function Toggle<T extends string>({ value, options, onChange, label }: { value: 
 /**
  * What the page works out from the saved numbers alone: the grade, what to pay, how to charge it and the three ways to
  * sell it back. None of it depends on the clock, so it is worked out again only when the numbers change: sellRoute is
- * a knapsack (up to 6 million states), and the page re-renders every 30 s for its countdown (useNow).
+ * a knapsack (up to 6 million states). Only the countdown (DeadlineLeft) follows the 30 s clock; the page itself moves
+ * with the week.
  */
 function saleOf(s: Settings, rates: Rates) {
   // Grade from the two numbers people know: the 13-week total and the week that drops out next Thursday.
@@ -233,8 +228,20 @@ function saleOf(s: Settings, rates: Rates) {
   return { base, above, target, pay, afterTier, methods, plan, market, items, shop, routes };
 }
 
+/** Time left to this week's close: the one part of the page that follows the 30 s clock. */
+function DeadlineLeft() {
+  const left = msToDeadline(useNow());
+  const days = Math.floor(left / DAY);
+  const hours = Math.floor((left % DAY) / 3600_000);
+  const mins = Math.floor((left % 3600_000) / 60_000);
+  // It changes by the minute: digits of one width, so the line does not shift.
+  return <Digits>{days > 0 ? `${days}일 ${hours}시간` : `${hours}시간 ${mins}분`}</Digits>;
+}
+
 export function MvpCalculator() {
-  const now = useNow();
+  // Not before the browser has taken over: the server render and the first paint show only the placeholder below.
+  const ready = useHydrated();
+  const current = useWeek();
   // New shape (2026-11-09 restructure) under a new key so old saved numbers do not mix in.
   const values = useSiteValues();
   const cash = mvpItems(values);
@@ -247,8 +254,6 @@ export function MvpCalculator() {
 
   // Kept between renders (the stored text and the defaults are), so the sale below is worked out only when they change.
   const s = useMemo(() => settingsOf(stored, defaults, cash), [stored, defaults, cash]);
-  // Not before the clock is known: the server render and the first paint show only the placeholder below.
-  const ready = now !== 0;
   const sale = useMemo(() => (ready ? saleOf(s, rates) : null), [ready, s, rates]);
   const boutique = useReveal(s.boutiqueShow, LEAVE_MS);
   // A row cannot be given a height: the box inside its one cell is, and the row follows it.
@@ -257,22 +262,17 @@ export function MvpCalculator() {
   const dropFocus = useDropFocus();
   const update = (patch: Partial<Settings>) => setStored((prev: unknown) => sparseOf({ ...settingsOf(prev, defaults, cash), ...patch }, defaults));
 
-  if (now === 0) {
+  if (!ready) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="MVP 계산기" description="등급 = 최근 13주 결제 합계 · 수요일 23:59 마감, 목요일 반영" />
-        <div className="h-40 animate-pulse rounded-lg bg-muted" />
+        <div className="h-40 motion-safe:animate-pulse rounded-lg bg-muted" />
       </div>
     );
   }
 
-  const current = weekId(now);
   const { base, above, target, pay, afterTier, methods, plan, market, items, shop, routes } = sale!;
   const nextThu = addDays(current, 7);
-  const left = msToDeadline(now);
-  const days = Math.floor(left / DAY);
-  const hours = Math.floor((left % DAY) / 3600_000);
-  const mins = Math.floor((left % 3600_000) / 60_000);
   const net = (r: Route) => plan.pay - r.won;
   const best = routes[0];
 
@@ -375,8 +375,7 @@ export function MvpCalculator() {
           label="이번 주 마감까지"
           big={
             <span className="font-num">
-              {/* It changes by the minute: digits of one width, so the line does not shift. */}
-              <Digits>{days > 0 ? `${days}일 ${hours}시간` : `${hours}시간 ${mins}분`}</Digits>
+              <DeadlineLeft />
             </span>
           }
           sub={`${mdw(addDays(current, 6))} 23:59`}
@@ -770,7 +769,7 @@ export function MvpCalculator() {
           )}
         </div>
         {pay === 0 ? (
-          <p className="rounded-[1rem] border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground">위에서 결제 금액 선택</p>
+          <EmptyLine className="rounded-[1rem] border border-dashed border-border px-4">위에서 결제 금액 선택</EmptyLine>
         ) : (
           <div className="grid gap-2 md:grid-cols-3">
             {routes.map((r) => {

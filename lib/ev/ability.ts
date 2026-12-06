@@ -1954,15 +1954,3 @@ export function valueChance(
     ) / 1e9
   );
 }
-
-/**
- * Abyss circulators to also reach the wanted values. A circulator rerolls the values of all three lines and keeps
- * options and grades. When the options are done the values are already random, so the chance they are all fine
- * is P and the expected circulators are (1 − P) ÷ P. (Not 1 ÷ P: that counts one more.)
- */
-export function circulatorCount(
-  lines: { key: AbilityKey; grade: "legendary" | "unique"; goal: number }[],
-): { p: number; count: number } {
-  const p = lines.reduce((s, l) => s * valueChance(l.key, l.grade, l.goal), 1);
-  return { p, count: p > 0 ? (1 - p) / p : Infinity };
-}

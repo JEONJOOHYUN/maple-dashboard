@@ -54,6 +54,17 @@ export async function allowAttempt(limits: Limit[], { ifDown = "refuse" }: { ifD
   }
 }
 
+/** The window of every per-member limit of the member pages. */
+export const TEN_MINUTES = 600;
+
+/**
+ * A member's calls of one page (`scope`): `count(what, memberId, max)` counts one against `<scope>:<what>` in ten
+ * minutes. The name is the database counter's key: renaming one starts a new count.
+ */
+export function memberLimit(scope: string) {
+  return (what: string, memberId: string, max: number) => allowAttempt([{ name: `${scope}:${what}`, value: memberId, max, windowSeconds: TEN_MINUTES }]);
+}
+
 /**
  * Takes back what one allowAttempt() counted for `limit`, for an attempt that turned out to cost nothing (an answer
  * that came from the cache). Best effort: a failure only leaves the attempt counted.

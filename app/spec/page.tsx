@@ -47,10 +47,10 @@ async function view(name: string): Promise<SpecView> {
   try {
     const got = await getSpec(name);
     // A result made before this request came from the cache and cost NEXON nothing. A "not found" stays counted
-    // (it carries no time, and finding out cost a call).
+    // (finding out cost a call).
     if (got.ok && got.at < asked) await giveBack(limit);
     if (!got.ok) return { kind: "notFound", name };
-    return { kind: "result", result: got.result, at: got.at, asOf: got.asOf, optimizer: optimizerLink(got.result.name) };
+    return { kind: "result", result: got.result, at: got.at, asOf: got.asOf, missing: got.missing, optimizer: optimizerLink(got.result.name) };
   } catch (e) {
     return lookupFailure(e, name, "spec-check");
   }

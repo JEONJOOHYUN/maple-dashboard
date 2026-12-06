@@ -8,33 +8,26 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { readAllPages } from "@/lib/supabase-pages";
 import { cleanName, confirms, fillOf, type Dict, type ReportItem, type SavedFact } from "./dict";
 
 export const ITEM_DICT_TAG = "item-dict";
-const PAGE = 1000;
-/** Rows read at most (PostgREST answers 1,000 a call). Far above what the game has; a guard, not a target. */
-const MAX_ROWS = 50_000;
+/** Dictionary rows read at most (PostgREST answers 1,000 a call). Far above what the game has; a guard, not a target. */
+const MAX_DICT = 50_000;
 
 const loadAll = unstable_cache(
   async (): Promise<Dict> => {
+    // Read with the visitor key on purpose: its row policy (migration 020) only lets through rows that are not
+    // blocked and are confirmed or admin-checked, and that key cannot see first_by or confirmed at all. So this
+    // copy, which every visitor is served, never holds a row only one address has vouched for.
+    const read = await readAllPages((from, to) => supabase.from("item_dict").select("name, level, icon, part").order("name").range(from, to), { max: MAX_DICT });
+    // A thrown error is not cached: the next lookup asks again.
+    if (read.rows === null) throw read.error;
     const out: Dict = {};
-    for (let from = 0; from < MAX_ROWS; from += PAGE) {
-      // Read with the visitor key on purpose: its row policy (migration 020) only lets through rows that are not
-      // blocked and are confirmed or admin-checked, and that key cannot see first_by or confirmed at all. So this
-      // copy, which every visitor is served, never holds a row only one address has vouched for.
-      const { data, error } = await supabase
-        .from("item_dict")
-        .select("name, level, icon, part")
-        .order("name")
-        .range(from, from + PAGE - 1);
-      // A thrown error is not cached: the next lookup asks again.
-      if (error) throw error;
-      for (const row of data ?? []) {
-        // A name no report could carry (a key of every object, a control character) never reaches a browser.
-        if (cleanName(row.name) !== row.name) continue;
-        out[row.name as string] = { level: row.level as number, icon: row.icon as string, part: row.part as string };
-      }
-      if (!data || data.length < PAGE) break;
+    for (const row of read.rows) {
+      // A name no report could carry (a key of every object, a control character) never reaches a browser.
+      if (cleanName(row.name) !== row.name) continue;
+      out[row.name as string] = { level: row.level as number, icon: row.icon as string, part: row.part as string };
     }
     return out;
   },
@@ -144,19 +137,9 @@ export async function saveDict(items: ReportItem[], by: string): Promise<{ chang
  * read (the database is away, or migration 020 has not run).
  */
 export async function unconfirmedNames(): Promise<string[] | null> {
-  const out: string[] = [];
-  for (let from = 0; from < MAX_ROWS; from += PAGE) {
-    const { data, error } = await supabaseAdmin()
-      .from("item_dict")
-      .select("name")
-      .eq("confirmed", false)
-      .is("checked_at", null)
-      .eq("blocked", false)
-      .order("name")
-      .range(from, from + PAGE - 1);
-    if (error) return null;
-    for (const row of data ?? []) out.push(row.name as string);
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
+  const { rows } = await readAllPages(
+    (from, to) => supabaseAdmin().from("item_dict").select("name").eq("confirmed", false).is("checked_at", null).eq("blocked", false).order("name").range(from, to),
+    { max: MAX_DICT },
+  );
+  return rows && rows.map((row) => row.name as string);
 }

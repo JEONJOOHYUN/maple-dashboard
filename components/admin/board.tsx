@@ -8,6 +8,8 @@ import { DictSection, FIELD_BAD, FIELD_ON } from "@/components/admin/dict-sectio
 import { ItemSearch, Pic, type RowHit } from "@/components/admin/item-search";
 import { NumberField, Segment, parseNum } from "@/components/ev/ui";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { EmptyLine } from "@/components/ui/empty-line";
+import { NOT_SAVED, ProblemLine } from "@/components/ui/problem-line";
 import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { plainName } from "@/lib/enhance/dict";
@@ -168,7 +170,7 @@ const ADMIN_PROBLEMS = {
   notMember: "그 이메일로 로그인한 회원이 없음 → 먼저 구글 로그인을 한 번",
   already: "이미 관리자",
   last: "주인은 뺄 수 없음",
-  failed: "저장 못 함 → 잠시 뒤 다시",
+  failed: NOT_SAVED,
 };
 
 const tile = "flex scroll-mt-4 flex-col gap-3 tile px-4 py-4 sm:px-5";
@@ -550,7 +552,7 @@ export function AdminBoard({
           <Head className="min-w-0 flex-1 basis-60" title="아이템 노작값" sub={`억 메소 · ${itemCount}개`} right={age("items")} below="기댓값 계산기 · 강화 기록 · 보스 수익 보상 가격이 같이 씀" />
           <ItemSearch rows={searchRows} dict={dict} onGo={goRow} onDict={goDict} onFilter={setFilter} />
         </div>
-        {q && shownGroups.length === 0 && shownSets.length === 0 && shownRewards.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">“{filter}”가 든 줄 없음</p>}
+        {q && shownGroups.length === 0 && shownSets.length === 0 && shownRewards.length === 0 && <EmptyLine>“{filter}”가 든 줄 없음</EmptyLine>}
         {shownGroups.map((g) => (
           <Group key={g.level} label={`${g.level}제`}>
             {g.rows.map(({ cell, img }) => itemLine(cell, img, "노작값"))}
@@ -647,7 +649,7 @@ export function AdminBoard({
             )
           )}
           {problem && (
-            <p role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-semibold text-destructive">
+            <ProblemLine className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {PROBLEMS[problem]}
               {(problem === "stale" || problem === "invalid") && (
                 <button
@@ -661,7 +663,7 @@ export function AdminBoard({
                   새로 고침
                 </button>
               )}
-            </p>
+            </ProblemLine>
           )}
         </div>
       )}
@@ -671,7 +673,7 @@ export function AdminBoard({
           <DialogTitle className="font-bold">고친 기록</DialogTitle>
           <DialogDescription className="sr-only">누가 언제 무엇을 고쳤는지, 최근 것부터</DialogDescription>
           {history.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-muted-foreground">아직 고친 기록 없음</p>
+            <EmptyLine>아직 고친 기록 없음</EmptyLine>
           ) : (
             <ul className="flex flex-col" data-clarity-mask="true">
               {history.map((row) => (
@@ -776,11 +778,7 @@ function AdminList({ admins, me }: { admins: AdminRow[]; me: { id: string; owner
       ) : (
         <p className="border-t border-border pt-3 text-xs text-muted-foreground">관리자를 넣고 빼는 것은 주인만</p>
       )}
-      {said.bad && (
-        <p role="alert" className="text-[13px] font-semibold text-destructive">
-          {ADMIN_PROBLEMS[said.bad]}
-        </p>
-      )}
+      {said.bad && <ProblemLine>{ADMIN_PROBLEMS[said.bad]}</ProblemLine>}
       {said.done && (
         <p role="status" className="text-[13px] font-bold">
           {said.done}

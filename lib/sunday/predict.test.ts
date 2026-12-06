@@ -3,7 +3,7 @@ import { test } from "node:test";
 import benefits from "./data/benefits.json" with { type: "json" };
 import { BUNDLES, bundleOf } from "./bundles.ts";
 import { SUNDAYS, addWeeks, dateLabel, upcomingSunday } from "./history.ts";
-import { BACKTEST_HITS, SEASON_PATCHES, bigDayWindow, predictSunday, seasonCall, shownPicks, sundayAfter, themesOf } from "./predict.ts";
+import { BACKTEST_HITS, SEASON_PATCHES, apart, bigDayWindow, predictSunday, seasonCall, shownPicks, sundayAfter } from "./predict.ts";
 
 const groupOf = new Map(benefits.map((b) => [b.name, b.group]));
 
@@ -84,11 +84,12 @@ test("big day is unlikely right after one", () => {
   assert.ok(p.themes.hunt > p.themes.starforce);
 });
 
-test("themes of recorded weeks", () => {
-  const w = (d: string) => SUNDAYS.find((x) => x.date === d)!;
-  assert.deepEqual(themesOf(w("2026-11-01")), ["starforce"]); // shining
-  assert.deepEqual(themesOf(w("2026-11-08")), ["hunt"]); // treasure hunter + monster park
-  assert.deepEqual(themesOf(w("2026-10-11")), ["starforce", "enhance"]); // ability + destroy -30%
+test("shining and miracle never share a Sunday: the one away longer keeps it", () => {
+  assert.deepEqual(apart("2026-12-13", "2027-01-03", "2026-11-01", "2026-11-22"), { shining: "2026-12-13", miracle: "2027-01-03" });
+  // Miracle away longer (last 10-04 vs shining 11-01): miracle keeps 12-13, shining a week later.
+  assert.deepEqual(apart("2026-12-13", "2026-12-13", "2026-11-01", "2026-10-04"), { shining: "2026-12-20", miracle: "2026-12-13" });
+  // Shining away longer: shining keeps it.
+  assert.deepEqual(apart("2026-12-13", "2026-12-13", "2026-10-04", "2026-11-01"), { shining: "2026-12-13", miracle: "2026-12-20" });
 });
 
 test("Korea-time week helpers", () => {

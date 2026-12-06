@@ -9,6 +9,7 @@ import { FindRow, FindToggle, drawnFinder, type Finder } from "@/components/ev/f
 import {
   Chip,
   Label,
+  LuckBox,
   NumberField,
   Panel,
   RESULT_SHELL,
@@ -693,9 +694,11 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
             )}
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Box
-              k="명성치"
-              v={fameText(view.fame)}
+            <LuckBox
+              onPage
+              compact
+              label="명성치"
+              value={fameText(view.fame)}
               sub={
                 have > 0
                   ? have >= view.fame
@@ -706,20 +709,26 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
                     : "평균"
               }
             />
-            <Box
-              k="재설정 메소"
-              v={view.meso > 0 ? eok(view.meso) : "없음"}
+            <LuckBox
+              onPage
+              compact
+              label="재설정 메소"
+              value={view.meso > 0 ? eok(view.meso) : "없음"}
               sub={view.meso > 0 ? METHOD_NAME.advanced : `${METHOD_NAME.fame}만`}
             />
-            <Box
-              k="재설정 횟수"
-              v={count(view.resets)}
+            <LuckBox
+              onPage
+              compact
+              label="재설정 횟수"
+              value={count(view.resets)}
               // Miracle circulators only show up when they are cheap enough to be worth it.
               sub={view.miracle >= 0.05 ? `+ 미라클 ${circN(view.miracle)}` : "평균"}
             />
-            <Box
-              k="서큘레이터"
-              v={circN(view.circ)}
+            <LuckBox
+              onPage
+              compact
+              label="서큘레이터"
+              value={circN(view.circ)}
               sub={
                 shown.mode === "l1u2"
                   ? shown.blackHeld + shown.chaosHeld > 0
@@ -1110,20 +1119,6 @@ function GoalLine({ legend, label, value }: { legend: boolean; label: string; va
         </span>
         {value}
       </label>
-    </div>
-  );
-}
-
-function Box({ k, v, sub }: { k: string; v: string; sub: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 tile p-3">
-      <span className="text-[11px] text-muted-foreground">{k}</span>
-      <b data-tip={v} className="truncate font-num text-base">
-        <Digits>{v}</Digits>
-      </b>
-      <span data-tip={sub} className="truncate text-[11px] text-muted-foreground">
-        {sub}
-      </span>
     </div>
   );
 }

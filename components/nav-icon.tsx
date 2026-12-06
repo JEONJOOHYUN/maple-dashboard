@@ -26,8 +26,12 @@ export const hasArt = (slug: string) => Object.hasOwn(ART, slug);
 
 export function NavIcon({ slug, icon, className }: { slug: string; icon?: LucideIcon; className?: string }) {
   if (hasArt(slug)) {
-    // eslint-disable-next-line @next/next/no-img-element -- a small SVG of our own, shown as it is
-    return <img src={ART[slug].src} alt="" className={cn("shrink-0", className)} />;
+    // Lazy and low priority: React then does not preload it in the head (the menu is hidden below lg, where it would
+    // never show), and it does not compete with the page. Every caller sizes it with a size-* class, so nothing moves.
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- a small SVG of our own, shown as it is
+      <img src={ART[slug].src} alt="" loading="lazy" fetchPriority="low" decoding="async" className={cn("shrink-0", className)} />
+    );
   }
   const Icon = icon ?? Construction;
   return <Icon className={cn("shrink-0", className)} aria-hidden="true" />;

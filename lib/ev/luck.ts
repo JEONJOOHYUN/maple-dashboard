@@ -136,7 +136,7 @@ const kept = new Map<string, number | null>();
  * A drawn share, kept per record (`at` names the piece and what it holds): switching periods and events reuses it
  * instead of drawing again.
  */
-export function keptShare(at: string, work: () => number | null): number | null {
+function keptShare(at: string, work: () => number | null): number | null {
   if (!kept.has(at)) {
     if (kept.size > 4000) kept.clear();
     kept.set(at, work());

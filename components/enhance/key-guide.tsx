@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { Digits } from "@/components/ui/digits";
 import { SwapLabel } from "@/components/ui/swap-icon";
+import { copyText, useFlash } from "@/lib/clipboard";
 
 // The order of NEXON's own registration page (마이 페이지 → 애플리케이션 등록, seen 2026-11-12).
 const STEPS = [
@@ -42,27 +43,23 @@ const FILL: { label: string; value: string; copy: boolean }[] = [
 const FILL_STEP = 2;
 
 function CopyButton({ label, text }: { label: string; text: string }) {
-  const [done, setDone] = useState(false);
+  const [done, flashDone] = useFlash();
   return (
     <button
       type="button"
       aria-label={`${label} 복사`}
       onClick={() => {
         // Blocked clipboards (some in-app browsers) just leave the text to be selected by hand.
-        navigator.clipboard?.writeText(text).then(
-          () => {
-            setDone(true);
-            setTimeout(() => setDone(false), 1500);
-          },
-          () => {}
-        );
+        void copyText(text).then((ok) => {
+          if (ok) flashDone(true);
+        });
       }}
       // The `after` box widens the 28px button to the finger without touching the copy button of the next row.
       className="relative inline-flex h-7 items-center rounded-md tile-edge bg-background pr-2 pl-1.5 text-[11px] font-semibold whitespace-nowrap text-foreground outline-none after:absolute after:-inset-x-2 after:-inset-y-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
     >
       {/* Both states sit on top of each other: the button, and the grid column it is in, keep one width. */}
       <SwapLabel
-        on={done}
+        on={done !== null}
         className="[&>span]:gap-1"
         from={
           <>

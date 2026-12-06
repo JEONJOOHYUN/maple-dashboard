@@ -15,6 +15,8 @@ import { PageHeader } from "@/components/page-header";
 import { SPEC_DESCRIPTION, SearchBar, useRecent } from "@/components/spec/search-bar";
 import { SpecTabs } from "@/components/spec/spec-tabs";
 import { Spinner } from "@/components/ui/spinner";
+import { StatTile } from "@/components/ui/stat-tile";
+import { EmptyLine } from "@/components/ui/empty-line";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import type { Tier } from "@/lib/spec/check";
 import { whatText } from "@/lib/spec/what-text";
@@ -93,15 +95,6 @@ function Pill({ cell }: { cell: Cell }) {
     >
       {cell.text}
     </span>
-  );
-}
-
-function Stat({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1 tile px-4 py-3.5", className)}>
-      <span className="text-xs break-keep text-muted-foreground">{label}</span>
-      {children}
-    </div>
   );
 }
 
@@ -380,7 +373,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
   return (
     <section className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat label={`${guild.name} · ${guild.world} Lv.${guild.level}`} className="col-span-2 sm:col-span-1">
+        <StatTile label={`${guild.name} · ${guild.world} Lv.${guild.level}`} labelClassName="break-keep" className="col-span-2 sm:col-span-1">
           <span className="flex items-baseline justify-between gap-2">
             {/* Players; the in-game member count is accounts, and one player can hold several (가몽: 122 · 137 · 366). */}
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
@@ -395,16 +388,16 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
               </Link>
             )}
           </span>
-        </Stat>
-        <Stat label="놓친 스킬 있는 본캐">
+        </StatTile>
+        <StatTile label="놓친 스킬 있는 본캐" labelClassName="break-keep">
           <span className="flex flex-wrap items-baseline gap-x-2">
             <b className="text-[22px] leading-tight text-primary-text">{n(missingMains)}명</b>
             <span className="text-[13px] text-muted-foreground">부캐 포함 {n(missingAll)}캐릭</span>
           </span>
-        </Stat>
-        <Stat label="본캐가 가장 많이 놓침">
+        </StatTile>
+        <StatTile label="본캐가 가장 많이 놓침" labelClassName="break-keep">
           <b className="text-[15px] leading-snug break-keep">{top.length ? top.map((c) => `${c} ${n(counts[c])}`).join(" · ") : "없음"}</b>
-        </Stat>
+        </StatTile>
       </div>
 
       {asOf && <p className="px-0.5 text-xs font-semibold text-primary-text">{asOfLabel(asOf)}</p>}
@@ -531,7 +524,7 @@ function GuildResult({ guild, pieces, others }: { guild: GuildInfo; pieces: Prom
           </tbody>
         </table>
         {!shown.length && (
-          <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">{loading ? "확인된 길드원부터 여기에 나옴" : "해당하는 길드원 없음"}</p>
+          <EmptyLine className="px-4 py-8">{loading ? "확인된 길드원부터 여기에 나옴" : "해당하는 길드원 없음"}</EmptyLine>
         )}
       </div>
 

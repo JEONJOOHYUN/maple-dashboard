@@ -5,7 +5,7 @@ import { LUCK_LEVELS, triesAt } from "@/lib/ev/luck";
 import { koreanUnits } from "@/lib/format";
 import { caretAfter, cleanNumberText, forwardDeleteText, groupDigits, keptBefore } from "@/lib/number-text";
 import { Digits } from "@/components/ui/digits";
-import { pickWithArrows, tabStop } from "@/components/ui/roving";
+import { SwitchTrack } from "@/components/ui/switch";
 import { extraTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
@@ -69,94 +69,9 @@ export function Chip({
   );
 }
 
-/**
- * The dark note that shows over a control on hover or keyboard focus, hidden until then: the caller places it and says
- * which hover or focus shows it (a group-…:opacity-100).
- */
-export const HINT_BUBBLE =
-  "pointer-events-none absolute z-10 rounded-md bg-foreground px-2 py-1 text-[11px] font-medium whitespace-nowrap text-background opacity-0 shadow-sm transition-opacity duration-150 ease-out";
-
-/**
- * Segmented control (tabs inside a muted track). `hint` = a short note shown above the option on mouse hover or
- * keyboard focus (user, 2026-11-16); neither exists on a phone, so anything a phone needs stays on screen.
- * A `disabled` option cannot be picked and says so (dimmed, no hover, no press).
- */
-export function Segment<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-  className,
-}: {
-  value: T;
-  options: { id: T; label: ReactNode; hint?: string; disabled?: boolean }[];
-  onChange: (id: T) => void;
-  label: string;
-  className?: string;
-}) {
-  // One stop for Tab, as a group of radios is: the picked option, or the first that can be picked.
-  const stop = tabStop(options.filter((o) => !o.disabled).map((o) => o.id), value);
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={pickWithArrows}
-      className={cn("grid gap-0.5 rounded-xl bg-muted p-1", className)}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      {options.map((o, i) => {
-        const on = value === o.id;
-        const props = {
-          type: "button" as const,
-          role: "radio",
-          "aria-checked": on,
-          tabIndex: o.id === stop ? 0 : -1,
-          disabled: o.disabled,
-          onClick: () => onChange(o.id),
-          className: cn(
-            "h-[34px] min-w-0 truncate rounded-lg text-[13px] transition-[background-color,color,box-shadow,scale] duration-150 ease-out enabled:active:scale-[0.96] disabled:opacity-40",
-            // The transparent border is the pill's edge where shadows are not drawn (forced colours); it takes its 1px
-            // from the padding, so the words have the same room picked or not.
-            on ? "border border-transparent bg-card px-[7px] font-bold text-foreground shadow-tile" : "px-2 text-muted-foreground enabled:hover:text-foreground"
-          ),
-        };
-        const content = (
-          <>
-            {o.label}
-            {o.hint && <span className="sr-only">, {o.hint}</span>}
-          </>
-        );
-        // A label that is cut can still be read whole.
-        if (!o.hint)
-          return (
-            <button key={o.id} {...props} data-tip={typeof o.label === "string" ? o.label : undefined}>
-              {content}
-            </button>
-          );
-        // The hint is plain CSS, shown under the pointer and on keyboard focus. Not the shared Tooltip: this file is
-        // on every calculator page, and the popup library behind that part put 32KB (compressed) on the two pages that
-        // did not have it (MVP · 핀볼). Outside the button (it truncates), pinned to the track's edge at either end.
-        return (
-          <span key={o.id} className="group/seg relative flex min-w-0">
-            <button {...props} className={cn(props.className, "flex-1")}>
-              {content}
-            </button>
-            <span
-              aria-hidden="true"
-              className={cn(
-                HINT_BUBBLE,
-                "bottom-full mb-1.5 group-focus-within/seg:opacity-100 group-hover/seg:opacity-100",
-                i === 0 ? "left-0" : i === options.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"
-              )}
-            >
-              {o.hint}
-            </span>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
+// Kept here so the calculators' imports stand: the segmented control lives in its own file, for the pages that need
+// only it (no number fields, luck rows and their libraries).
+export { HINT_BUBBLE, Segment } from "@/components/ev/segment";
 
 export function Switch({ on, onChange, label, note }: { on: boolean; onChange: (on: boolean) => void; label: string; note?: string }) {
   return (
@@ -168,9 +83,7 @@ export function Switch({ on, onChange, label, note }: { on: boolean; onChange: (
       // tile-edge has a 1px border: the padding is 1px less each way, so the switch keeps its size.
       className="press-static flex w-full items-center gap-3 rounded-lg tile-edge bg-background px-[11px] py-[9px] text-left hover:shadow-tile-hover"
     >
-      <span className={cn("flex h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors", on ? "bg-primary" : "bg-border shadow-[inset_0_0_0_1px_var(--control)]")}>
-        <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on ? "translate-x-4" : "ring-1 ring-control")} />
-      </span>
+      <SwitchTrack on={on} tone="border" />
       <span className="flex min-w-0 flex-col gap-0.5">
         <b className="text-[13px]">{label}</b>
         {note && <span className="text-[11px] leading-snug text-muted-foreground">{note}</span>}
@@ -304,20 +217,44 @@ export function LuckRow({ p, cap = 0, cost, unit = "번" }: { p: number; cap?: n
   );
 }
 
-/** `onPage`: the box stands on the page itself, not inside a tile, so it is a tile of its own instead of a well. */
-export function LuckBox({ label, value, sub, onPage }: { label: string; value: string; sub?: string; onPage?: boolean }) {
+/**
+ * A figure in a small box: label, value, a line under it. `onPage`: the box stands on the page itself, not inside a
+ * tile, so it is a tile of its own instead of a well. `compact`: four to a row (the ability tab's summary), so the
+ * value is smaller and cut to the box (whole on hover), and the line under it is words, not a number.
+ */
+export function LuckBox({ label, value, sub, onPage, compact }: { label: string; value: string; sub?: string; onPage?: boolean; compact?: boolean }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5 p-3", onPage ? "tile" : "rounded-lg bg-background")}>
       <span className="text-[11px] text-muted-foreground">{label}</span>
-      <b className="font-num text-lg">
+      <b data-tip={compact ? value : undefined} className={cn("font-num", compact ? "truncate text-base" : "text-lg")}>
         <Digits>{value}</Digits>
       </b>
       {sub && (
-        <span data-tip={sub} className="truncate font-num text-xs text-muted-foreground">
-          <Digits>{sub}</Digits>
+        <span data-tip={sub} className={cn("truncate text-muted-foreground", compact ? "text-[11px]" : "font-num text-xs")}>
+          {compact ? sub : <Digits>{sub}</Digits>}
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The "장비 레벨" field of the flame and potential tabs. `warn` = a red note beside it while it applies (the potential
+ * tab's lowest level, `false` while it does not): with one, field and note wrap together in a row of their own.
+ */
+export function LevelField({ value, onChange, warn }: { value: string; onChange: (text: string) => void; warn?: string | false }) {
+  const field = (
+    <label className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+      장비 레벨
+      <NumberField label="장비 레벨" value={value} onChange={onChange} inputClassName="w-16" />
+    </label>
+  );
+  if (warn === undefined) return field;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      {field}
+      {warn && <span className="text-xs text-destructive">{warn}</span>}
+    </span>
   );
 }
 

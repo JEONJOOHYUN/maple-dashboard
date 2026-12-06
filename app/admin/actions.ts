@@ -4,7 +4,7 @@
 import { refresh, updateTag } from "next/cache";
 import { addAdmin, getAdmin, removeAdmin, type AdminChange } from "@/lib/auth/admin";
 import { ITEM_DICT_TAG, unconfirmedNames } from "@/lib/enhance/dict-server";
-import { allowAttempt } from "@/lib/rate-limit";
+import { TEN_MINUTES, allowAttempt } from "@/lib/rate-limit";
 import { SITE_VALUES_TAG, applyChanges, type ApplyResult } from "@/lib/site-values/server";
 
 /**
@@ -15,7 +15,7 @@ import { SITE_VALUES_TAG, applyChanges, type ApplyResult } from "@/lib/site-valu
 export async function applySiteValues(note: unknown, changes: unknown, checks: unknown = []): Promise<ApplyResult | "denied" | "limited"> {
   const admin = await getAdmin();
   if (!admin) return "denied";
-  if (!(await allowAttempt([{ name: "admin:apply", value: admin.id, max: 60, windowSeconds: 600 }]))) return "limited";
+  if (!(await allowAttempt([{ name: "admin:apply", value: admin.id, max: 60, windowSeconds: TEN_MINUTES }]))) return "limited";
   const result = await applyChanges({ id: admin.id, name: admin.name }, typeof note === "string" ? note : "", changes, checks);
   if (result === "ok") {
     // Every screen built with the old values is built again on its next visit, and the next dictionary lookup
@@ -35,12 +35,12 @@ export async function applySiteValues(note: unknown, changes: unknown, checks: u
 export async function unconfirmedDict(): Promise<string[] | null> {
   const admin = await getAdmin();
   if (!admin) return null;
-  if (!(await allowAttempt([{ name: "admin:dict", value: admin.id, max: 60, windowSeconds: 600 }]))) return null;
+  if (!(await allowAttempt([{ name: "admin:dict", value: admin.id, max: 60, windowSeconds: TEN_MINUTES }]))) return null;
   return unconfirmedNames();
 }
 
 /** The adding and the taking out of admins share one count (same form, same kind of work). */
-const people = (id: string) => [{ name: "admin:people", value: id, max: 20, windowSeconds: 600 }];
+const people = (id: string) => [{ name: "admin:people", value: id, max: 20, windowSeconds: TEN_MINUTES }];
 
 /** An owner adds a member as an admin, by the address they sign in with. */
 export async function addSiteAdmin(email: unknown, name: unknown): Promise<AdminChange> {

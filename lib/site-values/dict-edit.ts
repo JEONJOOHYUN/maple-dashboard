@@ -1,7 +1,8 @@
 // A row of the shared item dictionary (public.item_dict) as the admin page edits it. Visitors' browsers add rows
 // (name · level · icon · part); the admin may correct them, give an item a spare price, or block a name.
 // Pure: the page works out what changed with these, and the server checks what it is sent with the same ones.
-import { cleanName } from "../enhance/dict.ts";
+import { MAX_LEVEL, MAX_NAME, MAX_PART, cleanName } from "../enhance/dict.ts";
+import { roundTo } from "../format.ts";
 import { KNOWN_NAMES } from "./values.ts";
 
 const DICT = "dict|";
@@ -11,9 +12,6 @@ export const dictKey = (name: string) => `${DICT}${name}`;
 export type DictState = { level: number; part: string; icon: string; spareEok: number | null; blocked: boolean };
 export type DictRow = DictState & { name: string; /** An admin has looked at it. */ checked: boolean };
 
-const MAX_NAME = 60;
-const MAX_PART = 20;
-const MAX_LEVEL = 300;
 const MAX_EOK = 1_000_000;
 const ICON = /^[A-Za-z0-9]{0,40}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -52,8 +50,6 @@ export function newDictName(text: string): { name: string } | { bad: NameProblem
 /** Whether an item may carry a price of its own: one the code lists has its price there (one price, one place). */
 export const canPrice = (name: string) => !KNOWN_NAMES.has(name);
 
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
-
 /** A row's fields as they may be stored for `name`, or null when any of them does not pass. */
 export function cleanDictState(value: unknown, name: string): DictState | null {
   if (!value || typeof value !== "object") return null;
@@ -62,7 +58,7 @@ export function cleanDictState(value: unknown, name: string): DictState | null {
   if (typeof part !== "string" || part !== part.trim() || part.length > MAX_PART || CONTROL.test(part)) return null;
   if (typeof icon !== "string" || !ICON.test(icon)) return null;
   if (typeof blocked !== "boolean") return null;
-  if (spareEok !== null && (typeof spareEok !== "number" || !Number.isFinite(spareEok) || spareEok < 0 || spareEok > MAX_EOK || round4(spareEok) !== spareEok)) return null;
+  if (spareEok !== null && (typeof spareEok !== "number" || !Number.isFinite(spareEok) || spareEok < 0 || spareEok > MAX_EOK || roundTo(spareEok, 4) !== spareEok)) return null;
   if (spareEok !== null && !canPrice(name)) return null;
   return { level, part, icon, spareEok, blocked };
 }
@@ -106,7 +102,7 @@ export function editedState(row: DictState | null, edit: DictEdit, name: string)
     else {
       const n = numberOf(edit.spare);
       if (n === null || n < 0 || n > MAX_EOK || !canPrice(name)) bad.push("spare");
-      else spareEok = round4(n);
+      else spareEok = roundTo(n, 4);
     }
   }
   if (bad.length > 0) return { bad: [...new Set(bad)] };

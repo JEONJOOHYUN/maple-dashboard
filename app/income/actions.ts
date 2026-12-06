@@ -2,23 +2,22 @@
 
 import { getMember } from "@/lib/auth/server";
 import { addDays, kstDate } from "@/lib/kst";
-import { syncBoss } from "@/lib/income/boss";
 import type { HuntDay } from "@/lib/income/calc";
-import { cleanDate, cleanDay, cleanPrices, cleanYear } from "@/lib/income/records";
+import { cleanDate, cleanDay, cleanPrices, cleanYear, lastDayAt } from "@/lib/income/records";
 import { OPEN_DAYS, addToDay, readBossDays, readRange, removeDay, saveDay, savePrices, type PricesNow, type Range } from "@/lib/income/server";
-import { allowAttempt } from "@/lib/rate-limit";
+import { syncMemberBoss } from "@/lib/income/sync";
+import { memberLimit } from "@/lib/rate-limit";
 
 // 내 수익 is a member page: every call checks the session again (a call without one is answered "guest", the
 // page then sends the visitor to the login). What the browser sends is checked in lib/income/records.ts.
 
-const TEN_MINUTES = 600;
-const allowed = (name: string, memberId: string, max: number) => allowAttempt([{ name: `income:${name}`, value: memberId, max, windowSeconds: TEN_MINUTES }]);
+const allowed = memberLimit("income");
 
 /** Keeps one day's record. `keepPrices` = a correction of a kept day (its prices stay); otherwise today's prices. */
 export async function saveIncomeDay(raw: unknown, keepPrices: boolean): Promise<HuntDay | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
-  const input = cleanDay(raw, kstDate(Date.now()));
+  const input = cleanDay(raw, lastDayAt(Date.now()));
   if (!input || !(await allowed("save", member.id, 120))) return "failed";
   return (await saveDay(member.id, input, keepPrices === true)) ?? "failed";
 }
@@ -27,7 +26,7 @@ export async function saveIncomeDay(raw: unknown, keepPrices: boolean): Promise<
 export async function addIncomeDay(raw: unknown): Promise<HuntDay | "over" | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
-  const input = cleanDay(raw, kstDate(Date.now()));
+  const input = cleanDay(raw, lastDayAt(Date.now()));
   if (!input || !(await allowed("save", member.id, 120))) return "failed";
   return (await addToDay(member.id, input)) ?? "failed";
 }
@@ -35,7 +34,7 @@ export async function addIncomeDay(raw: unknown): Promise<HuntDay | "over" | "gu
 export async function removeIncomeDay(day: unknown): Promise<"ok" | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
-  const date = cleanDate(day, kstDate(Date.now()));
+  const date = cleanDate(day, lastDayAt(Date.now()));
   if (!date || !(await allowed("save", member.id, 120))) return "failed";
   return (await removeDay(member.id, date)) ? "ok" : "failed";
 }
@@ -67,13 +66,13 @@ export async function readIncomeYear(year: unknown): Promise<Range | "guest" | "
 export async function syncIncomeBoss(): Promise<{ boss?: Range["boss"]; late: boolean } | "none" | "guest" | "failed"> {
   const member = await getMember();
   if (!member) return "guest";
-  if (!(await allowed("sync", member.id, 20))) return "failed";
-  const now = Date.now();
-  const result = await syncBoss(member.id, now);
-  if (result === "none" || result === "failed") return result;
+  // One sync per member, shared with the home tile and boss revenue: its own allowance (lib/income/sync.ts).
+  const result = await syncMemberBoss(member.id);
+  if (result === "none") return result;
+  if (result === "failed" || result === "limited") return "failed";
   const late = result.endsWith("-late");
   if (!result.startsWith("changed")) return { late };
-  const today = kstDate(now);
+  const today = kstDate(Date.now());
   const boss = await readBossDays(member.id, addDays(today, -OPEN_DAYS), today);
   return boss ? { boss, late } : "failed";
 }

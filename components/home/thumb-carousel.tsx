@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { MoreLink } from "@/components/home/more-link";
 import type { NewsSlide } from "@/lib/home/news-parse";
 import { useStored } from "@/lib/use-stored";
+import { EmptyLine } from "@/components/ui/empty-line";
 
 /** Seconds a page of pictures stays before the next one comes (user, 2026-11-13: "몇 초마다 옆 이미지로"). */
 const EVERY_MS = 4500;
@@ -77,7 +78,7 @@ export function ThumbCarousel({ title, more, slides, empty }: { title: string; m
         </span>
       </div>
       {slides.length === 0 ? (
-        <p className="rounded-lg bg-muted px-4 py-8 text-center text-[13px] text-muted-foreground">{empty}</p>
+        <EmptyLine className="rounded-lg bg-muted px-4 py-8">{empty}</EmptyLine>
       ) : (
         <div className="group/row @container relative">
         <ul ref={track} className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden">

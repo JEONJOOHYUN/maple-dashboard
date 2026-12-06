@@ -357,17 +357,6 @@ export function statRules(row: Pick<PotRow, "item" | "part" | "soul"> & { add?: 
   return wearable ? [plain, { stats: XENON_STATS, xenon: true, allOnly: true }] : [plain];
 }
 
-/** One reading of an item: by the job of the gear, or (`xenon`) the Xenon way where the gear is a Xenon's to wear. */
-export function statRule(row: Pick<PotRow, "item" | "part" | "soul">, xenon: boolean): StatRule {
-  // A soul's tables name one stand-in stat, and its item is the weapon it sits on: read as before.
-  if (row.soul) return {};
-  const job = gearJob(row.item, row.part);
-  // A Xenon wears thief and pirate gear (and what has no job in its name). A mage's, warrior's or archer's piece
-  // rolled on a Xenon character is for someone else.
-  if (xenon && (!job || job === "thief" || job === "pirate")) return { stats: XENON_STATS, xenon: true };
-  return job ? { stats: JOB_STATS[job] } : {};
-}
-
 /** One decimal, rounded down: the number shown, and the chance asked is of that number or more. */
 const floor1 = (v: number) => Math.floor(v * 10 + 1e-6) / 10;
 const EPS = 1e-9;
@@ -775,12 +764,6 @@ export function upChance(row: PotRow, grade: Grade): { p: number; cap: number } 
 
 /** Average rolls until the grade goes up at chance `p` a roll, sure at try `cap` (0 = never sure): (1 − (1 − p)^cap) / p. */
 export const rollsToUp = (p: number, cap: number) => (cap > 0 ? (1 - (1 - p) ** cap) / p : 1 / p);
-
-/** Average rolls to go up one grade from `grade` with the cube and event of this roll (the guarantee included), or null. */
-export function upRolls(row: PotRow, grade: Grade): number | null {
-  const up = upChance(row, grade);
-  return up ? rollsToUp(up.p, up.cap) : null;
-}
 
 // ── Pieces: the API names the item, not the piece ──
 

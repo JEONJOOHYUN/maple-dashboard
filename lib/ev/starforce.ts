@@ -64,6 +64,13 @@ export const FLOOR_STAR = 12;
 
 export type StarEvent = "none" | "sale30" | "destroy30" | "shining";
 export type MvpGrade = "none" | "silver" | "gold" | "diamond";
+/** The grades as the pickers show them, in order (the calculator and the enhance record's basis). */
+export const MVP_GRADES: { id: MvpGrade; label: string }[] = [
+  { id: "none", label: "없음" },
+  { id: "silver", label: "실버" },
+  { id: "gold", label: "골드" },
+  { id: "diamond", label: "다이아+" },
+];
 
 export const MVP_DISCOUNT: Record<MvpGrade, number> = { none: 0, silver: 0.03, gold: 0.05, diamond: 0.1 };
 export const PC_DISCOUNT = 0.05;
@@ -282,7 +289,7 @@ function play(steps: StarStep[], opt: Pick<StarOptions, "level" | "event" | "spa
  * least a draw had spent when it ran out) every draw that gets there is in `xs`, so the share is exact there: one try,
  * two tries … (Codex review: the points read 2.60% for the 7.35% of one 26 → 27 try).
  */
-export function starCheapEnd(steps: StarStep[], opt: Pick<StarOptions, "level" | "event" | "spareMeso">, from: number, to: number, rand: () => number, n = 4000) {
+function starCheapEnd(steps: StarStep[], opt: Pick<StarOptions, "level" | "event" | "spareMeso">, from: number, to: number, rand: () => number, n = 4000) {
   const xs: number[] = [];
   let below = Infinity;
   for (let i = 0; i < n; i++) {

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SUNDAYS } from "./history.ts";
-import { HIT_CHANGE_FROM, HIT_MARKS, hitChange, hitChangeLabel, recentHits } from "./hits.ts";
+import { HIT_CHANGE_FROM, HIT_MARKS, HIT_WEEKS, hitChange, hitChangeLabel, hitsKey, recentHits } from "./hits.ts";
 import { ML_MODEL, type MlScores } from "./ml.ts";
-import { BACKTEST_HITS, MODEL_VERSION, predictSunday, shownPicks } from "./predict.ts";
+import { BACKTEST_HITS, MODEL_VERSION, SEASON_PATCHES, predictSunday, shownPicks } from "./predict.ts";
 import { mergeStored } from "./stored.ts";
 
 const base = recentHits(SUNDAYS, []);
@@ -118,4 +118,44 @@ test("the rows' card numbers agree with the counts: 1 ~ 3 among them = a top-3 h
   const last = Object.keys(base.cards).slice(-base.weeks);
   assert.equal(last.filter((d) => base.cards[d].some((c) => c <= 3)).length, base.top3);
   assert.equal(last.filter((d) => base.cards[d].length > 0).length, base.five);
+});
+
+test("the same inputs give back the kept result: no new predictions, the same object", () => {
+  const first = recentHits(SUNDAYS, []);
+  // Fresh arrays with the same content (as every request builds them) still match the fingerprint.
+  const again = recentHits(SUNDAYS.map((w) => ({ ...w, bundles: new Set([...w.bundles].reverse()) })), []);
+  assert.equal(again, first);
+  assert.deepEqual(first, base);
+});
+
+test("a change in any input is predicted again, and the result is what a first call gives", () => {
+  const last = SUNDAYS.filter((w) => w.bundles.size).at(-1)!;
+  const row: MlScores = { sunday: last.date, model: ML_MODEL, data_end: "2026-11-01", data_hash: "a", scores: {} };
+  const withRow = recentHits(SUNDAYS, [row]);
+  assert.notEqual(withRow, base);
+  assert.equal(withRow.ml, 1);
+  // Only the last result is kept: going back is predicted again and agrees with the first record.
+  const back = recentHits(SUNDAYS, []);
+  assert.notEqual(back, withRow);
+  assert.deepEqual(back, base);
+  // A new data_hash (the weekly job wrote new scores) is a new input.
+  const rehashed = recentHits(SUNDAYS, [{ ...row, data_hash: "b" }]);
+  assert.notEqual(rehashed, recentHits(SUNDAYS, [row]));
+});
+
+test("a past week corrected later (same dates, same count) is predicted again", () => {
+  const hitWeek = base.marks.find((m) => m.five)!;
+  const fixed = SUNDAYS.map((w) => (w.date === hitWeek.date ? { ...w, bundles: new Set(["none-of-the-picks"]) } : w));
+  assert.notEqual(hitsKey(fixed, [], HIT_WEEKS, SEASON_PATCHES), hitsKey(SUNDAYS, [], HIT_WEEKS, SEASON_PATCHES));
+  const record = recentHits(fixed, []);
+  assert.deepEqual(record.cards[hitWeek.date], []);
+  assert.notDeepEqual(record, base);
+});
+
+test("the fingerprint covers the window size and the patch days", () => {
+  const key = hitsKey(SUNDAYS, [], HIT_WEEKS, SEASON_PATCHES);
+  assert.notEqual(hitsKey(SUNDAYS, [], HIT_WEEKS - 1, SEASON_PATCHES), key);
+  assert.notEqual(hitsKey(SUNDAYS, [], HIT_WEEKS, SEASON_PATCHES.slice(1)), key);
+  assert.notEqual(hitsKey(SUNDAYS.slice(0, -1), [], HIT_WEEKS, SEASON_PATCHES), key);
+  assert.equal(recentHits(SUNDAYS, [], HIT_WEEKS, SEASON_PATCHES.slice(1)).weeks, base.weeks);
 });

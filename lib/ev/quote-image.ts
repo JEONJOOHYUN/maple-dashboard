@@ -1,7 +1,7 @@
 // Draws the starforce quote (견적서) as a PNG on a canvas, in the page's current theme, for "사진 복사".
 // Every value arrives as the text the page already shows, so the picture cannot disagree with the screen.
 
-import { canvasBlob, cssVar, roundRect, wrapParts } from "@/lib/canvas-image";
+import { basePalette, canvasBlob, cssVar, imageFonts, loadImageFonts, makeCanvas, roundRect, wrapParts } from "@/lib/canvas-image";
 
 export type QuoteImageRow = {
   item: string;
@@ -24,11 +24,8 @@ export type QuoteImageData = {
 
 const MIN_WIDTH = 760;
 const PAD = 28;
-const SCALE = 2;
-// A canvas past these fails to export on some browsers (older iOS Safari: 4096 × 4096 in area), and the cart has no
-// row limit: a very long quote is drawn at a lower scale instead of not at all.
+// The cart has no row limit: a very long quote is drawn at a lower scale instead of not at all.
 const MAX_AREA = 16_000_000;
-const MAX_SIDE = 16_000;
 const ROW_PAD = 12; // the row fill reaches this far past the text on both sides, as on the page: the text itself keeps the title's edge
 const COL_GAP = 24;
 const FIRST_MIN = 240;
@@ -97,9 +94,7 @@ function drawRange(ctx: CanvasRenderingContext2D, text: string, left: number, y:
 }
 
 export async function renderQuoteImage(data: QuoteImageData): Promise<Blob> {
-  const body = `"Pretendard Variable", "Malgun Gothic", sans-serif`;
-  const maple = cssVar("--font-maple", "");
-  const num = maple ? `${maple}, ${body}` : body;
+  const { body, num } = imageFonts();
   const numFont = `700 ${NUM_SIZE}px ${num}`;
   const arrowFont = `700 ${NUM_SIZE}px ${cssVar("--font-sans", body)}`;
 
@@ -113,23 +108,9 @@ export async function renderQuoteImage(data: QuoteImageData): Promise<Blob> {
     ...cells(data.total),
     ...Object.values(data.final),
   ].join("");
-  // Pretendard is split by unicode-range, so ask for exactly the glyphs we draw.
-  await Promise.all([
-    document.fonts.load(`700 16px ${body}`, allText),
-    document.fonts.load(`400 13px ${body}`, allText),
-    document.fonts.load(`700 30px ${num}`, "0123456789,.x"),
-  ]).catch(() => undefined);
+  await loadImageFonts(allText, 30, "0123456789,.x");
 
-  const color = {
-    bg: cssVar("--card", "oklch(0.226 0.006 91.6)"),
-    stripe: cssVar("--background", "oklch(0.181 0.004 106.8)"),
-    text: cssVar("--foreground", "oklch(0.956 0.011 84.6)"),
-    muted: cssVar("--muted-foreground", "oklch(0.721 0.019 81.3)"),
-    line: cssVar("--border", "oklch(0.314 0.011 84.6)"),
-    primary: cssVar("--primary", "oklch(0.716 0.188 44.7)"),
-    primaryText: cssVar("--primary-text", "oklch(0.751 0.161 46.8)"),
-    onPrimary: cssVar("--primary-foreground", "oklch(0.175 0.029 58.4)"),
-  };
+  const color = { ...basePalette(), onPrimary: cssVar("--primary-foreground", "oklch(0.175 0.029 58.4)") };
 
   // Columns: the number columns are as wide as their widest value, the first one takes the rest. A quote in 조
   // (very wide numbers) widens the picture rather than squeezing the item column.
@@ -169,13 +150,7 @@ export async function renderQuoteImage(data: QuoteImageData): Promise<Blob> {
   const footY = bandTop + BAND_H + 18;
   const height = footY + 24 + PAD - 6;
 
-  const canvas = document.createElement("canvas");
-  const scale = Math.min(SCALE, Math.sqrt(MAX_AREA / (width * height)), MAX_SIDE / height, MAX_SIDE / width);
-  canvas.width = Math.floor(width * scale);
-  canvas.height = Math.floor(height * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("canvas unavailable");
-  ctx.scale(scale, scale);
+  const { canvas, ctx } = makeCanvas(width, height, MAX_AREA);
   ctx.textBaseline = "alphabetic";
 
   ctx.fillStyle = color.bg;
@@ -210,7 +185,7 @@ export async function renderQuoteImage(data: QuoteImageData): Promise<Blob> {
   const stripe = (index: number, y: number, h: number) => {
     if (index % 2 === 0) return;
     roundRect(ctx, PAD - ROW_PAD, y, width - PAD * 2 + ROW_PAD * 2, h, 10);
-    ctx.fillStyle = color.stripe;
+    ctx.fillStyle = color.sheet;
     ctx.fill();
   };
   let y = rowsTop;

@@ -246,12 +246,6 @@ export function shownPicks(p: SundayPrediction): string[] {
   return [...p.picks.slice(0, KINDS_FIRST).sort(byScore), ...p.picks.slice(KINDS_FIRST).sort(byScore)];
 }
 
-/** Themes of a recorded Sunday, in display order. */
-export function themesOf(week: SundayWeek): ThemeId[] {
-  const set = new Set([...week.bundles].map(bundleTheme).filter((x): x is ThemeId => !!x));
-  return THEMES.map((x) => x.id).filter((id) => set.has(id));
-}
-
 export type BigDayWindow = {
   id: string;
   /** Last Sunday it came (null = never in the training window). */
@@ -329,5 +323,14 @@ export function nextBigDays(
       break;
     }
   }
-  return { shining, miracle };
+  return apart(shining, miracle, lastShining, win.last);
+}
+
+/**
+ * Shining and miracle are never on the same Sunday (one big day a week, as the model has it): the one away longer keeps
+ * the date and the other moves a week later.
+ */
+export function apart(shining: string | null, miracle: string, shiningLast: string, miracleLast: string): { shining: string | null; miracle: string } {
+  if (shining !== miracle) return { shining, miracle };
+  return miracleLast < shiningLast ? { shining: addWeeks(miracle, 1), miracle } : { shining, miracle: addWeeks(miracle, 1) };
 }

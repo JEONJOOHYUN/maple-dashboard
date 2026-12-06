@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { averageTries } from "./luck.ts";
-import { CUBES, NO_CONV, OPTIONS, SLOTS, SOUL_EXTRA, sellable, addWeaponChance, customChance, emblemUseful, linesFirstChance, slotOptions, comboChance, practicalTargets, bestValues, convFromSpec, convFromText, convPct, fixFirstLine, gradeUp, lineTables, resetMeso, soulChance, statTargets, sumChance, weaponChance, type WeaponGoal, WEAPON_TIERS, weaponTierOf } from "./potential.ts";
+import { CUBES, NO_CONV, OPTIONS, SLOTS, SOUL_EXTRA, sellable, addWeaponChance, customChance, emblemUseful, linesFirstChance, slotOptions, comboChance, practicalTargets, bestValues, convFromSpec, convFromText, convPct, fixFirstLine, gradeUp, lineTables, resetMeso, sumChance, weaponChance, type WeaponGoal, WEAPON_TIERS, weaponTierOf } from "./potential.ts";
 
 const near = (actual: number, expected: number, tolerance: number, label: string) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -127,9 +127,10 @@ test("lines first: more useful lines always count as better (user, 2026-11-15)",
   assert.ok(linesFirstChance(rows, ["atk", "boss"], 1, { boss: 40 }) > weaponChance(rows, { ...v3, ied: false, min: { a: 0, b: 0, i: 0, v: 2 } }));
 });
 
-test("armor main stat targets follow the item level", () => {
-  assert.deepEqual(statTargets(lineTables("black", "legendary", "top", 200)!), [27, 30, 33, 36]);
-  assert.deepEqual(statTargets(lineTables("black", "legendary", "top", 250)!), [30, 33, 36, 39]);
+test("armor main stat lines follow the item level", () => {
+  // Best STR line: 12 % at Lv.200, 13 % at Lv.250 (three lines: 36 · 39).
+  assert.equal(bestValues(lineTables("black", "legendary", "top", 200)!).str, 12);
+  assert.equal(bestValues(lineTables("black", "legendary", "top", 250)!).str, 13);
   const p30 = sumChance(lineTables("black", "legendary", "top", 200)!, { type: "stat", min: 30 });
   const p33 = sumChance(lineTables("black", "legendary", "top", 200)!, { type: "stat", min: 33 });
   assert.ok(p30 > p33 && p33 > 0);
@@ -143,11 +144,10 @@ test("cubes without a table or grade return nothing", () => {
   assert.ok(lineTables("black", "legendary", "emblem", 250));
 });
 
-test("grade-up with a guarantee and soul lines", () => {
+test("grade-up with a guarantee", () => {
   // Black cube unique → legendary: 1.4 %, guaranteed at 107.
   near(averageTries(0.014, 107), (1 - 0.986 ** 107) / 0.014, 1e-9, "guarantee");
   assert.ok(averageTries(0.014, 107) < 1 / 0.014);
-  near(soulChance("legendary", 3), 0.004975 ** 2, 1e-12, "soul 3 lines");
 });
 
 test("additional weapon: 공 21%, 21% + @, 3 lines", async () => {
@@ -264,9 +264,10 @@ test("soul +@ = all stat, main stat %, damage, boss (official table has damage 8
 
 test("Xenon (all stat %) and Demon Avenger (HP %) use their own lines, values and chances", () => {
   const hat = lineTables("black", "legendary", "hat", 200)!;
-  assert.equal(Math.max(...statTargets(hat, "str")), 36);
-  assert.equal(Math.max(...statTargets(hat, "all")), 27, "all stat tops at 9 % per line");
-  assert.equal(Math.max(...statTargets(hat, "hp")), 36);
+  const best = bestValues(hat);
+  assert.equal(best.str, 12);
+  assert.equal(best.all, 9, "all stat tops at 9 % per line");
+  assert.equal(best.hp, 12);
   // Three top lines: all stat 9 % lines are rarer than STR 12 % lines.
   const str3 = sumChance(hat, { type: "stat", min: 36 });
   const all3 = sumChance(hat, { type: "stat", min: 27, main: "all" });
@@ -275,7 +276,7 @@ test("Xenon (all stat %) and Demon Avenger (HP %) use their own lines, values an
   assert.ok(sumChance(hat, { type: "stat", min: 12, main: "all" }) < sumChance(hat, { type: "stat", min: 12 }));
   // Additional potential: HP 11 % lines (5.0 %) are likelier than STR 8 % lines (3.3 %).
   const add = lineTables("white", "legendary", "hat", 200)!;
-  assert.equal(Math.max(...statTargets(add, "hp")), 33);
+  assert.equal(bestValues(add).hp, 11);
   assert.ok(sumChance(add, { type: "stat", min: 11, main: "hp" }) > sumChance(add, { type: "stat", min: 8, conv: NO_CONV }));
 });
 

@@ -4,12 +4,12 @@
 
 export type ThemeId = "starforce" | "enhance" | "hunt";
 
-export const THEMES: { id: ThemeId; label: string; day: string; hint: string }[] = [
-  { id: "starforce", label: "스타포스", day: "스타포스데이", hint: "스타포스 할인 · 파괴 감소 · 샤이닝" },
+export const THEMES: { id: ThemeId; label: string }[] = [
+  { id: "starforce", label: "스타포스" },
   // "enhance" = enhancing other than starforce: potential, ability, soul, scroll stats, HEXA stat are all options/stats,
   // so "옵션 강화" (starforce raises star levels instead). "강화" alone read as including starforce (user, 2026-11-10).
-  { id: "enhance", label: "옵션 강화", day: "옵션 강화데이", hint: "미라클 · 어빌리티 · 소울 · 주문의 흔적 · HEXA" },
-  { id: "hunt", label: "사냥", day: "사냥데이", hint: "룬 · 몬스터파크 · 트레져 헌터 · 솔 에르다" },
+  { id: "enhance", label: "옵션 강화" },
+  { id: "hunt", label: "사냥" },
 ];
 
 /** `short`: the name where a few words fit (the home tile's "다음 주" box). */

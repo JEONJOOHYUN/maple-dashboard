@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SUNDAYS } from "./history.ts";
 import { mlDataHash } from "./ml.ts";
-import { checkSeasonPatch, eventSpans, mergePatches, seasonKey, type EventSpan, type StoredPatch } from "./patches.ts";
+import { checkSeasonPatch, eventSpans, mergePatches, seasonKey, withBundledPatches, type EventSpan, type StoredPatch } from "./patches.ts";
 import { SEASON_PATCHES, seasonCall, type SeasonPatch } from "./predict.ts";
 
 // The NEXON notice-event list on 2026-11-17 (dates only, a few of its 13 events).
@@ -161,4 +161,21 @@ test("a patch that came a week earlier than estimated: the next season's long ev
   // A short event starting early is not a season: the estimate stands.
   const short: EventSpan[] = [...NOV17, { title: "짧은 이벤트", start: "2026-12-10", end: "2027-01-07" }];
   assert.deepEqual(checkSeasonPatch(SEASON_PATCHES, short, "2026-12-10"), { action: "skip", reason: "unchanged", date: "2026-12-17" });
+});
+
+test("withBundledPatches: the stored rows merged in; the bundled list itself, logged, when they cannot be read", async () => {
+  const stored: StoredPatch[] = [{ season_key: "2030-summer", date: "2030-06-20", season: "summer", confirmed: false }];
+  assert.deepEqual(await withBundledPatches(async () => stored), mergePatches(SEASON_PATCHES, stored));
+  assert.deepEqual(await withBundledPatches(async () => []), mergePatches(SEASON_PATCHES, []));
+  const logged: unknown[][] = [];
+  const error = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    const boom = new Error("down");
+    assert.equal(await withBundledPatches(async () => Promise.reject(boom)), SEASON_PATCHES);
+    assert.equal(await withBundledPatches(() => { throw boom; }), SEASON_PATCHES);
+    assert.deepEqual(logged, [["sunday_patches read failed, using the bundled patch dates", boom], ["sunday_patches read failed, using the bundled patch dates", boom]]);
+  } finally {
+    console.error = error;
+  }
 });

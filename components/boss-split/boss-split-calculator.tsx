@@ -10,13 +10,15 @@ import { PageHeader } from "@/components/page-header";
 import { AUCTION_FEE_OPTIONS, MESO_MARKET_FEE_RATE, computeBossSplit, wholeMeso, type AuctionFee, type HandOut } from "@/lib/boss-split/boss-split-math";
 import { formatKoreanMeso, formatNumber } from "@/lib/format";
 import { handleMesoInput } from "@/lib/meso-input";
-import { copyImage as copyImageBlob } from "@/lib/canvas-image";
+import { copyImage as copyImageBlob, type ImageCopyResult } from "@/lib/canvas-image";
+import { copyWhole, useFlash } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { SteadyText } from "@/components/ui/steady-text";
 import { SoftButton } from "@/components/ui/soft-button";
 import { NumberField, parseNum } from "@/components/ev/ui";
 import { useStored } from "@/lib/use-stored";
 import { useDropFocus } from "@/components/ui/focus-after";
+import { pickWithArrows, tabStop } from "@/components/ui/roving";
 
 const COUNT_OPTIONS = [2, 3, 4, 5, 6] as const;
 const MAX_MEMBERS = 6;
@@ -55,15 +57,21 @@ const HAND_OUT: { id: HandOut; label: string }[] = [
   { id: "theirs", label: "다른 서버에서 분배" },
 ];
 
-/** Two choices side by side, the picked one filled (a member's server, the leader's hand-out). */
+/**
+ * Two choices side by side, the picked one filled (a member's server, the leader's hand-out). A group of radios as the
+ * other segments are: one stop for Tab, the arrows move to the other choice and pick it.
+ */
 function TwoWay<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  const stop = tabStop(options.map((o) => o.id), value);
   return (
-    <div role="group" aria-label={label} className="grid w-full max-w-60 grid-cols-2 gap-0.5 rounded-xl bg-muted p-1">
+    <div role="radiogroup" aria-label={label} onKeyDown={pickWithArrows} className="grid w-full max-w-60 grid-cols-2 gap-0.5 rounded-xl bg-muted p-1">
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
-          aria-pressed={value === o.id}
+          role="radio"
+          aria-checked={value === o.id}
+          tabIndex={o.id === stop ? 0 : -1}
           onClick={() => onChange(o.id)}
           className={cn(
             // The `after` box makes the 32px option as tall as its 40px track to the finger. In a narrow card (three to a
@@ -136,8 +144,15 @@ export function BossSplitCalculator() {
   const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
   // Party members on another server: their share crosses through the meso market (1 % more, shared by everyone).
   const [otherServer, setOtherServer] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [imageState, setImageState] = useState<ImageState>("idle");
+  // What the last "금액 복사" did: the card whose button says so, and the words read out once (the buttons' own words
+  // change only on the screen). Cleared after the button turns back, so the same card copied again is read out again.
+  const [copyFlash, flashCopy] = useFlash<{ index: number; ok: boolean; note: string }>();
+  const copiedIndex = copyFlash?.ok ? copyFlash.index : null;
+  const copyNote = copyFlash?.note ?? "";
+  const [imageBusy, setImageBusy] = useState(false);
+  // How the last picture copy ended, shown on the button for a moment.
+  const [imageResult, flashImageResult] = useFlash<ImageCopyResult>();
+  const imageState: ImageState = imageBusy ? "working" : (imageResult ?? "idle");
 
   // An emptied name field falls back to the default, wherever the name is shown.
   const nameOf = (index: number) => names[index] || DEFAULT_NAMES[index];
@@ -216,24 +231,22 @@ export function BossSplitCalculator() {
   }
 
   function chooseCount(next: number) {
+    // The size already picked: keep the percentages typed for it rather than evening them out again.
+    if (next === count) return;
     if (mode === "custom") {
       update({ count: next, percents: [...evenPercents(next), ...percents.slice(next)].slice(0, MAX_MEMBERS) });
     } else update({ count: next });
   }
 
-  async function copyAmount(index: number, amount: number) {
-    try {
-      await navigator.clipboard.writeText(String(Math.round(amount)));
-      setCopiedIndex(index);
-      setTimeout(() => setCopiedIndex((cur) => (cur === index ? null : cur)), 1600);
-    } catch {
-      // Clipboard can be blocked (permissions, insecure origin); nothing to recover.
-    }
+  async function copyAmount(index: number, name: string, amount: number) {
+    // Clipboard can be blocked (permissions, insecure origin): nothing to recover, a screen reader still hears it.
+    const ok = await copyWhole(amount);
+    flashCopy({ index, ok, note: ok ? `${name} 금액 복사됨` : `${name} 금액 복사 실패` });
   }
 
   async function copyImage() {
-    if (!hasResult || imageState === "working") return;
-    setImageState("working");
+    if (!hasResult || imageBusy) return;
+    setImageBusy(true);
     const data = {
       summary: `판매가 ${formatKoreanMeso(totalGrossMeso, { spaced: true }).replace(" 메소", "")} · 수수료 ${feePercent}% · ${count}명`,
       note: anyOtherServer ? `${NOTE} · ${CROSS_NOTE[handOut]}` : NOTE,
@@ -248,8 +261,9 @@ export function BossSplitCalculator() {
     };
     // The blob promise must go into ClipboardItem synchronously (Safari requirement): no await before this call.
     // The drawing code is fetched here, on the first picture, rather than with the page.
-    setImageState(await copyImageBlob(import("@/lib/boss-split/split-image").then((m) => m.renderSplitImage(data)), "분배금-결과.png"));
-    setTimeout(() => setImageState("idle"), 2000);
+    const result = await copyImageBlob(import("@/lib/boss-split/split-image").then((m) => m.renderSplitImage(data)), "분배금-결과.png");
+    setImageBusy(false);
+    flashImageResult(result);
   }
 
   return (
@@ -330,7 +344,7 @@ export function BossSplitCalculator() {
         <div className="flex flex-col gap-2.5 border-t border-dashed border-border pt-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[13px] font-semibold text-muted-foreground">분배 비율</span>
-            <div className="inline-flex gap-0.5 rounded-xl bg-muted p-1" role="group" aria-label="분배 비율">
+            <div className="inline-flex gap-0.5 rounded-xl bg-muted p-1" role="radiogroup" aria-label="분배 비율" onKeyDown={pickWithArrows}>
               <SegmentButton on={mode === "equal"} onClick={() => chooseMode("equal")}>
                 균등
               </SegmentButton>
@@ -483,8 +497,10 @@ export function BossSplitCalculator() {
                 <div className="self-end pt-1.5">
                   <button
                     type="button"
-                    onClick={() => copyAmount(card.index, card.main)}
+                    onClick={() => copyAmount(card.index, card.name, card.main)}
                     disabled={!hasResult}
+                    // Six buttons with the same words: the card's name tells them apart.
+                    aria-label={`${card.name} 금액 복사`}
                     // The icon's side has less padding: its glyph has air inside its box.
                     className="inline-flex h-[38px] items-center gap-1.5 rounded-lg tile-edge bg-background pr-3.5 pl-3 text-[13px] font-semibold transition-[color,background-color,scale] disabled:opacity-50"
                   >
@@ -509,6 +525,9 @@ export function BossSplitCalculator() {
             );
           })}
         </div>
+        <span className="sr-only" aria-live="polite">
+          {copyNote}
+        </span>
 
         {!hasResult && (
           <p className="text-center text-sm text-muted-foreground">
@@ -566,11 +585,15 @@ function ChoiceRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label={label}>
-      <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px] font-semibold text-muted-foreground" aria-hidden="true">
+        {label}
+      </span>
       {/* Track radius 14 = button radius 10 + the 4px between them (3px of padding and the 1px edge, which is what
-          still draws the track where shadows are not drawn). */}
-      <div className={cn("grid gap-1 rounded-xl tile-edge bg-background p-[3px]", columns)}>{children}</div>
+          still draws the track where shadows are not drawn). One Tab stop, the arrows pick (roving.ts). */}
+      <div role="radiogroup" aria-label={label} onKeyDown={pickWithArrows} className={cn("grid gap-1 rounded-xl tile-edge bg-background p-[3px]", columns)}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -589,8 +612,11 @@ function ChoiceButton({
   return (
     <button
       type="button"
+      role="radio"
+      aria-checked={on}
+      // Every row has one picked option: it is the row's stop for Tab.
+      tabIndex={on ? 0 : -1}
       onClick={onClick}
-      aria-pressed={on}
       aria-label={ariaLabel}
       className={cn(
         "h-[42px] rounded-lg text-[15px] transition-[background-color,color,scale] active:scale-[0.96]",
@@ -606,8 +632,10 @@ function SegmentButton({ on, onClick, children }: { on: boolean; onClick: () => 
   return (
     <button
       type="button"
+      role="radio"
+      aria-checked={on}
+      tabIndex={on ? 0 : -1}
       onClick={onClick}
-      aria-pressed={on}
       // The transparent border is the picked button's edge where shadows are not drawn; the `after` box makes the
       // 34px button as tall as its 42px track to the finger.
       className={cn(

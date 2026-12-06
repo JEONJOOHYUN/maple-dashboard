@@ -1,6 +1,6 @@
 // How 내 수익 writes money: every number on the page is shown in 원 or in 메소, as the visitor chose.
 import { formatNumber, koreanUnits } from "@/lib/format";
-import { weekdayLetter } from "@/lib/days";
+import { dateLabel, weekdayLetter } from "@/lib/days";
 import type { Money } from "@/lib/income/calc";
 import { eok } from "@/lib/format";
 
@@ -19,5 +19,5 @@ export const short = (m: Money, unit: Unit): string => (unit === "won" ? formatN
 export const dateOf = (day: string): number => Number(day.slice(8));
 export { weekdayLetter };
 
-/** "11월 25일 (수)" of "2026-11-25". */
-export const dayLabel = (day: string, withWeekday = true): string => `${Number(day.slice(5, 7))}월 ${dateOf(day)}일${withWeekday ? ` (${weekdayLetter(day)})` : ""}`;
+/** "11월 25일(수)" of "2026-11-25": the site-wide label (lib/days.ts) under the name this page's files use. */
+export const dayLabel = dateLabel;

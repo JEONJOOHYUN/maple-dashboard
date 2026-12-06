@@ -1,7 +1,11 @@
 import type { ChangeEvent } from "react";
+import { cleanNumberText } from "./number-text.ts";
 
-export function parseMesoInput(raw: string): number {
-  const digitsOnly = raw.replace(/[^0-9]/g, "");
+/** Past 15 digits a number can no longer hold every digit (9007199254740993 comes back …992), so typing stops there. */
+const MESO_DIGITS = 15;
+
+function parseMesoInput(raw: string): number {
+  const digitsOnly = cleanNumberText(raw, false, MESO_DIGITS);
   return digitsOnly ? Number(digitsOnly) : 0;
 }
 

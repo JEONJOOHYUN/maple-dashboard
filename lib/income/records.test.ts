@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanNumberText } from "../number-text.ts";
-import { cleanDate, cleanDay, cleanPrices, cleanYear, heldOf, mesoIsWhole, mesoOfText, overHeld, textOfMeso } from "./records.ts";
+import { CLOCK_SLACK_MS, cleanDate, cleanDay, cleanPrices, cleanYear, heldOf, lastDayAt, mesoIsWhole, mesoOfText, overHeld, textOfMeso } from "./records.ts";
 
 const TODAY = "2026-12-04";
 
@@ -77,4 +77,17 @@ test("a whole number above what a record holds is told as too much, not cut shor
   assert.deepEqual(heldOf(typed("1,000,000,000,000"), "0"), { meso: 1_000_000_000_000, shards: 0, over: false, overMeso: false, overShards: false });
   assert.equal(heldOf(typed("1,000,000,000,001"), "0").over, true);
   assert.equal(heldOf(typed("99,999,999,999,999,999,999"), "0").over, true);
+});
+
+test("a browser clock a few minutes ahead may record the new day; a day further on is refused", () => {
+  const midnight = Date.parse("2026-12-05T00:00:00+09:00");
+  // Mid-day on the server: today only.
+  assert.equal(lastDayAt(midnight - 12 * 3_600_000), "2026-12-04");
+  // Five minutes before the server's midnight the page may already be on the 5th.
+  const late = lastDayAt(midnight - 5 * 60_000);
+  assert.equal(late, "2026-12-05");
+  assert.equal(cleanDate("2026-12-05", late), "2026-12-05");
+  assert.equal(cleanDate("2026-12-06", late), null);
+  // Further from midnight than the slack: still today only.
+  assert.equal(lastDayAt(midnight - CLOCK_SLACK_MS - 1), "2026-12-04");
 });

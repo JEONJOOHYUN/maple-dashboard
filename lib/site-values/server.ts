@@ -8,6 +8,7 @@ import { unstable_cache } from "next/cache";
 import { kstDate } from "@/lib/kst";
 import { supabase } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { readAllPages } from "@/lib/supabase-pages";
 import { CELLS, cellOf, cleanValue, cleanValues } from "./cells";
 import { cleanDictState, dictKey, dictName, sameDict, type DictRow, type DictState } from "./dict-edit";
 import { EXTRA, NO_VALUES, extraKey, type SiteValues } from "./values";
@@ -15,7 +16,6 @@ import { EXTRA, NO_VALUES, extraKey, type SiteValues } from "./values";
 export const SITE_VALUES_TAG = "site-values";
 /** Far above what the admin page can make (every fixed cell changed). */
 const MAX_ROWS = 1000;
-const PAGE = 1000;
 /** Dictionary rows read at most (PostgREST answers 1,000 a call). Far above what the game has; a guard. */
 const MAX_DICT = 50_000;
 
@@ -79,14 +79,8 @@ const stateOfRow = (r: StoredDict): DictState => ({ level: r.level, part: r.part
 
 /** Every row of the dictionary, the blocked ones too, by name. null = it could not be read. */
 async function allDict(): Promise<DictRow[] | null> {
-  const out: DictRow[] = [];
-  for (let from = 0; from < MAX_DICT; from += PAGE) {
-    const { data, error } = await supabaseAdmin().from("item_dict").select(DICT_COLUMNS).order("name").range(from, from + PAGE - 1);
-    if (error) return null;
-    for (const r of (data ?? []) as StoredDict[]) out.push({ name: r.name, ...stateOfRow(r), checked: r.checked_at !== null });
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
+  const { rows } = await readAllPages((from, to) => supabaseAdmin().from("item_dict").select(DICT_COLUMNS).order("name").range(from, to), { max: MAX_DICT });
+  return rows && (rows as StoredDict[]).map((r) => ({ name: r.name, ...stateOfRow(r), checked: r.checked_at !== null }));
 }
 
 const changesOf = (raw: unknown): Change[] =>

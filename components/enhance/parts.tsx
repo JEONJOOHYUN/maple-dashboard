@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Package } from "lucide-react";
+import { ChevronDown, Package, type LucideIcon } from "lucide-react";
 import { eok } from "@/components/ev/ui";
+import { CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter, newestPage, useItemNames } from "@/components/enhance/board-bits";
+import { Pager, usePage } from "@/components/pager";
+import { EmptyLine } from "@/components/ui/empty-line";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Digits } from "@/components/ui/digits";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -39,6 +42,125 @@ export const SKIP_LABEL: Record<SkipReason, string> = {
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cn("min-w-0 tile", className)}>{children}</section>;
+}
+
+/** The title line of a 한눈에 card on both boards, with its icon in our orange (four cards had their own copy). */
+export function CardTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-sm font-bold">
+      <Icon className="size-4 text-primary-text" aria-hidden="true" />
+      {children}
+    </h2>
+  );
+}
+
+/**
+ * An item's picture, its name and the line under it (the character, or a ranking's own line): the 내역 rows of both
+ * boards and the ranking rows had a copy each. `cutSub` keeps that line on one line, with the whole of it as its tooltip.
+ */
+export function ItemCell({ info, name, sub, cutSub = true }: { info: ItemInfo; name: string; sub: string; cutSub?: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <ItemIcon info={info} />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <b className="truncate text-sm" data-tip={name}>
+          {name}
+        </b>
+        <span className={cutSub ? "truncate text-xs text-muted-foreground" : "text-xs text-muted-foreground"} data-tip={cutSub ? sub : undefined}>
+          {sub}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** The first column's width from sm up, by board: a potential roll's grade, a star force try's "21 → 22". Whole strings, for Tailwind to find. */
+const LEAD_W = {
+  88: "sm:grid-cols-[88px_minmax(0,1fr)_auto]",
+  100: "sm:grid-cols-[100px_minmax(0,1fr)_auto]",
+};
+
+/**
+ * The frame of one record (a roll, a try) in a 내역 list and in an item window, on both boards: three columns, and a
+ * 3px bar down the left in the colour of how it went (`bar`).
+ */
+export function RecordRow({ bar, lead, children }: { bar: string; lead: keyof typeof LEAD_W; children: ReactNode }) {
+  return (
+    <div
+      className={cn("grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border px-4 py-2.5 last:border-b-0 sm:gap-3", LEAD_W[lead])}
+      style={{ boxShadow: `inset 3px 0 0 ${bar}` }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A board's 내역 list (재설정 내역 · 강화 내역), which both boards had a copy of: the title and its count, the character
+ * and item fields, the board's own field and switch, then the records newest first, a page at a time. The board says
+ * which records it keeps (`keep`, the same between renders: a new one filters the whole period again) and what that
+ * hangs on (`keepKey`, so the list starts again at its first page when it changes).
+ */
+export function HistoryList<E extends { row: { who: string; item: string } }>({
+  title,
+  entries,
+  characters,
+  keep,
+  keepKey,
+  field,
+  check,
+  row,
+}: {
+  title: string;
+  entries: E[];
+  characters: string[];
+  keep: (e: E) => boolean;
+  keepKey: string;
+  /** The board's own field after the item's (종류 · 결과). */
+  field: ReactNode;
+  /** The switch at the end of the fields. */
+  check: { label: string; checked: boolean; onChange: (checked: boolean) => void };
+  /** One record's row, with its `key`. */
+  row: (e: E) => ReactNode;
+}) {
+  const [who, setWho] = useState("");
+  const [picked, setItem] = useState(NO_ITEM_FILTER);
+  // Items of the chosen character (every item when no character is chosen). Both lists go over every record of the
+  // period: kept between renders, so turning a page does not filter them all again.
+  const items = useItemNames(entries, who);
+  const item = liveFilter(picked, items);
+  const { picked: itemPicked, query: itemQuery } = item;
+  const list = useMemo(() => {
+    const by = { picked: itemPicked, query: itemQuery };
+    return entries.filter((e) => (!who || e.row.who === who) && itemMatches(e.row.item, by) && keep(e));
+  }, [entries, who, itemPicked, itemQuery, keep]);
+  // Newest first, a page at a time (user, 2026-11-13: pages rather than a list that grows with "더 보기").
+  const pager = usePage(`${who}|${item.picked}|${item.query}|${keepKey}`, list.length, ROW_PAGE);
+  const top = useRef<HTMLDivElement>(null);
+  const shown = newestPage(list, pager);
+  return (
+    <Card className="overflow-hidden">
+      {/* The count has a line of its own, as in 모아보기: next to the fields, a change of its digits moved the field
+          that had just been used. */}
+      <div ref={top} className="flex scroll-mt-4 flex-col gap-2.5 border-b border-border px-4 py-3">
+        <b className="text-sm">
+          {title} <span className="font-medium text-muted-foreground">{list.length.toLocaleString("ko-KR")}건</span>
+        </b>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CharacterFilter names={characters} value={who} onChange={(name) => (setWho(name), setItem(NO_ITEM_FILTER))} className={PICK_W.who} />
+          <ItemFilter names={items} value={item} onChange={setItem} className={PICK_W.item} />
+          {field}
+          <label className="relative inline-flex items-center gap-1.5 text-[13px] after:absolute after:-inset-2">
+            <input type="checkbox" checked={check.checked} onChange={(e) => check.onChange(e.target.checked)} className="size-4 accent-primary" />
+            {check.label}
+          </label>
+        </div>
+      </div>
+      {shown.length === 0 && <EmptyLine className="px-4 py-8">해당 기록 없음</EmptyLine>}
+      {shown.map(row)}
+      <Pager page={pager.page} pages={pager.pages} onPage={pager.go} anchor={top} className="border-t border-border py-3" />
+    </Card>
+  );
 }
 
 /** How many rows a ranking card shows; the rest are in its window. */
@@ -120,7 +242,6 @@ export function RankCard<T>({
   // The window's list runs past 9: room for two digits there.
   const line = (row: T, i: number, wide = false) => {
     const key = rowKey(row);
-    const under = sub(row);
     return (
       <button
         key={key}
@@ -135,17 +256,7 @@ export function RankCard<T>({
         <b className="font-num text-[15px] text-muted-foreground">
           <Digits>{i + 1}</Digits>
         </b>
-        <span className="flex min-w-0 items-center gap-2.5">
-          <ItemIcon info={info(row)} />
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <b className="truncate text-sm" data-tip={name(row)}>
-              {name(row)}
-            </b>
-            <span className={cutSub ? "truncate text-xs text-muted-foreground" : "text-xs text-muted-foreground"} data-tip={cutSub ? under : undefined}>
-              {under}
-            </span>
-          </span>
-        </span>
+        <ItemCell info={info(row)} name={name(row)} sub={sub(row)} cutSub={cutSub} />
         <span className="flex flex-col items-end">
           <b className={cn("font-num text-sm whitespace-nowrap", color)}><Digits>{value(row)}</Digits></b>
           {share && <TopShare q={share(row)} />}
@@ -156,7 +267,7 @@ export function RankCard<T>({
   return (
     <Card className="overflow-hidden">
       <RankHead title={title} more={rows.length > RANK_TOP} onMore={() => setAll(true)} />
-      {rows.length === 0 && <p className="border-t border-border px-4 py-6 text-center text-[13px] text-muted-foreground">{empty}</p>}
+      {rows.length === 0 && <EmptyLine className="border-t border-border px-4">{empty}</EmptyLine>}
       {rows.slice(0, RANK_TOP).map((row, i) => line(row, i))}
       <RankDialog title={title} count={rows.length} open={all} onClose={() => setAll(false)}>
         {rows.map((row, i) => line(row, i, true))}

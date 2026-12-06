@@ -5,7 +5,8 @@
 // Visitors are told to register a service-stage application (500 calls per second, 20,000,000 per day), so calls
 // start close together. A development-stage key allows 5 per second and 1,000 per day: the first "too many requests"
 // answer drops this key to that pace, and the browser remembers it for the key.
-import { BASE, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, characterEntries, kindOf, pacer, refusedWait, unlessGivenUp, type RawCharacterList } from "../nexon/open-api.ts";
+import { BASE, FAST, KEY_HEADER, REFUSED_RETRIES, SLOW, characterEntries, kindOf, pacerPool, refusedWait, unlessGivenUp, type RawCharacterList } from "../nexon/open-api.ts";
+import { fingerprint } from "../ev/luck.ts";
 import type { FoundItem } from "./items.ts";
 
 /** A refusal while this few requests were started in the last second can only be a development-stage key. */
@@ -35,7 +36,7 @@ export function forgetPace(account: string) {
   }
 }
 
-/** badKey = wrong or revoked key · quota = call limit · param = date outside what the API keeps · busy = maintenance. */
+/** badKey = wrong or revoked key · quota = call limit · param = a value NEXON does not take (a day past what it keeps …) · busy = maintenance. */
 export type ApiErrorKind = "badKey" | "quota" | "param" | "busy" | "network" | "failed";
 
 export class ApiError extends Error {
@@ -51,17 +52,37 @@ export class ApiError extends Error {
 
 export type Api = { get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> };
 
+/**
+ * One line of request starts per key for the whole page (retries too), so a burst can never pass the pace of the
+ * key's stage: the star force and potential syncs, the 통찰력 and world lookups each make their own Api, and with a
+ * line each a development-stage key was asked up to five times its pace. The fast pace is counted over a whole
+ * second rather than spaced by a few ms each: timers are too coarse for that. A line nobody used for a while is
+ * dropped; what was learnt about the key's pace is kept apart (slowLines), as on the server (lib/homework/server.ts).
+ */
+const lineOf = pacerPool(FAST, 10 * 60_000);
+/** The lines whose key was refused the fast pace. */
+const slowLines = new Set<string>();
+
+/** The line's name for a key: a short hash, so the key itself is not kept as a name (a collision only shares a line). */
+const lineId = (key: string) => fingerprint(Array.from(key, (c) => c.charCodeAt(0)));
+
+/** The key's line at the pace it is known to take. Looked up for every start, so a line in use is never dropped. */
+function lineFor(id: string) {
+  const line = lineOf(id);
+  if (slowLines.has(id)) line.limitTo(SLOW);
+  return line;
+}
+
 /** `account` = the key's id: with it the pace found for this key is remembered across visits. */
 export function createApi(key: string, account?: string): Api {
-  let slow = knownSlow(account);
-  // One line for every request start (retries too), so a burst can never pass the pace of the key's stage. The fast
-  // pace is counted over a whole second rather than spaced by a few ms each: timers are too coarse for that.
-  const line = pacer(slow ? SLOW : FAST);
+  const id = lineId(key);
+  if (knownSlow(account)) slowLines.add(id);
 
   const api: Api = {
     async get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
       const url = `${BASE}/${path}?${new URLSearchParams(params)}`;
       for (let attempt = 0; ; attempt++) {
+        const line = lineFor(id);
         await line.turn(signal);
         let res: Response;
         try {
@@ -77,8 +98,8 @@ export function createApi(key: string, account?: string): Api {
         const kind: ApiErrorKind = kindOf(res.status, code, true);
         // Refused: from here on the development-stage pace. It is remembered for the key only when it cannot have
         // been a service-stage key going over 500 a second (another tab fetching with the same key).
-        if (kind === "quota" && !slow) {
-          slow = true;
+        if (kind === "quota" && !slowLines.has(id)) {
+          slowLines.add(id);
           if (line.recent(1000) <= SURELY_DEV) rememberSlow(account);
           line.limitTo(SLOW);
         }

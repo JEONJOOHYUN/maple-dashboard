@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+// The curve of glide.ts `EASE`, written out: Tailwind only makes classes it finds whole in the source.
 const EASE = "duration-300 ease-[cubic-bezier(0.2,0,0,1)]";
 /**
  * The state not on show stays in the page: a waiting mark inside it must not keep turning unseen (it re-styled the page

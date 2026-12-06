@@ -52,3 +52,23 @@ export function useDayKeys() {
 
 /** The option that is its group's stop for Tab: the picked one, or the first where none is picked. */
 export const tabStop = <T>(ids: readonly T[], value: T) => (ids.includes(value) ? value : ids[0]);
+
+/**
+ * What every pick-one group shares, whatever it looks like (a segmented track, a row of tabs, two pills): a
+ * radiogroup named `label`, one stop for Tab (the picked option, or the first of `ids` when none is), and the arrows,
+ * Home and End moving to an option and picking it. Spread `group` on the box and `radio(id)` on each option's button.
+ * `ids` = the options that can be picked (one that is disabled is left out, so it is never the stop).
+ */
+export function radioWiring<T extends string>(label: string, ids: readonly T[], value: T, onChange: (id: T) => void) {
+  const stop = tabStop(ids, value);
+  return {
+    group: { role: "radiogroup" as const, "aria-label": label, onKeyDown: pickWithArrows },
+    radio: (id: T) => ({
+      type: "button" as const,
+      role: "radio" as const,
+      "aria-checked": id === value,
+      tabIndex: id === stop ? 0 : -1,
+      onClick: () => onChange(id),
+    }),
+  };
+}

@@ -4,6 +4,7 @@ import { startTransition, useActionState, useId, useState, type MouseEvent } fro
 import { KeyRound } from "lucide-react";
 import { leave, removeKey, saveKey, type FormState } from "@/app/me/actions";
 import { DotLine } from "@/components/auth/dot-line";
+import { NoteList } from "@/components/ui/note-list";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { keyLabel, withKey, type SavedKey } from "@/lib/enhance/keys";
@@ -204,10 +205,10 @@ export function KeyPanel({ accounts }: { accounts: NexonAccount[] }) {
       {/* A new field whenever the list changes: the new or missing row already says what happened, so the line
           under the field ("등록됨", an old error) does not stay behind. */}
       <AddKey key={accounts.map((a) => a.id).join()} more={accounts.length > 0} names={accounts.map((a) => a.name)} />
-      <ul className="flex list-disc flex-col gap-1 pl-[18px] text-xs leading-relaxed text-muted-foreground">
+      <NoteList>
         <li>키 = 암호화해서 서버에 보관 · 삭제하면 바로 지워짐</li>
         <li>넥슨 계정 하나에 키 하나 · 여러 계정 등록 가능</li>
-      </ul>
+      </NoteList>
     </section>
   );
 }

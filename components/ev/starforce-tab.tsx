@@ -25,6 +25,7 @@ import { market, starItems, type StarGroup } from "@/lib/site-values/values";
 import { useSiteValues } from "@/components/site-values";
 import {
   FLOOR_STAR,
+  MVP_GRADES,
   PROTECT_STARS,
   RESTORE_STARS,
   maxStarFor,
@@ -36,6 +37,7 @@ import {
   type StarOptions,
 } from "@/lib/ev/starforce";
 import { Digits } from "@/components/ui/digits";
+import { EmptyLine } from "@/components/ui/empty-line";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { FindRow, FindToggle, type Finder } from "@/components/ev/find";
 import { useGlide } from "@/components/ui/glide";
@@ -47,6 +49,7 @@ import { cn } from "@/lib/utils";
 import { koreanUnits } from "@/lib/format";
 import { seeded } from "@/lib/ev/luck";
 import { copyImage, type ImageCopyResult } from "@/lib/canvas-image";
+import { copyWhole, useFlash } from "@/lib/clipboard";
 import type { QuoteImageData } from "@/lib/ev/quote-image";
 import { SoftButton } from "@/components/ui/soft-button";
 import { useDropFocus } from "@/components/ui/focus-after";
@@ -56,12 +59,6 @@ const EVENTS: { id: StarEvent; label: string }[] = [
   { id: "sale30", label: "30% 할인" },
   { id: "destroy30", label: "파괴 30% 감소" },
   { id: "shining", label: "샤타포스" },
-];
-const MVPS: { id: MvpGrade; label: string }[] = [
-  { id: "none", label: "없음" },
-  { id: "silver", label: "실버" },
-  { id: "gold", label: "골드" },
-  { id: "diamond", label: "다이아+" },
 ];
 const CUSTOM = "custom";
 const DEFAULT_ITEM = "astra";
@@ -224,7 +221,7 @@ export function StarforceTab() {
   const [cart, setCart] = useState<CartItem[]>([]);
   // Quote rows opened in the narrow list (ids).
   const [openRows, setOpenRows] = useState<string[]>([]);
-  const [copied, setCopied] = useState<"" | "sum" | "image">("");
+  const [copied, flashCopied] = useFlash<"sum" | "image">();
   // How the last picture copy ended; kept after the label swaps back so the words do not change mid-fade.
   const [imageResult, setImageResult] = useState<ImageCopyResult>("copied");
   const [imageBusy, setImageBusy] = useState(false);
@@ -293,7 +290,7 @@ export function StarforceTab() {
   const condText = (o: StarOptions) =>
     [
       EVENTS.find((e) => e.id === o.event)!.label,
-      o.mvp !== "none" ? `MVP ${MVPS.find((m) => m.id === o.mvp)!.label}` : "",
+      o.mvp !== "none" ? `MVP ${MVP_GRADES.find((m) => m.id === o.mvp)!.label}` : "",
       o.pcRoom ? "PC방" : "",
       o.protect === "auto"
         ? "최적화"
@@ -341,16 +338,9 @@ export function StarforceTab() {
     ]);
 
   async function copySum() {
-    let failed = false;
-    try {
-      await navigator.clipboard.writeText(String(Math.round(sum.meso * mult)));
-    } catch {
-      // Clipboard can be blocked; nothing to recover, so the button says it failed.
-      failed = true;
-    }
-    setSumFailed(failed);
-    setCopied("sum");
-    setTimeout(() => setCopied(""), 1600);
+    // Clipboard can be blocked; nothing to recover, so the button says it failed.
+    setSumFailed(!(await copyWhole(sum.meso * mult)));
+    flashCopied("sum");
   }
 
   /** The quote as a picture, with the same words and numbers the page shows (unit switch included). */
@@ -390,8 +380,7 @@ export function StarforceTab() {
     );
     setImageResult(result);
     setImageBusy(false);
-    setCopied("image");
-    setTimeout(() => setCopied(""), 1600);
+    flashCopied("image");
   }
 
   const toggle = (list: number[], set: (v: number[]) => void, s: number) =>
@@ -587,7 +576,7 @@ export function StarforceTab() {
             </div>
             <Label>MVP 할인 (17성까지 · 다이아 · 레드 · 블랙 10%)</Label>
             <div className="grid grid-cols-4 gap-1.5">
-              {MVPS.map((m) => (
+              {MVP_GRADES.map((m) => (
                 <Chip key={m.id} on={mvp === m.id} onClick={() => setMvp(m.id)}>
                   {m.label}
                 </Chip>
@@ -724,7 +713,7 @@ export function StarforceTab() {
             />
           </div>
           {noLevel && (
-            <p className="py-6 text-center text-[13px] text-muted-foreground">장비 레벨 입력</p>
+            <EmptyLine>장비 레벨 입력</EmptyLine>
           )}
           <div ref={rangeBox} className={cn("@container", noLevel && "hidden")}>
           <div ref={moreBoxRef}>
@@ -840,9 +829,7 @@ export function StarforceTab() {
             </span>
           </div>
           {cart.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border py-6 text-center text-[13px] text-muted-foreground">
-              담은 구간 없음
-            </p>
+            <EmptyLine className="rounded-lg border border-dashed border-border">담은 구간 없음</EmptyLine>
           ) : (
             <div ref={quoteBox} className="@container">
               {/*

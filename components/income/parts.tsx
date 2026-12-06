@@ -2,6 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { NumberField } from "@/components/ev/ui";
+import { ProblemLine } from "@/components/ui/problem-line";
 import type { CaptureRead } from "@/lib/income/capture";
 import { mesoIsWhole, textOfMeso } from "@/lib/income/records";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ export function ShardField({ value, onChange, disabled, id, mark, invalid, descr
 }
 
 export const OVER_HELD = "메소는 1조, 조각은 10만 개까지";
-export const NOT_SAVED = "저장 못 함 → 잠시 뒤 다시";
+export { NOT_SAVED } from "@/components/ui/problem-line";
 /** A capture with no number read, in the record panel and in a day being corrected. */
 export const NOT_READ = "캡처에서 숫자를 못 읽음 → 게임 화면 그대로 찍은 캡처로 다시";
 
@@ -60,9 +61,9 @@ export const NOT_READ = "캡처에서 숫자를 못 읽음 → 게임 화면 그
  */
 export function Problem({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <p id={id} role={id ? undefined : "alert"} className="flex items-center justify-between gap-2 text-[13px] font-semibold text-destructive">
+    <ProblemLine id={id} className="flex items-center justify-between gap-2">
       {children}
-    </p>
+    </ProblemLine>
   );
 }
 

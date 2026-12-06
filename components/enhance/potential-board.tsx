@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Package, Split } from "lucide-react";
 import { NumberField, eok, parseNum } from "@/components/ev/ui";
-import { BasisButton, BasisRow, CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, NothingCounted, PICK_W, PeriodBar, ROW_PAGE, SpentSummary, SyncBanners, WorldStrip, inPeriodOf, itemMatches, liveFilter, newestPage, useGroupsOff, useItemNames, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
-import { Card, Delta, DuoBox, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, TopShare, signed, type Sort, CHIP, ItemWindow, useEventPick, useItemWindow } from "@/components/enhance/parts";
+import { BasisButton, BasisRow, CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, NothingCounted, PICK_W, PeriodBar, SpentSummary, SyncBanners, WorldStrip, inPeriodOf, itemMatches, liveFilter, useGroupsOff, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
+import { Card, CardTitle, Delta, DuoBox, Empty, Gauge, EventFields, EventStrip, HistoryList, ItemCell, ItemIcon, RecordRow, PickedTotal, RankCard, RoundsIn, type EventTally, SortMenu, Tile, TopShare, signed, type Sort, CHIP, ItemWindow, useEventPick, useItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
 import { useItemDict, type Rolled } from "@/components/enhance/use-item-dict";
 import { useInsights, useJobs, useWorldOf } from "@/components/enhance/use-worlds";
@@ -18,6 +18,7 @@ import { groupTallies, worldGroup } from "@/lib/enhance/worlds";
 import { STAT_CONV_DEFAULT } from "@/lib/ev/defaults";
 import { GRADE_LABEL, NEXT_GRADE, convFromText, type ConvText, type Grade } from "@/lib/ev/potential";
 import { creditShop, starItems } from "@/lib/site-values/values";
+import { isTextRecord } from "@/lib/enhance/stored";
 import { useStored } from "@/lib/use-stored";
 import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
@@ -72,28 +73,13 @@ function RollRow({ entry, found, showItem }: { entry: PotEntry; found: Icons; sh
   const { row, taken, cost } = entry;
   const bar = row.up ? "var(--primary)" : taken ? "var(--gain)" : "var(--border)";
   return (
-    <div
-      className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border px-4 py-2.5 last:border-b-0 sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-3"
-      style={{ boxShadow: `inset 3px 0 0 ${bar}` }}
-    >
+    <RecordRow bar={bar} lead={88}>
       <span className="flex flex-col gap-0.5 text-xs">
         <GradeText grade={row.grade} />
         <span className="text-muted-foreground">{kindLabel(row)}</span>
       </span>
       <span className="flex min-w-0 flex-col gap-1.5">
-        {showItem && (
-          <span className="flex min-w-0 items-center gap-2.5">
-            <ItemIcon info={iconOf(row.item, row.level, found)} />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <b className="truncate text-sm" data-tip={row.item}>
-                {row.item}
-              </b>
-              <span className="truncate text-xs text-muted-foreground" data-tip={row.who}>
-                {row.who}
-              </span>
-            </span>
-          </span>
-        )}
+        {showItem && <ItemCell info={iconOf(row.item, row.level, found)} name={row.item} sub={row.who} />}
         <span className="text-[13px] leading-snug">{row.after.join(" · ")}</span>
         {(row.up || taken || row.mt || !row.meso) && (
           <span className="flex flex-wrap gap-1">
@@ -108,7 +94,7 @@ function RollRow({ entry, found, showItem }: { entry: PotEntry; found: Icons; sh
         <b className="font-num text-sm whitespace-nowrap"><Digits>{cost > 0 ? eok(cost) : "—"}</Digits></b>
         <span className="text-[11px] whitespace-nowrap text-muted-foreground">{kstFull(row.t)}</span>
       </span>
-    </div>
+    </RecordRow>
   );
 }
 
@@ -316,20 +302,14 @@ function PotInsight({ stats, found, onOpen }: { stats: PotStats; found: Icons; o
       <div className="grid gap-2 lg:grid-cols-2">
         {/* The boxes fill their card: a long item name on one side must not leave the other card's boxes shorter. */}
         <Card className="flex flex-col">
-          <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-sm font-bold">
-            <Package className="size-4 text-primary-text" aria-hidden="true" />
-            행운의 아이템
-          </h2>
+          <CardTitle icon={Package}>행운의 아이템</CardTitle>
           <div className="grid flex-1 grid-cols-2 gap-2.5 px-4 pt-2 pb-3.5">
             {luck("행운", best, "bg-gain/10")}
             {luck("저주", worst, "bg-loss/10")}
           </div>
         </Card>
         <Card className="flex flex-col">
-          <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-sm font-bold">
-            <Split className="size-4 text-primary-text" aria-hidden="true" />
-            {kinds.map((k) => KIND_LABEL[k]).join(kinds.length > 2 ? " · " : " vs ")}
-          </h2>
+          <CardTitle icon={Split}>{kinds.map((k) => KIND_LABEL[k]).join(kinds.length > 2 ? " · " : " vs ")}</CardTitle>
           <div className={cn("grid flex-1 gap-2.5 px-4 pt-2 pb-3.5", kinds.length > 2 ? "grid-cols-3" : "grid-cols-2")}>{kinds.map(kind)}</div>
         </Card>
       </div>
@@ -444,47 +424,20 @@ function PiecesView({
 }
 
 function RollsView({ entries, characters, found }: { entries: PotEntry[]; characters: string[]; found: Icons }) {
-  const [who, setWho] = useState("");
-  const [picked, setItem] = useState(NO_ITEM_FILTER);
   const [kind, setKind] = useState("");
   const [only, setOnly] = useState(false);
-  // Items of the chosen character (every item when no character is chosen). Both lists go over every roll of the
-  // period: kept between renders, so turning a page does not filter them all again.
-  const items = useItemNames(entries, who);
-  const item = liveFilter(picked, items);
-  const { picked: itemPicked, query: itemQuery } = item;
-  const list = useMemo(() => {
-    const by = { picked: itemPicked, query: itemQuery };
-    return entries.filter((e) => (!who || e.row.who === who) && itemMatches(e.row.item, by) && (!kind || kindOf(e.row) === kind) && (!only || e.taken || e.row.up));
-  }, [entries, who, itemPicked, itemQuery, kind, only]);
-  // Newest first, a page at a time.
-  const pager = usePage(`${who}|${item.picked}|${item.query}|${kind}|${only}`, list.length, ROW_PAGE);
-  const top = useRef<HTMLDivElement>(null);
-  const shown = newestPage(list, pager);
+  const keep = useCallback((e: PotEntry) => (!kind || kindOf(e.row) === kind) && (!only || e.taken || e.row.up), [kind, only]);
   return (
-    <Card className="overflow-hidden">
-      {/* The count has a line of its own, as in 모아보기: next to the fields, a change of its digits moved the field
-          that had just been used. */}
-      <div ref={top} className="flex scroll-mt-4 flex-col gap-2.5 border-b border-border px-4 py-3">
-        <b className="text-sm">
-          재설정 내역 <span className="font-medium text-muted-foreground">{list.length.toLocaleString("ko-KR")}건</span>
-        </b>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <CharacterFilter names={characters} value={who} onChange={(name) => (setWho(name), setItem(NO_ITEM_FILTER))} className={PICK_W.who} />
-          <ItemFilter names={items} value={item} onChange={setItem} className={PICK_W.item} />
-          <MenuSelect label="종류" value={kind} onChange={setKind} options={KIND_OPTIONS} />
-          <label className="relative inline-flex items-center gap-1.5 text-[13px] after:absolute after:-inset-2">
-            <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="size-4 accent-primary" />
-            선택 · 등급 상승만
-          </label>
-        </div>
-      </div>
-      {shown.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">해당 기록 없음</p>}
-      {shown.map((e) => (
-        <RollRow key={e.row.id} entry={e} found={found} showItem />
-      ))}
-      <Pager page={pager.page} pages={pager.pages} onPage={pager.go} anchor={top} className="border-t border-border py-3" />
-    </Card>
+    <HistoryList
+      title="재설정 내역"
+      entries={entries}
+      characters={characters}
+      keep={keep}
+      keepKey={`${kind}|${only}`}
+      field={<MenuSelect label="종류" value={kind} onChange={setKind} options={KIND_OPTIONS} />}
+      check={{ label: "선택 · 등급 상승만", checked: only, onChange: setOnly }}
+      row={(e) => <RollRow key={e.row.id} entry={e} found={found} showItem />}
+    />
   );
 }
 
@@ -499,7 +452,7 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
   const [view, setView] = useState<View>("insight");
   const tabs = useTabWiring<View>();
   // How much the other lines are worth in main stat %: the same numbers the calculator's potential tab keeps.
-  const [convText] = useStored<ConvText>("ev:statConv", {});
+  const [convText] = useStored<ConvText>("ev:statConv", {}, "local", isTextRecord);
   const conv = useMemo(() => convFromText(convText, STAT_CONV_DEFAULT), [convText]);
   const [openPiece, setOpenPiece] = useState("");
   // The event (and round) the open window counts, when it was opened from one in 모아보기. Its rolls are taken from
@@ -528,7 +481,7 @@ export function PotentialBoard({ apiKey, account, onForget, switcher }: { apiKey
   const feeNames = useMemo(() => (feeKey ? feeKey.split("\u0000") : []), [feeKey]);
   const insights = useInsights(apiKey, account, feeNames, snap.status === "done" || snap.status === "error");
   // Prime cubes are bought with meso, so each one used costs its price: ours unless the user typed another (억).
-  const [priceText, setPriceText] = useStored<Partial<Record<PricedCube, string>>>("enhance:cubePrice", {});
+  const [priceText, setPriceText] = useStored<Partial<Record<PricedCube, string>>>("enhance:cubePrice", {}, "local", isTextRecord);
   const prices = useMemo(() => {
     const out: CubePrices = {};
     for (const cube of PRICED_CUBES) {

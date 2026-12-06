@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyGuide } from "@/components/enhance/key-guide";
+import { NoteList } from "@/components/ui/note-list";
+import { ProblemLine } from "@/components/ui/problem-line";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon } from "@/components/ui/swap-icon";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
+import { BAD_KEY, NEXON_BUSY, NEXON_ODD, NEXON_UNREACHABLE } from "@/lib/auth/key-problems";
 import { ApiError, accountId, createApi, fetchMainCharacter, type ApiErrorKind } from "@/lib/enhance/client";
 import { keyLabel, type SavedKey } from "@/lib/enhance/keys";
 import { kstDate } from "@/lib/kst";
@@ -17,14 +20,14 @@ export type Connected = { key: string; account: string };
 
 /** What a key check that failed for NEXON's side says, here and on 보스 수익 (each says its own key and quota lines). */
 export const SOON_AGAIN = {
-  param: "넥슨 API 응답 오류 → 잠시 뒤 다시",
-  busy: "넥슨 API 점검 중 → 잠시 뒤 다시",
-  network: "넥슨 서버 연결 실패 → 잠시 뒤 다시",
-  failed: "넥슨 API 응답 오류 → 잠시 뒤 다시",
+  param: NEXON_ODD,
+  busy: NEXON_BUSY,
+  network: NEXON_UNREACHABLE,
+  failed: NEXON_ODD,
 } satisfies Partial<Record<ApiErrorKind, string>>;
 
 const ERRORS: Record<ApiErrorKind, string> = {
-  badKey: "API 키가 올바르지 않음",
+  badKey: BAD_KEY,
   quota: "이 키의 호출 한도 초과 (개발 단계 키 = 하루 1,000건) → 내일 다시",
   ...SOON_AGAIN,
 };
@@ -188,12 +191,10 @@ export function KeyGate({
         </SoftButton>
         {!!error && (
           <div>
-          <p role="alert" className="text-[13px] font-semibold text-destructive">
-            {error}
-          </p>
-        </div>
+            <ProblemLine>{error}</ProblemLine>
+          </div>
         )}
-        <ul className="flex list-disc flex-col gap-1 pl-[18px] text-xs leading-relaxed text-muted-foreground">
+        <NoteList>
           {notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
@@ -202,7 +203,7 @@ export function KeyGate({
               개인정보처리방침
             </Link>
           </li>
-        </ul>
+        </NoteList>
         {onForgetAll && (saved.length > 0 || left) && (
           <SoftButton
             type="button"

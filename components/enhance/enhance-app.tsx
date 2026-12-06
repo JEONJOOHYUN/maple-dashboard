@@ -1,18 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Check, ChevronDown } from "lucide-react";
-import { Segment } from "@/components/ev/ui";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ChevronDown } from "lucide-react";
+import { Segment } from "@/components/ev/segment";
 import { KeyGate, useKeyNames, type Connected } from "@/components/enhance/key-gate";
 import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
@@ -20,9 +11,10 @@ import { enhanceAccounts, enhanceKey } from "@/app/enhance/member-actions";
 import { isMemberMarked } from "@/lib/auth/member-hint";
 import { accountId, forgetPace } from "@/lib/enhance/client";
 import { keyLabel, withKey, withName, withoutKey, type SavedKey } from "@/lib/enhance/keys";
+import { isConnectedOrNull, isSavedKeys, isStringOrNull, oneOf } from "@/lib/enhance/stored";
 // Straight from the store: lib/enhance/sync brings the cube tables, which only the boards (loaded on demand) need.
 import { clearAccount, clearEverything } from "@/lib/enhance/idb";
-import { useNow } from "@/lib/use-now";
+import { useHydrated } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 
 // Only the board on show is downloaded, after the page: one kind of record is shown at a time (2026-12-05 build:
@@ -34,8 +26,12 @@ const boardWait = () => (
 );
 const StarforceBoard = dynamic(() => import("@/components/enhance/starforce-board").then((m) => m.StarforceBoard), { ssr: false, loading: boardWait });
 const PotentialBoard = dynamic(() => import("@/components/enhance/potential-board").then((m) => m.PotentialBoard), { ssr: false, loading: boardWait });
+// The key menu (Base UI Menu) comes in its own file, fetched when its button first shows, like MenuSelect: the page
+// does not carry it on first load. Meanwhile the same button stands in its place.
+const KeyMenuMenu = lazy(() => import("@/components/enhance/key-menu"));
 
 type Kind = "starforce" | "potential";
+const isKind = oneOf<Kind>(["starforce", "potential"]);
 type MemberAccount = { id: string; name: string; ok: boolean };
 
 /**
@@ -49,14 +45,14 @@ type MemberAccount = { id: string; name: string; ok: boolean };
  */
 export function EnhanceApp() {
   // 0 until the browser has taken over: the saved key is not readable before that.
-  const ready = useNow() > 0;
+  const ready = useHydrated();
   // The key in use (remembered), every remembered key, and a key that is only held for this visit.
-  const [saved, setSaved] = useStored<Connected | null>("enhance:key", null);
-  const [keys, setKeys] = useStored<SavedKey[]>("enhance:keys", []);
+  const [saved, setSaved] = useStored<Connected | null>("enhance:key", null, "local", isConnectedOrNull);
+  const [keys, setKeys] = useStored<SavedKey[]>("enhance:keys", [], "local", isSavedKeys);
   const [session, setSession] = useState<Connected | null>(null);
-  const [kind, setKind] = useStored<Kind>("enhance:kind", "starforce");
+  const [kind, setKind] = useStored<Kind>("enhance:kind", "starforce", "local", isKind);
   // What a member picked last: one of their accounts ("m12") or "browser" (the keys of this browser).
-  const [source, setSource] = useStored<string | null>("enhance:source", null);
+  const [source, setSource] = useStored<string | null>("enhance:source", null, "local", isStringOrNull);
   // The member's accounts: null while asked, [] for a visitor (or when they could not be read). Read after the
   // browser has taken over (the mark is on <html>, never on the server's render).
   const marked = ready && isMemberMarked();
@@ -249,20 +245,7 @@ export function EnhanceApp() {
   );
 }
 
-/**
- * Whose records are on show and the way to another (mock-up A): the member's kept keys, then the keys of this browser,
- * then a new key and wiping this account's records here. Wiping asks once more, like every wipe of the site.
- */
-function KeyMenu({
-  members,
-  memberId,
-  keys,
-  active,
-  onMember,
-  onKey,
-  onNewKey,
-  onForget,
-}: {
+export type KeyMenuProps = {
   members: MemberAccount[];
   /** The kept key on show, or null for a key of this browser. */
   memberId: string | null;
@@ -272,65 +255,46 @@ function KeyMenu({
   onKey: (k: SavedKey) => void;
   onNewKey: () => void;
   onForget: () => void;
-}) {
-  const [sure, setSure] = useState(false);
+};
+
+/** The key menu's button: its name and look, shared by the menu (key-menu.tsx) and the stand-in shown before it. */
+export function keyTrigger({ members, memberId, keys, active }: KeyMenuProps) {
   const mine = members.find((a) => a.id === memberId);
   const index = keys.findIndex((k) => k.account === active.account);
   const name = mine ? mine.name : index >= 0 ? keyLabel(keys[index], index) : "이번만 쓰는 키";
-  const item = "min-h-9 gap-2 px-2";
-  const tick = (on: boolean) => <Check className={on ? "size-4 text-primary-text" : "size-4 opacity-0"} aria-hidden="true" />;
-  return (
-    <DropdownMenu onOpenChange={(open) => !open && setSure(false)}>
-      <DropdownMenuTrigger
-        aria-label={`보는 계정: ${name} 계정, 바꾸기`}
-        // Character names, like the key list and the boards (Clarity records the page; privacy policy).
-        data-clarity-mask="true"
-        className="flex h-9 max-w-[min(20rem,60vw)] shrink-0 items-center gap-2 tile-sm px-3 text-[13px] font-bold text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus"
-      >
+  return {
+    mine,
+    trigger: {
+      "aria-label": `보는 계정: ${name} 계정, 바꾸기`,
+      // Character names, like the key list and the boards (Clarity records the page; privacy policy).
+      "data-clarity-mask": "true",
+      className:
+        "flex h-9 max-w-[min(20rem,60vw)] shrink-0 items-center gap-2 tile-sm px-3 text-[13px] font-bold text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus",
+    },
+    face: (
+      <>
         <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
         <span className="truncate">{name} 계정</span>
         <span className="shrink-0 font-medium text-muted-foreground max-sm:hidden">· {mine ? "내 계정 키" : "이 브라우저"}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72" data-clarity-mask="true">
-        {members.length > 0 && (
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>내 계정에 등록한 키 · 다른 기기에서도</DropdownMenuLabel>
-            {members.map((a) => (
-              <DropdownMenuItem key={a.id} className={item} onClick={() => onMember(a.id)}>
-                {tick(a.id === memberId)}
-                <span className="truncate">{a.name} 계정</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        )}
-        {members.length > 0 && keys.length > 0 && <DropdownMenuSeparator />}
-        {keys.length > 0 && (
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>이 브라우저에만 저장한 키</DropdownMenuLabel>
-            {keys.map((k, i) => (
-              <DropdownMenuItem key={k.account} className={item} onClick={() => onKey(k)}>
-                {tick(!memberId && k.account === active.account)}
-                <span className="truncate">{keyLabel(k, i)} 계정</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className={item} onClick={onNewKey}>
-          {tick(false)}
-          다른 키 넣기
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          className={item}
-          closeOnClick={sure}
-          onClick={() => (sure ? onForget() : setSure(true))}
-        >
-          {tick(false)}
-          {sure ? `한 번 더 누르면 ${mine ? "이 기기에 받은 기록" : "키 · 기록"} 지우기` : mine ? "이 기기에 받은 기록 지우기" : "키 · 기록 지우기"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </>
+    ),
+  };
+}
+
+/** Whose records are on show and the way to another: the menu itself is in key-menu.tsx. */
+function KeyMenu(props: KeyMenuProps) {
+  const { trigger, face } = keyTrigger(props);
+  return (
+    <Suspense
+      fallback={
+        // Out of reach until the menu comes: pressed or focused now, it would ignore the press and lose the focus.
+        <button type="button" disabled aria-busy="true" {...trigger}>
+          {face}
+        </button>
+      }
+    >
+      <KeyMenuMenu {...props} />
+    </Suspense>
   );
 }

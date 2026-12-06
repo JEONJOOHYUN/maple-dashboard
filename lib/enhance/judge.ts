@@ -40,7 +40,10 @@ export type Judged = {
   d: number;
   /** Expected delta of this try (0 for the cheapest choice). */
   mean: number;
-  /** What a success, a fail and a destroy of this try would each be worth (for the item's 상위 %). */
+  /**
+   * What a success, a fail and a destroy of this try would each be worth (for the item's 상위 %). The destroy is the
+   * plan's, except on a try that was destroyed: there it is what the user did (`delta`).
+   */
   gains: readonly [number, number, number];
   /** Destroyed and brought back at the same star with 확정 복구. */
   restored: boolean;
@@ -101,18 +104,20 @@ export function judge(row: SfRow, item: JudgeItem, restored = false, discount: D
   // What the cheapest plan would do after a destroy here (what the worth of the stars assumes).
   const planRestore = Number.isFinite(toRestore) && !!steps[restoreAt]?.restore;
   const gainDestroy = -cost - (planRestore ? toRestore : toFloor);
+  // The expectation stays on the plan: "against the average" is measured from the cheapest choices.
   const mean = p * gainSuccess + (1 - p - d) * gainFail + d * gainDestroy;
 
   const didRestore = row.r === "destroy" && restored && Number.isFinite(toRestore);
-  const delta =
-    row.r === "success"
-      ? worth(s, Math.max(row.to, s + 1)) - cost
-      : row.r === "fail"
-        ? gainFail
-        : -cost - (didRestore ? toRestore : toFloor);
+  const ownDestroy = -cost - (didRestore ? toRestore : toFloor);
+  const delta = row.r === "success" ? worth(s, Math.max(row.to, s + 1)) - cost : row.r === "fail" ? gainFail : ownDestroy;
+
+  // The outcomes the 상위 % draws from. A try that was destroyed is drawn with what the user then did (restored or
+  // back to 12), so the record is one of the outcomes it is ranked among and the rank reads luck, not that choice.
+  // A try that was not destroyed keeps the plan's: what the user would have done is not known.
+  const gains = [gainSuccess, gainFail, row.r === "destroy" ? ownDestroy : gainDestroy] as const;
 
   const paid = cost + (didRestore && restore ? restore.meso * (1 - row.rs / 100) : 0);
-  return { ok: true, cost: paid, list: base + (row.pr ? 2 * base : 0), delta, p, d, mean, gains: [gainSuccess, gainFail, gainDestroy], restored: didRestore };
+  return { ok: true, cost: paid, list: base + (row.pr ? 2 * base : 0), delta, p, d, mean, gains, restored: didRestore };
 }
 
 /**
@@ -168,5 +173,3 @@ export function trackCopies(rows: SfRow[]): Tracked {
   }
   return { copy, restored };
 }
-
-export const restoredIds = (rows: SfRow[]) => trackCopies(rows).restored;

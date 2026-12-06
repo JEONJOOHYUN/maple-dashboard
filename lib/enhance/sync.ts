@@ -4,7 +4,7 @@
 import { ApiError, createApi, fetchCharacters, fetchEquipment, fetchHistoryDay, fetchInsight, type Api, type ApiErrorKind } from "./client.ts";
 import { VERSION, idbGet, idbPut, idbRange } from "./idb.ts";
 import { knownItem, type FoundItem } from "./items.ts";
-import { DAY, datesBetween, dayStart } from "../kst.ts";
+import { DAY, addDays, datesBetween, dayStart, kstDate } from "../kst.ts";
 import { once } from "../nexon/open-api.ts";
 import { parseStarforce, type RawStarforce, type SfRow } from "./parse.ts";
 import { parsePotential, type PotRow, type RawPotential } from "./potential.ts";
@@ -18,6 +18,16 @@ const MAX_CHARACTERS = 30;
 // Days fetched at once. The request starts themselves are spaced by the client (see createApi), whatever this is.
 const WORKERS = 40;
 const EMIT_EVERY = 300;
+/** NEXON keeps two years of history (the longest period on the page, 730 days). */
+const KEPT_DAYS = 730;
+/** Where exactly NEXON's two years end is not known to the day: a "wrong value" answer counts as the edge only this close to it. */
+const KEPT_SLACK = 10;
+
+/**
+ * True when a "wrong value" (param) answer for `date` can be the edge of what NEXON keeps. For a more recent day it is
+ * an ordinary failure: shown, and the day asked again next time, rather than every older day taken as empty.
+ */
+export const pastKept = (date: string, now: number) => date < addDays(kstDate(now), -(KEPT_DAYS - KEPT_SLACK));
 
 type Row = { t: number; who: string; item: string };
 type SavedDay<T> = { at: number; rows: T[] };
@@ -118,7 +128,8 @@ export class HistorySync<T extends Row> {
     if (signal.aborted) return;
     this.set({ status: todo.length ? "loading" : "done", done, total, rows: loaded, found, error: null, at: todo.length ? this.snap.at : now });
 
-    // Days older than what the API keeps answer "invalid parameter": everything older is skipped too.
+    // Days older than what the API keeps answer "invalid parameter": everything older is skipped too. Only near that
+    // edge (pastKept): the same answer for a recent day is a failure like any other.
     const floor = new Map<string, string>();
     let lastEmit = Date.now();
     let emitEvery = EMIT_EVERY;
@@ -139,7 +150,7 @@ export class HistorySync<T extends Row> {
             void idbPut(dayKey(this.account, source.tag, date), day);
           } catch (e) {
             if (signal.aborted) return;
-            if (!(e instanceof ApiError) || e.kind !== "param") {
+            if (!(e instanceof ApiError) || e.kind !== "param" || !pastKept(date, now)) {
               failure ??= e;
               return;
             }

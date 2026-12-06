@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { koreanMeso, symbolGaps } from "./symbol.ts";
-import { SKILL_CATS, SPEC_DATA, abilityComplete, abilityLetter, artifactSpendable, bossPresets, checkSkills, checkSpec, labelPieces, labelPlusOf, periodsOf, type SpecRaw } from "./check.ts";
+import { SPEC_DATA, abilityComplete, abilityLetter, artifactSpendable, bossPresets, checkSkills, checkSpec, labelPieces, labelPlusOf, periodsOf, type SpecRaw } from "./check.ts";
 
 const L = (v: string) => ({ ability_grade: "레전드리", ability_value: v });
 const U = (v: string) => ({ ability_grade: "유니크", ability_value: v });
@@ -116,6 +116,20 @@ test("a complete character has no misses", () => {
   const r = checkSpec(base(), new Date("2026-11-09T00:00:00+09:00"));
   assert.deepEqual(r.misses, []);
   assert.equal(r.known, true);
+});
+
+test("the character picture is passed on only from the official API host", () => {
+  const now = new Date("2026-11-09T00:00:00+09:00");
+  const image = (url: unknown) => {
+    const raw = base();
+    (raw.basic as Record<string, unknown>).character_image = url;
+    return checkSpec(raw, now).image;
+  };
+  const official = "https://open.api.nexon.com/static/maplestory/character/look/ABC";
+  assert.equal(image(official), official);
+  assert.equal(image("https://example.com/look.png"), null);
+  assert.equal(image("javascript:alert(1)"), null);
+  assert.equal(image(undefined), null);
 });
 
 test("each rule fires", () => {
@@ -831,10 +845,13 @@ test("pets are counted by place: own + world-shared copies of a place are one pe
   assert.equal(periods.length, 3);
 });
 
+// Categories of the lines checkSkills gives: what the guild view can show of a member.
+const SKILL_CATS: readonly string[] = ["직업 0차 스킬", "공용 스킬", "보약", "하이퍼 패시브", "펫 버프", "링크 스킬"];
+
 test("guild view: a member's skill lines are exactly the character check's skill lines (user, 2026-11-19)", () => {
   const now = new Date("2026-11-19T12:00:00+09:00");
   const skillLines = (raw: SpecRaw, ev: string[] = []) =>
-    checkSpec(raw, now, SPEC_DATA, ev).misses.filter((m) => (SKILL_CATS as readonly string[]).includes(m.cat));
+    checkSpec(raw, now, SPEC_DATA, ev).misses.filter((m) => SKILL_CATS.includes(m.cat));
   const cases: { raw: SpecRaw; ev?: string[] }[] = [];
   // complete Night Lord: nothing on either side
   cases.push({ raw: base() });

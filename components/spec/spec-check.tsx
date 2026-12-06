@@ -13,6 +13,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon, SwapLabel } from "@/components/ui/swap-icon";
 import type { Miss, SpecResult, Tier, Tile } from "@/lib/spec/check";
+import type { SpecPart } from "@/lib/spec/load";
 import { MAX_CHARACTER_NAME } from "@/lib/spec/guild-table";
 import { periodGroups, type PeriodGroup } from "@/lib/spec/period-rows";
 import { NBSP, whatText } from "@/lib/spec/what-text";
@@ -36,7 +37,16 @@ import { SoftButton } from "@/components/ui/soft-button";
 
 export type SpecView =
   | { kind: "empty" }
-  | { kind: "result"; result: SpecResult; at: number; /** The day the data is of, when NEXON was under maintenance. */ asOf?: string; optimizer: string | null }
+  | {
+      kind: "result";
+      result: SpecResult;
+      at: number;
+      /** The day the data is of, when NEXON was under maintenance. */
+      asOf?: string;
+      /** Parts whose call failed: their checks were skipped (the result is kept only a few minutes). */
+      missing?: SpecPart[];
+      optimizer: string | null;
+    }
   | { kind: "notFound" | "limit" | "quota" | "maintenance" | "failed"; name: string };
 
 // Recent characters (this browser only): people come back to check a fix (user, 2026-11-16).
@@ -72,7 +82,7 @@ function splitItems(text: string): string[] {
 }
 
 /** DetailLine's " · " list for any text: pieces break between them, and the dot ends a line, never starts one. */
-export function Pieces({ text, className }: { text: string; className?: string }) {
+function Pieces({ text, className }: { text: string; className?: string }) {
   // "보스에 안 쓰는 효과: A · B" — the label is a piece of its own, so a long first item does not drag it along.
   const cut = text.indexOf(": ");
   const label = cut > 0 && cut < 16 ? text.slice(0, cut + 1) : null;
@@ -409,9 +419,20 @@ function Periods({ groups }: { groups: PeriodGroup[] }) {
   );
 }
 
-type ResultProps = { result: SpecResult; at: number; asOf?: string; optimizer: string | null; refreshing: boolean; refreshNote: string; onRefresh: () => void };
+const PART_NAME: Record<SpecPart, string> = { cash: "캐시 장비", otherStat: "마스터라벨 플러스" };
 
-function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefresh }: ResultProps) {
+type ResultProps = {
+  result: SpecResult;
+  at: number;
+  asOf?: string;
+  missing?: SpecPart[];
+  optimizer: string | null;
+  refreshing: boolean;
+  refreshNote: string;
+  onRefresh: () => void;
+};
+
+function Result({ result, at, asOf, missing, optimizer, refreshing, refreshNote, onRefresh }: ResultProps) {
   const [open, setOpen] = useState(true);
   const n = result.misses.length;
   const top = result.misses.filter(fitsCard).slice(0, CARD_MAX);
@@ -515,6 +536,7 @@ function Result({ result, at, asOf, optimizer, refreshing, refreshNote, onRefres
 
           <div className="flex flex-col gap-1 text-xs text-muted-foreground">
             {presetText && <span>보스 프리셋: {presetText}</span>}
+            {!!missing?.length && <span>{missing.map((p) => PART_NAME[p]).join(" · ")} 정보 못 받음 → 잠시 뒤 다시 조회</span>}
             {!!refreshNote && (
               <div className="text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]">
               {refreshNote}
@@ -625,6 +647,7 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
             result={view.result}
             at={view.at}
             asOf={view.asOf}
+            missing={view.missing}
             optimizer={view.optimizer}
             refreshing={pending}
             refreshNote={refreshNote}
@@ -632,7 +655,26 @@ export function SpecCheck({ name, view }: { name: string; view: SpecView }) {
           />
         )}
         {view.kind === "empty" && <Message title="닉네임 검색" sub="보스 프리셋 기준으로 공용 스킬 · 아티팩트 · 5차 · 링크 · 어빌리티 등 확인" />}
-        {view.kind === "notFound" && <Message live="status" title={`“${view.name}” 캐릭터 없음`} sub="닉네임 확인 · 2023년 12월 이후 접속 기록이 있어야 조회됨" />}
+        {view.kind === "notFound" && (
+          <Message live="status" title={`“${view.name}” 캐릭터 없음`} sub="닉네임 확인 · 2023년 12월 이후 접속 기록이 있어야 조회됨">
+            {/* A character that just logged in or was just renamed: "not found" is saved a few minutes, this asks again now.
+                A name that cannot exist (too long, a space) was never asked, so there is nothing to ask again. */}
+            {view.name.length <= MAX_CHARACTER_NAME && !/\s/.test(view.name) && (
+              <>
+                <SoftButton
+                  type="button"
+                  onClick={refresh}
+                  disabled={pending}
+                  className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-md tile-edge px-3 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                >
+                  <SwapIcon on={pending} from={<RotateCw className="size-3.5" aria-hidden="true" />} to={<Spinner size={14} />} />
+                  다시 조회
+                </SoftButton>
+                {!!refreshNote && <span className="text-xs text-[oklch(0.47_0.182_24.3)] dark:text-[oklch(0.74_0.182_24.3)]">{refreshNote}</span>}
+              </>
+            )}
+          </Message>
+        )}
         {view.kind === "limit" && <Message live="alert" title="닉네임 검색 잠시 멈춤" sub="짧은 시간에 너무 많이 검색 → 10분 안에 다시 됨" />}
         {view.kind === "quota" && <Message live="alert" title="오늘 조회 한도 다 씀" sub="넥슨 API 하루 한도 → 내일 다시 · 이미 조회한 캐릭터는 3시간 동안 바로 보임" />}
         {view.kind === "maintenance" && <Message live="alert" title="넥슨 점검 중" sub="점검이 끝나면 다시 조회" />}

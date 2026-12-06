@@ -66,6 +66,8 @@ export function SundayHomeCard({ thisWeek: week, prediction, art }: SundayHomeDa
           <img
             src={artSrc(art, "hero")}
             alt=""
+            // Lazy: hidden on narrow tiles, where it is then never fetched.
+            loading="lazy"
             decoding="async"
             className="pointer-events-none absolute top-[60px] -right-1.5 hidden w-[min(330px,calc(100%-330px))] [mask-image:radial-gradient(closest-side,#000_78%,transparent)] @min-[540px]:block"
           />

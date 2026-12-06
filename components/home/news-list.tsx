@@ -1,5 +1,6 @@
 import { MoreLink } from "@/components/home/more-link";
 import type { NewsLine } from "@/lib/home/news-parse";
+import { EmptyLine } from "@/components/ui/empty-line";
 
 /** One of NEXON's notice lists on the home page: titles with their dates, each opening the notice on NEXON's site. */
 export function NewsList({ title, more, lines }: { title: string; more: string; lines: NewsLine[] }) {
@@ -9,7 +10,7 @@ export function NewsList({ title, more, lines }: { title: string; more: string; 
         <h2 className="text-[15px] font-bold whitespace-nowrap">{title}</h2>
         <MoreLink href={more} />
       </div>
-      {lines.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">새 글 없음</p>}
+      {lines.length === 0 && <EmptyLine>새 글 없음</EmptyLine>}
       <ul>
         {lines.map((line) => (
           <li key={line.id}>

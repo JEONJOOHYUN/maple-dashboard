@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { saveCharacters } from "@/app/homework/actions";
 import { CharCard, GoButton, NameSearch, Tabs, charGrid, headBtn } from "@/components/revenue/pick-parts";
 import { ACCOUNT_COLORS, focus } from "@/components/revenue/styles";
+import { NOT_SAVED, ProblemLine } from "@/components/ui/problem-line";
 import type { PickData } from "@/lib/homework/server";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
@@ -68,11 +69,7 @@ export function Picker({ data, onDone }: { data: PickData; onDone: () => void })
             <p className="text-[13px] text-muted-foreground">
               <b className="font-num text-foreground">{picked.length}</b>명 고름 · {picked.length === 0 ? "안 고르면 계정마다 레벨 높은 12명" : `최대 ${data.max}명 · 내 계정에 저장`}
             </p>
-            {(blocked || unsaved) && (
-              <p role="alert" className="text-[13px] font-semibold text-destructive">
-                {blocked || "저장 못 함 → 잠시 뒤 다시"}
-              </p>
-            )}
+            {(blocked || unsaved) && <ProblemLine>{blocked || NOT_SAVED}</ProblemLine>}
           </div>
           {/* On a phone the two take the whole line, the way out that saves being the wide one. */}
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">

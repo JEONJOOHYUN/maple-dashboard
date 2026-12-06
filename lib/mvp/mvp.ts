@@ -70,7 +70,7 @@ export function mesoMarketRate(mpPer100m: number, wonPer100m: number): number {
 // Meso turns into won at the meso price minus the 3 % selling fee.
 
 /** Selling fee when meso is sold for won. */
-export const MESO_SELL_KEEP = 0.97;
+const MESO_SELL_KEEP = 0.97;
 
 export type Market = {
   /** Won per 1억 meso. */

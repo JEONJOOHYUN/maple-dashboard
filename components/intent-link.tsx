@@ -24,7 +24,7 @@ export function IntentLink({ whole, className, children, ...rest }: Omit<Compone
   const [near, setNear] = useState(false);
   const arm = () => setNear(true);
   return (
-    <Link {...rest} prefetch={near ? (whole ? true : null) : false} onPointerEnter={arm} onFocus={arm} className={cn(className, "has-[[data-pending]]:animate-pulse")}>
+    <Link {...rest} prefetch={near ? (whole ? true : null) : false} onPointerEnter={arm} onFocus={arm} className={cn(className, "motion-safe:has-[[data-pending]]:animate-pulse")}>
       {children}
       <Pending />
     </Link>

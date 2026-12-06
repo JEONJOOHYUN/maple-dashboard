@@ -8,8 +8,8 @@ import { SUNDAYS, type SundayWeek } from "./history";
 import { ML_MODEL, type MlScores } from "./ml";
 import { eventNotices, type SundayNotice } from "./notice";
 import type { EventNotice } from "./notice-parse";
-import { checkSeasonPatch, eventSpans, mergePatches, type PatchCheck, type StoredPatch } from "./patches";
-import { SEASON_PATCHES, type SeasonPatch } from "./predict";
+import { checkSeasonPatch, eventSpans, mergePatches, withBundledPatches, type PatchCheck, type StoredPatch } from "./patches";
+import { SEASON_PATCHES } from "./predict";
 import { predictionRow } from "./prediction-log";
 import { mlScoresQuery, patchesQuery, publishedWeeksQuery } from "./queries";
 import { mergeStored, planSave, sameNoticeWaiting, writeOnce, type SaveDecision, type StoredStatus, type StoredWeek } from "./stored";
@@ -80,16 +80,6 @@ async function patchRows(): Promise<StoredPatch[]> {
   return (data ?? []) as StoredPatch[];
 }
 
-/** The season patch dates the pages use; the bundled list when the rows cannot be read, as the pages fall back to. */
-async function seasonPatches(): Promise<SeasonPatch[]> {
-  try {
-    return mergePatches(SEASON_PATCHES, await patchRows());
-  } catch (e) {
-    console.error("sunday_patches read failed, using the bundled patch dates", e);
-    return SEASON_PATCHES;
-  }
-}
-
 /**
  * The next season patch from the NEXON event notices (patches.ts checkSeasonPatch): writes sunday_patches when the
  * notices move or confirm it, nothing otherwise. Called first in every Cron run, so the prediction stored right after
@@ -131,7 +121,8 @@ export async function checkPatches(
  */
 export async function logPrediction(now: Date): Promise<"logged" | "exists" | "error"> {
   try {
-    const [weeks, ml, patches] = await Promise.all([publishedWeeks(), mlScores(), seasonPatches()]);
+    // The season patch dates the pages use; the bundled list when the rows cannot be read, as the pages fall back to.
+    const [weeks, ml, patches] = await Promise.all([publishedWeeks(), mlScores(), withBundledPatches(patchRows)]);
     const row = predictionRow(weeks, now, ml, patches);
     const { error } = await supabaseAdmin().from("sunday_predictions").insert(row);
     if (!error) return "logged";

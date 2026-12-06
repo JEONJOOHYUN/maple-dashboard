@@ -4,23 +4,24 @@ import { cookies } from "next/headers";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { ouidHash } from "@/lib/auth/key-crypto";
+import { BAD_KEY, NEXON_BUSY, NEXON_UNREACHABLE } from "@/lib/auth/key-problems";
 import { checkNexonKey, sealMemberKey, type KeyProblem } from "@/lib/auth/nexon-key";
 import { MAX_NEXON_ACCOUNTS, isKeyShape, packLabel } from "@/lib/auth/rules";
 import { clearHintCookie, getMember, sessionClient } from "@/lib/auth/server";
 import { homeworkTag } from "@/lib/homework/server";
-import { allowAttempt, clientIp } from "@/lib/rate-limit";
+import { NOT_SAVED } from "@/lib/problem-words";
+import { TEN_MINUTES, allowAttempt, clientIp } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 /** What a form of 내 정보 shows after it was sent: one line, an error or what was done. */
 export type FormState = { error?: string; done?: string };
 
 const PROBLEMS: Record<KeyProblem, string> = {
-  badKey: "API 키가 올바르지 않음",
+  badKey: BAD_KEY,
   quota: "이 키의 호출 한도 초과 → 잠시 뒤 다시",
-  busy: "넥슨 API 점검 중 → 잠시 뒤 다시",
-  failed: "넥슨 서버 연결 실패 → 잠시 뒤 다시",
+  busy: NEXON_BUSY,
+  failed: NEXON_UNREACHABLE,
 };
-const NOT_SAVED = "저장 실패 → 잠시 뒤 다시";
 const TOO_MANY = `넥슨 계정은 ${MAX_NEXON_ACCOUNTS}개까지`;
 
 /** The row id a form carries (a positive whole number), or null. */
@@ -46,8 +47,8 @@ export async function saveKey(_prev: FormState, form: FormData): Promise<FormSta
 
   // Each try costs NEXON two calls and tells whether a key is real: counted per member and per address.
   const allowed = await allowAttempt([
-    { name: "key:member", value: member.id, max: 10, windowSeconds: 600 },
-    { name: "key:ip", value: await clientIp(), max: 30, windowSeconds: 600 },
+    { name: "key:member", value: member.id, max: 10, windowSeconds: TEN_MINUTES },
+    { name: "key:ip", value: await clientIp(), max: 30, windowSeconds: TEN_MINUTES },
   ]);
   if (!allowed) return { error: "시도가 너무 많음 → 10분 뒤 다시" };
 

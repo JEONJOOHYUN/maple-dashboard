@@ -38,9 +38,11 @@ export type Cell = { key: string; text: string; tier: Tier; what: string; detail
 /**
  * known = the class is in the data file; a new class gets only the common checks (its own columns show "-").
  * main = the main of the character's account group (lib/nexon/api.ts nexonUnionMain), null when NEXON has none.
+ * mainLostAt = when the row was made, set when the union ranking did not answer (main is then null and the row is kept
+ * only a few minutes, lib/spec/guild.ts).
  */
 export type MemberRow =
-  | { ok: true; name: string; level: number; cls: string; known: boolean; recent: boolean; main: string | null; cells: Cell[]; /** The day the data is of ("2026-11-19") when it is not live: NEXON under maintenance. */ asOf?: string }
+  | { ok: true; name: string; level: number; cls: string; known: boolean; recent: boolean; main: string | null; cells: Cell[]; /** The day the data is of ("2026-11-19") when it is not live: NEXON under maintenance. */ asOf?: string; mainLostAt?: number }
   | { ok: false; name: string; reason: "notFound" | "failed" };
 
 /** Lines of several things, shown as their count: "대부분 찍는 것 2개 안 찍음" → "2개". */
@@ -109,7 +111,7 @@ function order(by: SortBy): (a: Ok, b: Ok) => number {
 }
 
 /** Members whose name holds the words typed (user, 2026-11-20: "길드 내에서도 특정 인원을 검색"); case is ignored. */
-export function matchName(rows: readonly MemberRow[], query: string): MemberRow[] {
+function matchName(rows: readonly MemberRow[], query: string): MemberRow[] {
   const q = query.trim().toLowerCase();
   return q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : [...rows];
 }

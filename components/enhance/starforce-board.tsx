@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
-import { Segment } from "@/components/ev/ui";
+import { Segment } from "@/components/ev/segment";
 import { BasisButton, BasisRow, NothingCounted, PeriodBar, SpentSummary, SyncBanners, Toggle, WorldStrip, inPeriodOf, useGroupsOff, useKnownGroups, usePeriod, useSync } from "@/components/enhance/board-bits";
 import { Card, signed, tone } from "@/components/enhance/parts";
 import { CalendarView, InsightView, ItemDialog, ItemsView, LogView } from "@/components/enhance/starforce-views";
@@ -12,12 +12,13 @@ import { useTabWiring } from "@/components/ui/tab-wiring";
 import { useSiteValues } from "@/components/site-values";
 import { resolveItem, type ItemInfo, type ItemOverrides } from "@/lib/enhance/items";
 import { NO_DISCOUNT, judge, trackCopies, type Discount } from "@/lib/enhance/judge";
-import type { MvpGrade } from "@/lib/ev/starforce";
+import { MVP_GRADES } from "@/lib/ev/starforce";
 import { inGroup, starEventKind, type EventScope } from "@/lib/enhance/events";
 import { buildStats, reachedFloor, type Entry } from "@/lib/enhance/stats";
 import { StarforceSync } from "@/lib/enhance/sync";
 import { groupTallies, worldGroup } from "@/lib/enhance/worlds";
 import { starItems } from "@/lib/site-values/values";
+import { isDiscount, isItemOverrides } from "@/lib/enhance/stored";
 import { useStored } from "@/lib/use-stored";
 
 type View = "insight" | "log" | "items" | "cal";
@@ -31,12 +32,6 @@ const VIEWS: { id: View; label: string }[] = [
 const NO_OVERRIDES: ItemOverrides = { levels: {}, spares: {} };
 // Star force tries carry no level or part: the equipment lookup is all this board can tell the dictionary.
 const NO_ROLLED: Rolled[] = [];
-const MVPS: { id: MvpGrade; label: string }[] = [
-  { id: "none", label: "없음" },
-  { id: "silver", label: "실버" },
-  { id: "gold", label: "골드" },
-  { id: "diamond", label: "다이아+" },
-];
 
 /** `switcher` = the star force · potential switch, shown at the start of the period row. */
 export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey: string; account: string; onForget: () => void; switcher: ReactNode }) {
@@ -58,11 +53,11 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
   // entries on every update, so rows that arrive while the window is open show up in it too.
   const [openScope, setOpenScope] = useState<EventScope | null>(null);
   const openWith = (key: string, scope?: EventScope) => (setOpenScope(scope ?? null), setOpenItem(key));
-  const [overrides, setOverrides] = useStored<ItemOverrides>("enhance:items", NO_OVERRIDES);
+  const [overrides, setOverrides] = useStored<ItemOverrides>("enhance:items", NO_OVERRIDES, "local", isItemOverrides);
   // The API does not say which discounts a try had, so the user sets them once for every try. They belong to the
   // account (a friend's MVP grade is not mine); the setting made before keys could be changed is where each starts.
-  const [shared] = useStored<Discount>("enhance:discount", NO_DISCOUNT);
-  const [discount, setDiscount] = useStored<Discount>(`enhance:discount:${account}`, shared);
+  const [shared] = useStored<Discount>("enhance:discount", NO_DISCOUNT, "local", isDiscount);
+  const [discount, setDiscount] = useStored<Discount>(`enhance:discount:${account}`, shared, "local", isDiscount);
 
   const [sync] = useState(() => new StarforceSync(apiKey, account));
   const { snap, loading, refresh } = useSync(sync, from, to, StarforceSync.serverSnapshot);
@@ -115,10 +110,10 @@ export function StarforceBoard({ apiKey, account, onForget, switcher }: { apiKey
         onRefresh={refresh}
         lead={switcher}
         aside={
-          <BasisButton summary={`MVP ${MVPS.find((m) => m.id === discount.mvp)?.label ?? "없음"} · PC방 ${discount.pcRoom ? "켜짐" : "꺼짐"}`}>
+          <BasisButton summary={`MVP ${MVP_GRADES.find((m) => m.id === discount.mvp)?.label ?? "없음"} · PC방 ${discount.pcRoom ? "켜짐" : "꺼짐"}`}>
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">MVP 등급</span>
-              <Segment label="MVP 등급" value={discount.mvp} onChange={(mvp) => setDiscount({ ...discount, mvp })} options={MVPS} />
+              <Segment label="MVP 등급" value={discount.mvp} onChange={(mvp) => setDiscount({ ...discount, mvp })} options={MVP_GRADES} />
             </div>
             <BasisRow label="PC방">
               <Toggle label="PC방" on={discount.pcRoom} onChange={(pcRoom) => setDiscount({ ...discount, pcRoom })} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useTheme } from "next-themes";
 import { Map as MapIcon, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel } from "@/components/ui/swap-icon";
 import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
+import { EmptyLine } from "@/components/ui/empty-line";
 
 /** id = the person's own mark in the list, whatever the name becomes and whoever leaves before them. */
 type Entry = { id: string; name: string; count: number };
@@ -20,6 +21,15 @@ type Rule = "first" | "last";
 
 const PAL_DARK = ["#FF7429", "#FFC15E", "#F4F0E8", "#FF8F7A", "#8CC9B0", "#78AEFF", "#D9A273", "#F2A7C3"];
 const PAL_LIGHT = ["#F26A22", "#E0A21F", "#3A352D", "#E5604B", "#3E9A7A", "#2B67CF", "#A9713F", "#D2618E"];
+/**
+ * A person's dot on the page carries both colours and the `dark:` class picks one, so the server's HTML and the first
+ * render in the browser are the same whichever theme was kept (the theme is known only in the browser).
+ */
+const SWATCH = "bg-(--swatch-light) dark:bg-(--swatch-dark)";
+const swatchOf = (i: number) =>
+  (i < 0
+    ? { "--swatch-light": "var(--muted-foreground)", "--swatch-dark": "var(--muted-foreground)" }
+    : { "--swatch-light": PAL_LIGHT[i % PAL_LIGHT.length], "--swatch-dark": PAL_DARK[i % PAL_DARK.length] }) as CSSProperties;
 const DEFAULT_ENTRIES: Entry[] = [
   { id: "p0", name: "파티장", count: 1 },
   { id: "p1", name: "파티원 1", count: 1 },
@@ -66,8 +76,16 @@ function cleanEntries(raw: unknown): Entry[] {
 
 type Snapshot = { finished: string[]; live: string[] };
 
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+/**
+ * The race is read every 200 ms, but the order mostly stays as it was: the same lists keep the old snapshot, so the
+ * page is not drawn again for nothing.
+ */
+const nextSnap = (next: Snapshot) => (prev: Snapshot) => (sameNames(prev.finished, next.finished) && sameNames(prev.live, next.live) ? prev : next);
+
 export function PinballGame() {
   const { resolvedTheme } = useTheme();
+  // For the engine only (its canvas is drawn after mounting): the page's dots take their colour from `swatchOf`.
   const dark = resolvedTheme !== "light";
   const palette = dark ? PAL_DARK : PAL_LIGHT;
   const [stored, setEntries] = useStored<Entry[]>("pinball:entries", DEFAULT_ENTRIES);
@@ -89,7 +107,7 @@ export function PinballGame() {
   const [snap, setSnap] = useState<Snapshot>({ finished: [], live: [] });
   // The engine stopped its frame loop after a race (every marble in): the ranks are final, nothing is left to poll.
   const [resting, setResting] = useState(false);
-  const boardRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLElement>(null);
   const gameRef = useRef<Roulette | null>(null);
   // The row of chips: a chip and its fields take each other's place in it, and the focus follows (keyboard only).
   const chips = useRef<HTMLDivElement>(null);
@@ -116,10 +134,7 @@ export function PinballGame() {
   }, [entries]);
   const colorOf = (i: number) => palette[i % palette.length];
   // Plain coloured marbles (no game art: Nexon's IP guide, 2026-11-09). Colour follows the person's place among `people`.
-  const colorFor = (name: string) => {
-    const i = people.findIndex((p) => p.name.trim() === name.trim());
-    return i >= 0 ? colorOf(i) : "var(--muted-foreground)";
-  };
+  const swatchFor = (name: string) => swatchOf(people.findIndex((p) => p.name.trim() === name.trim()));
   const members = people.map((p, i) => ({ name: p.name.trim(), count: p.count, color: colorOf(i) }));
   const membersKey = JSON.stringify(members);
 
@@ -135,7 +150,7 @@ export function PinballGame() {
         game.addEventListener("ready", () => setStatus("ready"));
         game.addEventListener("goal", () => setStatus("done"));
         game.addEventListener("rest", () => {
-          if (game) setSnap({ finished: game.finishOrder(), live: game.liveOrder() });
+          if (game) setSnap(nextSnap({ finished: game.finishOrder(), live: game.liveOrder() }));
           setResting(true);
         });
         game.addEventListener("error", () => setStatus("error"));
@@ -174,7 +189,7 @@ export function PinballGame() {
     if ((status !== "running" && status !== "done") || resting) return;
     const id = window.setInterval(() => {
       const game = gameRef.current;
-      if (game) setSnap({ finished: game.finishOrder(), live: game.liveOrder() });
+      if (game) setSnap(nextSnap({ finished: game.finishOrder(), live: game.liveOrder() }));
     }, 200);
     return () => window.clearInterval(id);
   }, [status, resting]);
@@ -215,7 +230,7 @@ export function PinballGame() {
     const decided = rule === "first" ? done.length > 0 : done.length >= p.count;
     const key = rule === "first" ? Math.min(...done, 1e9) : Math.max(...done, -1);
     const liveIdx = snap.live.indexOf(name);
-    return { name, color: colorOf(i), decided, key, left: p.count - done.length, progress: liveIdx === -1 ? 1e9 : liveIdx };
+    return { name, swatch: swatchOf(i), decided, key, left: p.count - done.length, progress: liveIdx === -1 ? 1e9 : liveIdx };
   });
   const decidedList = ranking.filter((r) => r.decided).sort((a, b) => a.key - b.key);
   const pending = ranking.filter((r) => !r.decided).sort((a, b) => a.progress - b.progress);
@@ -306,7 +321,7 @@ export function PinballGame() {
                       if (ev.key === "Escape" && !ev.nativeEvent.isComposing) close(i, ev);
                     }}
                   >
-                    <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ background: colorFor(e.name) }} />
+                    <span aria-hidden="true" className={cn("size-4 shrink-0 rounded-full", SWATCH)} style={swatchFor(e.name)} />
                     <input
                       aria-label="참가자 이름 고치기"
                       value={nameDraft}
@@ -382,7 +397,7 @@ export function PinballGame() {
                     }}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full tile-edge px-3 text-[13px]"
                   >
-                    <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full" style={{ background: colorFor(e.name) }} />
+                    <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-full", SWATCH)} style={swatchFor(e.name)} />
                     <span className="max-w-24 truncate" data-tip={e.name}>
                       {e.name}
                     </span>
@@ -412,21 +427,23 @@ export function PinballGame() {
           </section>
 
           <section className="flex flex-col gap-2.5 tile p-4">
-            <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="당첨">
+            <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-1.5 border-0 p-0">
+              <legend className="sr-only">당첨</legend>
               <Chip on={rule === "first"} disabled={running} onClick={() => setRule("first")}>
                 1등이 당첨
               </Chip>
               <Chip on={rule === "last"} disabled={running} onClick={() => setRule("last")}>
                 꼴등이 당첨
               </Chip>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="배속">
+            </fieldset>
+            <fieldset className="m-0 grid min-w-0 grid-cols-4 gap-1.5 border-0 p-0">
+              <legend className="sr-only">배속</legend>
               {SPEEDS.map((s) => (
                 <Chip key={s} on={speed === s} onClick={() => setSpeed(s)}>
                   {s}×
                 </Chip>
               ))}
-            </div>
+            </fieldset>
             {/* Two buttons (user, 2026-11-13): back to the start without running, and start. */}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5">
               <SoftButton
@@ -457,9 +474,9 @@ export function PinballGame() {
               </SoftButton>
             </div>
             {(status === "error") && (
-              <div role="alert" className="text-xs text-destructive">
-              물리 엔진 불러오기 실패 → 새로 고침
-            </div>
+              <p role="alert" className="text-xs text-destructive">
+                물리 엔진 불러오기 실패 → 새로 고침
+              </p>
             )}
           </section>
         </div>
@@ -470,7 +487,7 @@ export function PinballGame() {
               <b className="text-[15px]">순위</b>
               <span className="text-xs text-muted-foreground">한 사람은 한 번만 · {rule === "first" ? "가장 먼저 들어온 구슬로" : "가장 늦게 들어온 구슬로"}</span>
             </div>
-            {ordered.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">참가자 없음</p>}
+            {ordered.length === 0 && <EmptyLine>참가자 없음</EmptyLine>}
             {/* The scroll box is a little larger than the list (lg), so the rows' shadow edges are not cut at its sides. */}
             <ol className="flex flex-col gap-1 lg:-mx-2 lg:-my-1 lg:min-h-0 lg:flex-1 lg:gap-1.5 lg:overflow-y-auto lg:px-2 lg:py-1 lg:[scrollbar-width:thin]">
               {ordered.map((r, k) => {
@@ -487,7 +504,7 @@ export function PinballGame() {
                     <b className="font-num">
                       <Digits>{`${k + 1}등`}</Digits>
                     </b>
-                    <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full" style={{ background: r.color }} />
+                    <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-full", SWATCH)} style={r.swatch} />
                     <span className="truncate" data-tip={r.name}>
                       {r.name}
                     </span>
@@ -506,7 +523,7 @@ export function PinballGame() {
         </div>
 
         <section className="relative order-2 min-w-0 overflow-hidden tile lg:order-none lg:col-start-2">
-          <div ref={boardRef} className="h-[480px] w-full sm:h-[600px] lg:h-[720px]" aria-label="핀볼 판" role="img" />
+          <figure ref={boardRef} className="m-0 h-[480px] w-full sm:h-[600px] lg:h-[720px]" aria-label="핀볼 판" />
           {status === "loading" && (
             <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Spinner />판 준비 중…

@@ -8,9 +8,10 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Digits } from "@/components/ui/digits";
 import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { AUCTION_FEE_OPTIONS, type AuctionFee } from "@/lib/boss-split/boss-split-math";
 import { koreanUnits } from "@/lib/format";
-import { dayStart, kstClock, kstDate } from "@/lib/kst";
+import { dayStart, kstClock } from "@/lib/kst";
 import {
   bossMoney,
   bossRows,
@@ -38,6 +39,7 @@ import {
 import { BOXES, CATEGORIES, DROPS, ITEMS, MATERIALS, iconSrc, isBox, item, maxParty, type Icon, type ItemId } from "@/lib/revenue/data";
 import { hasPrice } from "@/lib/revenue/settings";
 import { crystalTable, rewardPrices } from "@/lib/site-values/revenue";
+import { useNow, useToday } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
 import { Face } from "@/components/revenue/face";
@@ -198,6 +200,16 @@ type Row = {
   material: number;
 };
 /** `monthly` = the month's one monthly boss: cleared this month (any week), on the scheduler still to do, or neither. */
+/** Days and hours to the Thursday reset: the one line of the board that follows the 30 s clock. */
+function ResetLeft() {
+  const reset = untilReset(useNow());
+  return (
+    <b>
+      목요일 0시 초기화까지 {reset.days}일 {reset.hours}시간
+    </b>
+  );
+}
+
 type CharView = { c: Char; state: SchedulerState | null | undefined; done: Row[]; left: Row[]; crystal: number; reward: number; leftSum: number; weeklyDone: number; limit: number; monthly: "done" | "yet" | "none" };
 
 /** The boss revenue of the picked characters this week. */
@@ -207,7 +219,6 @@ export function Board({
   prev,
   faces,
   loadedAt,
-  now,
   onRefresh,
   settings,
 }: {
@@ -218,7 +229,6 @@ export function Board({
   /** Look pictures by ocid. */
   faces: Record<string, string>;
   loadedAt: number;
-  now: number;
   onRefresh: () => void;
   /** Party sizes, prices and checked rewards: kept in this browser, or with a member's account. */
   settings: RevenueSettings;
@@ -232,7 +242,11 @@ export function Board({
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
-  const week = weekId(now);
+  // Only the KST day matters below (the week, whether a monthly clear is this week's, the month's end): the board
+  // moves when the day turns, at the same 30 s tick as before.
+  const today = useToday();
+  const day = dayStart(today);
+  const week = weekId(day);
   const marks: Marks = useMemo(() => (got.week === week ? got.marks : {}), [got, week]);
   /** Checks (and who shared a drop) of this week: undefined takes an entry out. */
   const setMarks = (set: MarkSet) =>
@@ -253,9 +267,6 @@ export function Board({
   const prices: Prices = useMemo(() => ({ ...basePrices, ...typed }), [basePrices, typed]);
   const changed = Object.keys(typed).length;
 
-  // The clock ticks every 30 s; whether a monthly clear counts this week only moves with the KST day, so the rows
-  // are worked out again once a day rather than on every tick.
-  const day = dayStart(kstDate(now));
   const terms: MoneyTerms = useMemo(() => ({ party, marks, prices, crystals, withMaterial: withMat, fee }), [party, marks, prices, crystals, withMat, fee]);
   const views: CharView[] = useMemo(
     () =>
@@ -329,7 +340,7 @@ export function Board({
       }),
     };
   }, [views]);
-  const month = monthEnd(now);
+  const month = monthEnd(day);
   const sheetIdx = views.findIndex((v) => v.c.ocid === sheetId);
   const sheet = sheetIdx >= 0 ? views[sheetIdx] : null;
   const goSheet = (step: number) => setSheetId(views[(sheetIdx + step + views.length) % views.length].c.ocid);
@@ -341,7 +352,6 @@ export function Board({
   const weeklyLimit = views.reduce((a, v) => a + v.limit, 0);
   const waiting = chars.filter((c) => !(c.ocid in states)).length;
   const failed = chars.filter((c) => states[c.ocid] === null || prev[c.ocid] === null).length;
-  const reset = untilReset(now);
   const setP = (ocid: string, r: Row, n: number) => setParty((prev) => withParty(prev, ocid, r.boss, r.diff, n));
   // KST like the homework page (the browser's own zone could be another), and the same word for it.
   const time = loadedAt ? kstClock(loadedAt) : "";
@@ -350,10 +360,7 @@ export function Board({
     <div className="flex flex-col gap-2">
       <div className={lineTile}>
         <div>
-          이번 주 ·{" "}
-          <b>
-            목요일 0시 초기화까지 {reset.days}일 {reset.hours}시간
-          </b>
+          이번 주 · <ResetLeft />
         </div>
         <div className="flex items-center gap-1 text-[13px] text-muted-foreground">
           {waiting > 0 ? (
@@ -526,9 +533,7 @@ export function Board({
           </h2>
           <label className="flex items-center justify-between gap-2.5 text-xs text-muted-foreground lg:text-[13px]">
             장신망 조각 수익
-            <button type="button" role="switch" aria-checked={withMat} aria-label="장신망 조각 수익 넣기" onClick={() => setWithMat(!withMat)} className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors after:absolute after:-inset-2", withMat ? "bg-primary" : "bg-input shadow-[inset_0_0_0_1px_var(--control)]", focus)}>
-              <span className={cn("absolute top-[3px] left-[3px] size-4 rounded-full transition-transform", withMat ? "translate-x-4 bg-primary-foreground" : "bg-card ring-1 ring-control")} />
-            </button>
+            <Switch size="sm" on={withMat} onChange={setWithMat} label="장신망 조각 수익 넣기" />
           </label>
         </div>
         {views.map((v) => {

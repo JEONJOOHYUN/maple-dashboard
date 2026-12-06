@@ -3,22 +3,19 @@
 import { memo, useActionState, useCallback, useMemo, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Check, ListChecks, RotateCw, Users } from "lucide-react";
+import { Check, RotateCw, Users } from "lucide-react";
 import { loadCharacters, refreshHomework, type RefreshState } from "@/app/homework/actions";
 import { Picker } from "@/components/homework/picker";
 import { Message } from "@/components/message";
 import { PageHeader } from "@/components/page-header";
 import { Face } from "@/components/revenue/face";
-import { SheetHead } from "@/components/revenue/sheet-head";
-import { ACCOUNT_COLORS, DIFF_STYLE, chip, focus, problemLine, sheetPanel } from "@/components/revenue/styles";
+import { ACCOUNT_COLORS, focus, problemLine } from "@/components/revenue/styles";
 import { BehindLine, MissedLine } from "@/components/revenue/notice-lines";
 import { buttonVariants } from "@/components/ui/button";
 import { Digits } from "@/components/ui/digits";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { useTabWiring } from "@/components/ui/tab-wiring";
-import { useFocusAfter } from "@/components/ui/focus-after";
 import type { Item, Tally } from "@/lib/homework/model";
 import { startingPick } from "@/lib/homework/pick";
 import type { AccountBoard, AccountProblem, BoardData, Card, PickData, Sum } from "@/lib/homework/server";
@@ -28,14 +25,15 @@ import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
 
 const NONE: RefreshState = {};
-// "숙제 고르기" is fetched when it is first opened: the page itself does not carry it.
-const TaskEditor = dynamic(() => import("@/components/homework/task-editor"), {
-  loading: () => (
-    <div className="grid flex-1 place-items-center">
-      <Spinner />
-    </div>
-  ),
-});
+// A character's sheet (and the dialog code behind it, with "숙제 고르기" after it) is fetched the first time a card is
+// pressed: the page itself does not carry it. A card warms it as soon as the pointer or the focus reaches it, as the
+// tabs of 기댓값 do, so the first press rarely waits; when it does, the press is kept and the sheet opens on arrival.
+const CharSheet = dynamic(() => import("@/components/homework/char-sheet"), { ssr: false, loading: () => null });
+/** Starts fetching the sheet before a card is pressed; the bundler hands back the same chunk to `dynamic` later. */
+const warmSheet = () => {
+  // A failed warm-up is not an error to show: opening the sheet asks for the chunk again.
+  import("@/components/homework/char-sheet").catch(() => {});
+};
 const PROBLEMS: Record<AccountProblem, string> = {
   ...KEPT_KEY_PROBLEMS,
   quota: "이 키의 호출 한도 초과 → 잠시 뒤 새로 고침",
@@ -55,16 +53,14 @@ const ALL = "all";
 const NO_CARDS: Card[] = [];
 
 const accountName = (a: AccountBoard, index: number) => (a.name ? `${a.name} 계정` : `넥슨 계정 ${index + 1}`);
-const countOf = (done: number, total: number) => `${done}/${total}`;
+export const countOf = (done: number, total: number) => `${done}/${total}`;
 /** A character picked by hand can have nothing on the in-game scheduler. */
 const nothingRegistered = (of: Metered) => METERS.every(([, key]) => of[key].total === 0);
 /** What a character's card (or its small one on 전체 요약) says to a screen reader. */
 const cardLabel = (c: Card) => `${c.name} ${c.hw.left ? `남은 숙제 ${c.hw.left}개` : "숙제 다 끝남"} · 스케줄러 열기`;
-/** What is left first, in the scheduler's order within each half. */
-const leftFirst = (items: Item[]) => [...items].sort((a, b) => Number(a.done) - Number(b.done));
 
 /** How much of a group is done. Nothing registered = a dashed track, so the rows of every card keep their place. */
-function Bar({ done, total, label }: { done: number; total: number; label: string }) {
+export function Bar({ done, total, label }: { done: number; total: number; label: string }) {
   if (!total) return <span aria-hidden="true" className="block h-2 rounded-full border border-dashed border-border" />;
   return (
     <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="block h-2 overflow-hidden rounded-full bg-muted">
@@ -129,91 +125,9 @@ function Stat({ label, tally, reset }: { label: string; tally: Tally; reset: str
 }
 
 /** Done = a quiet check; left = how far it is, or "남음". */
-function Mark({ item }: { item: Item }) {
+export function Mark({ item }: { item: Item }) {
   if (item.done) return <Check className="size-4 shrink-0 text-muted-foreground/70" strokeWidth={2.5} role="img" aria-label="끝남" />;
   return <span className="shrink-0 font-num text-xs font-bold text-primary-text">{item.progress ?? "남음"}</span>;
-}
-
-/** The homework of the sheet as rows, what is left first; `two` = two columns once the sheet has the room. */
-function Lines({ items, two }: { items: Item[]; two?: boolean }) {
-  if (!items.length) return <p className="px-1 text-xs text-muted-foreground">등록한 것 없음</p>;
-  return (
-    <ul className={cn("grid gap-1", two && "@md:grid-cols-2 @md:gap-x-2")}>
-      {leftFirst(items).map((it) => (
-        <li key={`${it.name}|${it.diff ?? ""}`} className={cn("flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2.5 text-[13px]", it.done ? "text-muted-foreground" : "bg-primary-soft font-semibold")}>
-          {it.diff && (
-            <span className={chip} style={DIFF_STYLE[it.diff]}>
-              {it.diff}
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate" data-tip={it.name}>
-            {it.name}
-            {it.done && it.progress && <span className="ml-1.5 font-num text-xs">{it.progress}</span>}
-          </span>
-          <Mark item={it} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const box = "flex min-w-0 flex-col gap-2.5 rounded-[14px] tile-edge bg-background p-3.5";
-const SUB = "px-1 text-xs font-bold text-muted-foreground";
-
-/** The title line of a box of the sheet, with the bar of what is done under it. */
-function BoxHead({ title, note, done, total }: { title: string; note: React.ReactNode; done: number; total: number }) {
-  return (
-    <>
-      <div className="flex items-baseline gap-2 px-1">
-        <b className="shrink-0 text-sm">{title}</b>
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{note}</span>
-        {total > 0 && <span className="ml-auto shrink-0 font-num text-sm font-bold">{countOf(done, total)}</span>}
-      </div>
-      {total > 0 && (
-        <div className="px-1">
-          <Bar done={done} total={total} label={title} />
-        </div>
-      )}
-    </>
-  );
-}
-
-/** A titled list of the sheet: 계정 숙제 · 일일 · 주간. */
-function Box({ title, note, items, two }: { title: string; note: string; items: Item[]; two?: boolean }) {
-  return (
-    <section className={box}>
-      <BoxHead title={title} note={note} done={items.filter((i) => i.done).length} total={items.length} />
-      <Lines items={items} two={two} />
-    </section>
-  );
-}
-
-/** The bosses of the sheet: monthly first, then the week's, as the in-game scheduler lists them. */
-function BossBox({ card }: { card: Card }) {
-  const { bosses, monthly } = card.hw;
-  return (
-    <section className={box}>
-      <BoxHead
-        title="보스"
-        note={
-          card.limit > 0 && (
-            <>
-              주간 처치 제한{" "}
-              <span className="font-num font-bold text-foreground">
-                {card.clears} / {card.limit}
-              </span>
-            </>
-          )
-        }
-        done={bosses.done}
-        total={bosses.total}
-      />
-      <span className={SUB}>월간</span>
-      <Lines items={monthly.items} two />
-      <span className={SUB}>주간</span>
-      <Lines items={bosses.items} two />
-    </section>
-  );
 }
 
 const badge = "ml-auto inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold whitespace-nowrap";
@@ -264,7 +178,7 @@ function SharedChip({ it }: { it: Item }) {
 }
 
 /** An account as the page groups it: its own homework in one list, its four numbers, its characters. */
-type Group = { id: string; name: string; color: string; items: Item[]; done: number; sum: Sum; left: number; cards: Card[] };
+export type Group = { id: string; name: string; color: string; items: Item[]; done: number; sum: Sum; left: number; cards: Card[] };
 type OpenCard = (ocid: string) => void;
 type KeepRef = (ocid: string, el: HTMLButtonElement | null) => void;
 
@@ -301,6 +215,8 @@ function AccountCard({ group: g, faces, shownId, onTab, onOpen, onRef }: { group
               aria-haspopup="dialog"
               aria-label={cardLabel(c)}
               onClick={() => onOpen(c.ocid)}
+              onPointerEnter={warmSheet}
+              onFocus={warmSheet}
               className={cn("flex min-h-14 items-center gap-2.5 rounded-xl tile-edge bg-background py-2 pr-3 pl-2 text-left", focus, shownId === c.ocid && "bg-muted")}
             >
               <Face src={faces[c.ocid]} name={c.name} />
@@ -345,6 +261,8 @@ const CharCard = memo(function CharCard({ card: c, face, shown, onOpen, onRef }:
       aria-haspopup="dialog"
       aria-label={cardLabel(c)}
       onClick={() => onOpen(c.ocid)}
+      onPointerEnter={warmSheet}
+      onFocus={warmSheet}
       className={cn("flex min-h-[244px] flex-col gap-4 tile p-5 text-left hover:shadow-tile-hover", focus, shown && "shadow-tile-hover")}
     >
       <span className="flex items-center gap-3">
@@ -378,14 +296,8 @@ export function Board({ data }: { data: BoardData | null }) {
   // `sheetId` stays after closing, so the sheet keeps its content while it leaves.
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // The sheet shows "숙제 고르기" of its character instead of the homework.
-  const [editing, setEditing] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useFocusAfter();
-  const closeEditor = useCallback(() => {
-    setEditing(false);
-    focusAfter(() => editButton.current);
-  }, [focusAfter]);
+  // The sheet is put on the page by the first press and kept there after (its code is fetched then, see CharSheet).
+  const [sheetMounted, setSheetMounted] = useState(false);
   // 전체 요약, or the id of the account on show (only with more than one account).
   const [tab, setTab] = useState(ALL);
   const tabs = useTabWiring<string>();
@@ -404,6 +316,7 @@ export function Board({ data }: { data: BoardData | null }) {
   const open = useCallback((ocid: string) => {
     setSheetId(ocid);
     setSheetOpen(true);
+    setSheetMounted(true);
   }, []);
   const keepRef = useCallback((ocid: string, el: HTMLButtonElement | null) => {
     if (el) cardRefs.current.set(ocid, el);
@@ -533,70 +446,21 @@ export function Board({ data }: { data: BoardData | null }) {
         </>
       )}
 
-      <Sheet
-        open={sheetOpen && sheetIdx >= 0}
-        onOpenChange={(open) => {
-          setSheetOpen(open);
-          if (!open) setEditing(false);
-        }}
-      >
-        <SheetContent
-          side="right"
-          showCloseButton={false}
+      {sheetMounted && (
+        <CharSheet
+          open={sheetOpen && sheetIdx >= 0}
+          onOpenChange={setSheetOpen}
+          sheet={sheet}
+          index={sheetIdx}
+          count={stepped.length}
+          onStep={goSheet}
+          group={sheetGroup}
+          daily={daily}
+          faces={faces}
           // Back to the card of the character on show, which prev / next may have changed.
           finalFocus={() => (sheetId && cardRefs.current.get(sheetId)) || true}
-          className={sheetPanel}
-          data-clarity-mask="true"
-        >
-          {sheet && (
-            <>
-              <SheetHead
-                face={faces[sheet.ocid]}
-                name={sheet.name}
-                index={sheetIdx}
-                // While picking, the sheet stays on its character: stepping would drop what is not saved.
-                count={editing ? 1 : stepped.length}
-                onStep={goSheet}
-                action={
-                  !editing && (
-                    <SoftButton ref={editButton} type="button" onClick={() => setEditing(true)} data-tip="숙제 고르기" className={cn("inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground", focus)}>
-                      <ListChecks className="size-[18px]" aria-hidden="true" />
-                      <span className="max-sm:sr-only">숙제 고르기</span>
-                    </SoftButton>
-                  )
-                }
-              >
-                {/* On a phone the head has room for one fact: what is left. */}
-                <span className="hidden sm:inline">
-                  Lv.{sheet.level} · {sheet.job} ·{" "}
-                </span>
-                {sheet.hw.left ? (
-                  <>
-                    남은 숙제 <span className="font-num font-bold text-primary-text">{sheet.hw.left}</span>
-                  </>
-                ) : (
-                  "숙제 다 끝남"
-                )}
-              </SheetHead>
-              {editing ? (
-                <TaskEditor key={sheet.ocid} ocid={sheet.ocid} name={sheet.name} limit={sheet.limit} onClose={closeEditor} />
-              ) : (
-                <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 lg:p-4">
-                  <div className="flex flex-col gap-2">
-                    {sheetGroup && sheetGroup.items.length > 0 && <Box title="계정 숙제" note={`${sheetGroup.name} · 어느 캐릭터로 하든 같이 끝남`} items={sheetGroup.items} two />}
-                    {/* The two halves stretch to one height, whatever each holds. */}
-                    <div className="grid gap-2 @md:grid-cols-2">
-                      <Box title="일일" note={`${daily.hours}시간 ${daily.minutes}분 뒤 초기화`} items={sheet.hw.today.items} />
-                      <Box title="주간" note="목요일 0시 초기화" items={sheet.hw.week.items} />
-                    </div>
-                    <BossBox card={sheet} />
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+        />
+      )}
     </div>
   );
 }

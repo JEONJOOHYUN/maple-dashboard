@@ -16,10 +16,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { SwapIcon } from "@/components/ui/swap-icon";
 import type { ApiErrorKind } from "@/lib/enhance/client";
 import { plainName } from "@/lib/enhance/dict";
-import { DAY, addDays, dayStart, kstDate, kstStamp } from "@/lib/kst";
+import { DAY, addDays, dayStart, kstStamp } from "@/lib/kst";
 import type { HistorySync, SyncSnap } from "@/lib/enhance/sync";
+import { isDateRange, isWorldGroups, oneOf } from "@/lib/enhance/stored";
 import { GROUP_LABEL, WORLD_GROUPS, type GroupTally, type WorldGroup } from "@/lib/enhance/worlds";
-import { useNow } from "@/lib/use-now";
+import { useToday } from "@/lib/use-now";
 import { useStored } from "@/lib/use-stored";
 import { cn } from "@/lib/utils";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -34,6 +35,7 @@ const PERIODS: { id: PeriodId; label: string; short: string; days: number }[] = 
   { id: "all", label: "전체 2년", short: "2년", days: 730 },
   { id: "custom", label: "기간 설정", short: "기간 설정", days: 0 },
 ];
+const isPeriod = oneOf(PERIODS.map((p) => p.id));
 
 const ERRORS: Record<ApiErrorKind, string> = {
   badKey: "API 키가 올바르지 않음 → 키 다시 입력",
@@ -54,13 +56,14 @@ type PeriodState = ReturnType<typeof usePeriod>;
 
 /** The period both boards look at (kept in the browser, so the two tabs and the next visit agree). */
 export function usePeriod() {
-  // The boards only render after hydration, so the clock is never 0 here.
-  const today = kstDate(useNow());
+  // The boards only render after hydration, so this is never the server's 1970 here. A day hook, not the 30 s clock:
+  // the period only moves when the KST day turns.
+  const today = useToday();
   const oldest = addDays(today, -729);
   // Opens on everything the API keeps (user, 2026-11-13): a service-stage key takes two years in seconds. A period
   // picked before stays as it was saved.
-  const [period, setPeriod] = useStored<PeriodId>("enhance:period", "all");
-  const [custom, setCustom] = useStored<{ from: string; to: string }>("enhance:custom", { from: "", to: "" });
+  const [period, setPeriod] = useStored<PeriodId>("enhance:period", "all", "local", isPeriod);
+  const [custom, setCustom] = useStored<{ from: string; to: string }>("enhance:custom", { from: "", to: "" }, "local", isDateRange);
   const days = PERIODS.find((p) => p.id === period)?.days ?? 730;
   const clamp = (d: string) => (d < oldest ? oldest : d > today ? today : d);
   const to = period === "custom" && custom.to ? clamp(custom.to) : today;
@@ -159,7 +162,7 @@ export function PeriodBar({
 
 /** World groups left out of both boards, remembered in this browser. Event worlds start left out (user, 2026-11-12). */
 export function useGroupsOff() {
-  const [off, setOff] = useStored<WorldGroup[]>("enhance:groupsOff", ["event"]);
+  const [off, setOff] = useStored<WorldGroup[]>("enhance:groupsOff", ["event"], "local", isWorldGroups);
   // From what is saved, not from what this render saw: two presses in a row must both count.
   const toggle = useCallback((id: WorldGroup) => setOff((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id])), [setOff]);
   return [off, toggle] as const;
@@ -174,7 +177,7 @@ const NO_GROUPS: WorldGroup[] = [];
  * 어디갔어?"). A group with nothing in the period is listed with no amount.
  */
 export function useKnownGroups(account: string, tallies: GroupTally[]): GroupTally[] {
-  const [seen, setSeen] = useStored<WorldGroup[]>(`enhance:groupsSeen:${account}`, NO_GROUPS);
+  const [seen, setSeen] = useStored<WorldGroup[]>(`enhance:groupsSeen:${account}`, NO_GROUPS, "local", isWorldGroups);
   useEffect(() => {
     const fresh = tallies.map((t) => t.id).filter((id) => !seen.includes(id));
     if (fresh.length > 0) setSeen((prev) => [...new Set([...prev, ...fresh])]);
@@ -258,25 +261,8 @@ export function BasisRow({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** A plain on · off switch (no box around it). */
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={cn(
-        "press-static relative flex h-6 w-10 shrink-0 rounded-full p-0.5 outline-none transition-colors after:absolute after:-inset-2 focus-visible:ring-3 focus-visible:ring-focus",
-        on ? "bg-primary" : "bg-input shadow-[inset_0_0_0_1px_var(--control)]"
-      )}
-    >
-      {/* Moved by a transform, so the knob slides and a second press half-way turns it round. */}
-      <span className={cn("size-5 rounded-full bg-white shadow-sm transition-transform", on ? "translate-x-4" : "ring-1 ring-control")} />
-    </button>
-  );
-}
+/** A plain on · off switch (no box around it): the site's one, under the name the boards know it by. */
+export { Switch as Toggle } from "@/components/ui/switch";
 
 /** "기록 받는 중 n / m" while loading; what went wrong, with the way out, on an error. `unit` = what done / total count. */
 export function SyncBanners({ snap, unit, onRetry, onForget }: { snap: Pick<SyncSnap<unknown>, "status" | "done" | "total" | "error">; unit: string; onRetry: () => void; onForget: () => void }) {
@@ -440,6 +426,8 @@ function NamePick({
         aria-label={label}
         placeholder={allLabel}
         showClear={shown !== ""}
+        clearLabel={`${label} 이름 지우기`}
+        triggerLabel={`${label} 목록 열기`}
         // Left with the list shut (nothing matched to open it): back to the filter in force, as closing does.
         onBlur={() => {
           if (!open) setText(null);

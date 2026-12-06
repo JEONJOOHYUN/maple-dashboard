@@ -112,7 +112,7 @@ export function SundayView({ data }: { data: SundayPageData }) {
         <li>
           예측 · 2025-03 스타포스 개편 이후 기록의 주기 통계{data.prediction.ml ? " + AI 모델(TabICL · TabPFN)" : ""}
         </li>
-        <li>샤이닝 · 미라클 날짜 · 지난번 + 평소 간격과 시즌 패치 뒤 리듬으로 고른 가장 유력한 일요일</li>
+        <li>샤이닝 · 미라클 날짜 · 샤이닝은 처음 나올 확률, 미라클은 평소 간격과 시즌 패치 뒤 리듬으로 고른 일요일</li>
         <li>넥슨과 무관한 참고용 예측 · Built with PriorLabs-TabPFN</li>
       </ul>
     </div>

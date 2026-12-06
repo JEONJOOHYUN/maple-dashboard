@@ -75,3 +75,27 @@ test("pace: a development-stage key drops to 5 a second at the first refusal, an
     nexon.restore();
   }
 });
+
+test("pace: every Api of one key waits in one line, and what was learnt about the key is shared", async () => {
+  store.clear();
+  const nexon = fakeNexon(5);
+  try {
+    // No account: nothing is written to storage, so only the shared line can carry the pace.
+    const sync = createApi("shared-key");
+    await Promise.all(Array.from({ length: 8 }, (_, i) => sync.get("history/starforce", { date: String(i) })));
+    assert.ok(nexon.refused.length > 0, "the burst was refused at least once");
+    const refusedBefore = nexon.refused.length;
+
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    // Another lookup with the same key (the 통찰력 one, the potential board) starts at the slow pace, and calls made
+    // through both at once never come closer together than it.
+    const other = createApi("shared-key");
+    const from = nexon.starts.length;
+    await Promise.all([...Array.from({ length: 3 }, (_, i) => other.get("character/propensity", { n: String(i) })), ...Array.from({ length: 3 }, (_, i) => sync.get("history/potential", { n: String(i) }))]);
+    const starts = nexon.starts.slice(from);
+    assert.ok(gaps(starts).every((g) => g >= 200), `gaps ${gaps(starts).join(",")}`);
+    assert.equal(nexon.refused.length, refusedBefore);
+  } finally {
+    nexon.restore();
+  }
+});

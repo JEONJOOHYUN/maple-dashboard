@@ -1,6 +1,6 @@
 import history from "./data/history.json" with { type: "json" };
 import benefits from "./data/benefits.json" with { type: "json" };
-import { weekdayLetter } from "../days.ts";
+import { dateLabel } from "../days.ts";
 import { kstDate } from "../kst.ts";
 import { bundleOf, type HistoryItem } from "./bundles.ts";
 
@@ -67,10 +67,8 @@ export function predictionTarget(now: Date, weeks: SundayWeek[]): string {
   return weeks.some((w) => w.date === sunday) ? addWeeks(sunday, 1) : sunday;
 }
 
-/** "11월 15일(일)" style label. */
-export function dateLabel(date: string, withDay = true): string {
-  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일${withDay ? `(${weekdayLetter(date)})` : ""}`;
-}
+/** "11월 15일(일)" style label: the site-wide one (lib/days.ts), still exported here for the pages that import it from here. */
+export { dateLabel };
 
 /** NEXON's list of event notices; a notice is its id under it. */
 export const EVENT_LIST = "https://maplestory.nexon.com/News/Event";

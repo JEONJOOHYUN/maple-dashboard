@@ -73,6 +73,17 @@ export const keepsItsPrices = (day: string, today: string): boolean => day !== t
 export function pricesOfDay(day: string, today: string, kept: DayPrices | null | undefined, now: DayPrices): DayPrices {
   return kept && keepsItsPrices(day, today) ? { shardPrice: kept.shardPrice, fee: kept.fee, wonPerEok: kept.wonPerEok } : now;
 }
+/** The prices in force (the member's own, else the site's) as a record made now takes them, with the auction fee. */
+export const pricesInForce = (p: Pick<HuntDay, "shardPrice" | "wonPerEok">): DayPrices => ({ shardPrice: p.shardPrice, fee: SHARD_FEE, wonPerEok: p.wonPerEok });
+/**
+ * A record of `day` holding `held`, as it will be kept: its prices (pricesOfDay) and what it comes to. The record
+ * panel and the list's correction both preview with this and both save with keepsItsPrices, so the same numbers for
+ * the same day come to the same amount in either place.
+ */
+export function recordAt(day: string, today: string, held: Pick<HuntDay, "meso" | "shards">, kept: DayPrices | null | undefined, now: DayPrices): { prices: DayPrices; money: Money } {
+  const prices = pricesOfDay(day, today, kept, now);
+  return { prices, money: dayHunt({ ...held, ...prices }) };
+}
 export const bossOf = (p: Parts): Money => plus(p.loot, p.boss);
 /** A day's number in one view: 전체 adds hunting and bosses (user 2026-12-03), the others one side. */
 export const totalOf = (p: Parts, view: View): Money => (view === "hunt" ? huntOf(p) : view === "boss" ? bossOf(p) : plus(huntOf(p), bossOf(p)));

@@ -3,19 +3,18 @@
 import { clearHintCookie, getMember } from "@/lib/auth/server";
 import { homeworkLeft, type HomeworkLeft } from "@/lib/homework/model";
 import { memberBoard } from "@/lib/homework/server";
-import { syncBoss } from "@/lib/income/boss";
 import { eokCell } from "@/lib/income/format";
 import { memberWeek } from "@/lib/income/server";
-import { allowAttempt } from "@/lib/rate-limit";
-
-const TEN_MINUTES = 600;
+import { syncMemberBoss } from "@/lib/income/sync";
+import { memberLimit } from "@/lib/rate-limit";
 
 /** Written out here (as the calendar of 내 수익 writes meso), so the home page loads no formatter for two numbers. */
 export type MyWeek = { hunt: string; boss: string };
 /** `week` null = the kept numbers stand · `homework` null = no number to say (lib/homework/model.ts homeworkLeft). */
 export type MyWeekNow = { week: MyWeek | null; homework: HomeworkLeft | null };
 
-const allowed = (memberId: string) => allowAttempt([{ name: "home:week", value: memberId, max: 240, windowSeconds: TEN_MINUTES }]);
+const count = memberLimit("home");
+const allowed = (memberId: string) => count("week", memberId, 240);
 
 async function weekOf(memberId: string): Promise<MyWeek | null> {
   const week = await memberWeek(memberId);
@@ -38,7 +37,8 @@ export async function myWeek(): Promise<MyWeek | "guest" | "failed"> {
 }
 
 /**
- * The tile as of now. The boss records are brought up to now as opening 내 수익 does (out of the same allowance),
+ * The tile as of now. The boss records are brought up to now by the member's one sync, shared with 내 수익 and boss
+ * revenue (lib/income/sync.ts: a sync running or just ended answers without spending the allowance),
  * and the homework is read as the homework page reads it: the same characters, the same answers kept for five
  * minutes. Both ask NEXON with the member's key, at the same time.
  */
@@ -51,8 +51,7 @@ export async function myWeekNow(): Promise<MyWeekNow | "failed"> {
 
 /** null = nothing new was written (or the allowance is spent, or NEXON did not answer): the kept numbers stand. */
 async function weekNow(memberId: string): Promise<MyWeek | null> {
-  if (!(await allowAttempt([{ name: "income:sync", value: memberId, max: 20, windowSeconds: TEN_MINUTES }]))) return null;
-  if (!(await syncBoss(memberId).catch(() => "failed")).startsWith("changed")) return null;
+  if (!(await syncMemberBoss(memberId)).startsWith("changed")) return null;
   return weekOf(memberId);
 }
 

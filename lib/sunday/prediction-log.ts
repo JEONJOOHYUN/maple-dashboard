@@ -1,6 +1,7 @@
 // One row of sunday_predictions (supabase/migrations/010_add_sunday_predictions.sql): the prediction the pages show
 // right now, kept before the notice so the real record can be scored later. A backtest can be run again; what was
 // shown cannot. Pure: the Cron reads the weeks and writes the row (store.ts).
+import { roundTo } from "../format.ts";
 import { predictionTarget, type SundayWeek } from "./history.ts";
 import { ML_MODEL, shownPrediction, type MlScores } from "./ml.ts";
 import { MODEL_VERSION, SEASON_PATCHES, bigDayWindow, shownPicks, type SeasonPatch } from "./predict.ts";
@@ -19,8 +20,6 @@ export type PredictionRow = {
   missing_weeks: number;
 };
 
-const round4 = (x: number) => Math.round(x * 10_000) / 10_000;
-
 /**
  * `mlRows`: the stored foundation-model scores; when the page mixes them in, the row does too (model "stats+ml").
  * `patches`: the season patch dates the pages use (patches.ts mergePatches).
@@ -36,9 +35,9 @@ export function predictionRow(weeks: SundayWeek[], now: Date, mlRows: MlScores[]
   return {
     sunday,
     model: ml ? `${MODEL_VERSION}+${ML_MODEL}` : MODEL_VERSION,
-    picks: shownPicks(p).map((id) => ({ id, p: round4(pOf.get(id) ?? 0) })),
-    ranked: p.ranked.map((r) => ({ id: r.id, p: round4(r.p) })),
-    themes: Object.fromEntries(Object.entries(p.themes).map(([k, v]) => [k, round4(v)])),
+    picks: shownPicks(p).map((id) => ({ id, p: roundTo(pOf.get(id) ?? 0, 4) })),
+    ranked: p.ranked.map((r) => ({ id: r.id, p: roundTo(r.p, 4) })),
+    themes: Object.fromEntries(Object.entries(p.themes).map(([k, v]) => [k, roundTo(v, 4)])),
     big_days: { shining: window("shining"), miracle: window("miracle") },
     data_end: weeks.filter((w) => w.date < sunday).at(-1)?.date ?? "",
     missing_weeks: p.missingWeeks,

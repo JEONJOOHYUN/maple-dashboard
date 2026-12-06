@@ -15,7 +15,6 @@ export type WeekView = {
   /** The all-day event that names the week ("미라클 타임"), or null: other weeks are their benefits (no "○○데이"). */
   headline: string | null;
   special: boolean;
-  bundles: string[];
   /** One line of the week: the other bundles under a headline, or the raw benefits when nothing else names them. */
   detail: string;
   items: string[];
@@ -96,7 +95,7 @@ function weekHeadline(w: SundayWeek): string | null {
   return big ? bundleLabel(big) : null;
 }
 
-export function weekView(w: SundayWeek): WeekView {
+function weekView(w: SundayWeek): WeekView {
   const headline = weekHeadline(w);
   const others = [...w.bundles].map(bundleLabel).filter((l) => l !== headline);
   return {
@@ -104,7 +103,6 @@ export function weekView(w: SundayWeek): WeekView {
     label: dateLabel(w.date),
     headline,
     special: w.special,
-    bundles: [...w.bundles].map(bundleLabel),
     // Never the headline again (a miracle week is its one benefit): empty then.
     detail: (others.length ? others : w.items.map((it) => it.name).filter((n) => n !== headline)).join(" · "),
     items: w.items.map((it) => it.name + (it.time ? ` (${it.time})` : "")),

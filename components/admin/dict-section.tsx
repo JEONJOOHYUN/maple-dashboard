@@ -5,6 +5,7 @@ import { Ban, Check, ImageOff, Plus, Search, Undo2, X } from "lucide-react";
 import { unconfirmedDict } from "@/app/admin/actions";
 import { Pic } from "@/components/admin/item-search";
 import { NumberField } from "@/components/ev/ui";
+import { EmptyLine } from "@/components/ui/empty-line";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { pickWithArrows } from "@/components/ui/roving";
 import { Pager, usePage } from "@/components/pager";
@@ -271,7 +272,7 @@ export function DictSection({
         </div>
         {fresh.map((name) => line(name, null))}
         {page.map((row) => line(row.name, row))}
-        {list.length === 0 && fresh.length === 0 && <p className="border-t border-border py-6 text-center text-[13px] text-muted-foreground">맞는 줄 없음</p>}
+        {list.length === 0 && fresh.length === 0 && <EmptyLine className="border-t border-border">맞는 줄 없음</EmptyLine>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

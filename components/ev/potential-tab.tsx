@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { FindRow, FindToggle, geometricFinder } from "@/components/ev/find";
-import { Label, LuckRow, NumberField, Panel, Segment, Switch, count, eok, parseNum, pct, stepButton } from "@/components/ev/ui";
+import { Label, LevelField, LuckRow, NumberField, Panel, Segment, Switch, count, eok, parseNum, pct, stepButton } from "@/components/ev/ui";
 import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { CustomGoal, condText } from "@/components/ev/custom-goal";
 import { STAT_CONV_DEFAULT } from "@/lib/ev/defaults";
@@ -47,8 +47,9 @@ import { type MainStat,
 import { Reveal } from "@/components/ui/reveal";
 import { Digits } from "@/components/ui/digits";
 import { cn } from "@/lib/utils";
-import { koreanUnits } from "@/lib/format";
+import { koreanUnits, roundTo } from "@/lib/format";
 import { SoftButton } from "@/components/ui/soft-button";
+import { EmptyLine } from "@/components/ui/empty-line";
 
 const GROUPS = [
   { id: "wpn", label: "무기" },
@@ -83,8 +84,11 @@ type Extra = "stat" | "cool" | "crit" | "drop";
 // cd8 = what was typed in the main-potential "크뎀 8%" box; cd3 (the unit of the conversion fields) stays the source of truth.
 // atkPct · allPct = attack 1 and all stat 1 % typed as main stat % (2026-11-14); left out, they come from atk1 · all1.
 const CONV_TEXT_DEFAULT: ConvText = Object.fromEntries(Object.entries(STAT_CONV_DEFAULT).map(([k, v]) => [k, String(v)]));
-/** Up to four decimals, no trailing zeros: how a % worked out from a flat number is shown in its field. */
-const short = (n: number) => String(Math.round(n * 10000) / 10000);
+/**
+ * Up to `places` decimals (four unless said), no trailing zeros: how a number worked out from another is shown in its
+ * field (a % from a flat number, 크뎀 8% from 3%, the auto price in 억).
+ */
+const short = (n: number, places = 4) => String(roundTo(n, places));
 const ADD_GOALS: { id: AddWeaponGoal; label: (need: number, a: string) => string }[] = [
   { id: "a21", label: (n, a) => `${a} ${n}%` },
   { id: "a21x", label: (n, a) => `${a} ${n}% + @` },
@@ -508,13 +512,7 @@ export function PotentialTab() {
         ) : (
           // Level on the left, the potential kind at the right edge: in line with the switches under it (user, 2026-11-13).
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-              <label className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
-                장비 레벨
-                <NumberField label="장비 레벨" value={levelText} onChange={setLevelText} inputClassName="w-16" />
-              </label>
-              {level < 120 && <span className="text-xs text-destructive">120레벨 이상 장비만</span>}
-            </span>
+            <LevelField value={levelText} onChange={setLevelText} warn={level < 120 && "120레벨 이상 장비만"} />
             <Segment
               label="잠재 종류"
               value={kind}
@@ -838,7 +836,7 @@ export function PotentialTab() {
                         label={label}
                         value={
                           k === "cd3" && cdUnit === 8
-                            ? (convText.cd8 ?? String(Math.round(conv.cd * 8 * 100) / 100))
+                            ? (convText.cd8 ?? short(conv.cd * 8, 2))
                             : k === "atkPct" || k === "allPct"
                               ? (convText[k] ?? short(pctShown[k]))
                               : (convText[k] ?? "")
@@ -848,7 +846,11 @@ export function PotentialTab() {
                             k !== "cd3"
                               ? { ...convText, [k]: t }
                               : cdUnit === 8
-                                ? { ...convText, cd8: t, cd3: String(Math.round((parseNum(t, 0) * 3) / 8 * 10000) / 10000) }
+                                ? (() => {
+                                    // An emptied field leaves cd3 blank, so the default stands as it does on the 3 % field.
+                                    const v = parseNum(t, NaN);
+                                    return { ...convText, cd8: t, cd3: Number.isNaN(v) ? "" : short((v * 3) / 8) };
+                                  })()
                                 : { ...convText, cd3: t, cd8: undefined },
                           )
                         }
@@ -927,7 +929,7 @@ export function PotentialTab() {
           <b>{goalText}</b>
         </div>
         {results.length === 0 && (
-          <p className="rounded-lg border border-dashed border-border py-6 text-center text-[13px] text-muted-foreground">큐브 1개 이상 선택</p>
+          <EmptyLine className="rounded-lg border border-dashed border-border">큐브 1개 이상 선택</EmptyLine>
         )}
         {results.map((r, i) => {
           const avg = r.p ? averageTries(r.p, r.cap) : Infinity;
@@ -993,7 +995,7 @@ export function PotentialTab() {
                     label={`${r.cube.name} 1번 가격 (억 메소)`}
                     value={prices[r.cube.id] ?? ""}
                     onChange={(t) => setPrices({ ...prices, [r.cube.id]: t })}
-                    placeholder={r.auto ? String(Math.round((r.auto / 1e8) * 10000) / 10000) : ""}
+                    placeholder={r.auto ? short(r.auto / 1e8) : ""}
                     decimal
                     suffix="억"
                     inputClassName="h-8 w-16 text-xs"

@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
+import { flushSync } from "react-dom";
 import { Image as ImageIcon } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Spinner } from "@/components/ui/spinner";
+import type { NoticeDialogProps } from "@/components/sunday/notice-dialog";
 import { cn } from "@/lib/utils";
+
+// The window (Base UI Dialog) comes in its own file, fetched when the pointer or the focus first reaches the button,
+// or on a press: the home page and /sunday do not carry it on first load. The bundler hands back the same chunk to
+// every later call.
+const load = () => import("@/components/sunday/notice-dialog");
 
 /**
  * "원본 그림": the picture of NEXON's Sunday notice itself, in a window (user, 2026-11-13). It has what the list of
@@ -14,46 +19,40 @@ import { cn } from "@/lib/utils";
  */
 export function NoticeImage({ images, label, className, icon = true }: { images: string[]; label: string; className?: string; icon?: boolean }) {
   const [open, setOpen] = useState(false);
-  // Until the first picture is in (or has failed), the window keeps room for it and shows the waiting mark, so it
-  // does not open as a title bar alone and then grow.
-  const [arrived, setArrived] = useState(false);
+  // The window once its code is in; it then stays mounted (shut), as it always was before it was split off.
+  const [Panel, setPanel] = useState<ComponentType<NoticeDialogProps> | null>(null);
+  /** Starts fetching the window before it is pressed. A failed warm-up is not an error to show: a press asks again. */
+  const warm = () => {
+    if (!Panel) load().then((m) => setPanel(() => m.NoticeDialog), () => {});
+  };
+  /** One press opens it, even while its code is still on the way: the press waits for it instead of being lost. */
+  const press = () => {
+    if (Panel) return setOpen(true);
+    load().then(
+      (m) => {
+        // Mounted shut first, then opened: a window that mounts already open skips its opening motion.
+        flushSync(() => setPanel(() => m.NoticeDialog));
+        setOpen(true);
+      },
+      () => {}
+    );
+  };
   if (images.length === 0) return null;
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={press}
+        onPointerEnter={warm}
+        // A touch has no hover: its press starts the fetch a moment before the click.
+        onPointerDown={warm}
+        onFocus={warm}
         className={cn("inline-flex items-center gap-1 rounded-sm font-semibold text-primary-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus", className)}
       >
         {icon && <ImageIcon className="size-3.5" aria-hidden="true" />}
         원본 그림
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[640px]">
-          <div className="flex flex-col gap-0.5 border-b border-border px-4 py-3 pr-12">
-            <DialogTitle className="text-base leading-tight font-bold">썬데이 메이플 원본 그림</DialogTitle>
-            <DialogDescription className="text-xs">{label} · 넥슨 공지</DialogDescription>
-          </div>
-          <div className={cn("relative overflow-y-auto overscroll-contain bg-muted", !arrived && "min-h-[60dvh]")}>
-            {!arrived && (
-              <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                <Spinner size={20} />
-              </span>
-            )}
-            {images.map((src) => (
-              // eslint-disable-next-line @next/next/no-img-element -- NEXON's notice picture, shown as is (never stored or resized by us)
-              <img
-                key={src}
-                src={src}
-                alt={`${label} 썬데이 메이플 공지 그림`}
-                onLoad={() => setArrived(true)}
-                onError={() => setArrived(true)}
-                className="relative block w-full image-line"
-              />
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {Panel && <Panel images={images} label={label} open={open} onOpenChange={setOpen} />}
     </>
   );
 }

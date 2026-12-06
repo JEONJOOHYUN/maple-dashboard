@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import data from "./data/ability.json" with { type: "json" };
 import miracleData from "./data/ability-miracle.json" with { type: "json" };
-import { ABILITY_OPTIONS, ABILITY_PRESETS, abilityPairPlan, abilityPlan, buildPreset, legendaryOnly, presetLead, type AbilityKey, type AbilityMode, type PlanOpts, circulatorCount, valueChance, valueChoices } from "./ability.ts";
+import { ABILITY_OPTIONS, ABILITY_PRESETS, abilityPairPlan, abilityPlan, buildPreset, legendaryOnly, presetLead, type AbilityKey, type AbilityMode, type PlanOpts, valueChance, valueChoices } from "./ability.ts";
 import { classAbilities } from "./ability-classes.ts";
 
 type Grade = "epic" | "unique" | "legendary";
@@ -98,17 +98,10 @@ test("passive first: only line 1 can hold it, and locking it is not worth it for
   assert.ok(Math.abs(pas.fame - plan.fame) < 1);
 });
 
-test("values: official table and circulators (the extra ones, (1 − P) ÷ P, not 1 ÷ P)", () => {
+test("values: official table", () => {
   assert.ok(Math.abs(valueChance("boss", "legendary", 20) - 0.1) < 1e-12);
   assert.ok(Math.abs(valueChance("stat", "legendary", 10) - 0.6) < 1e-12);
   assert.equal(valueChance("pas", "legendary", 1), 1);
-  const pbs = circulatorCount([
-    { key: "pas", grade: "legendary", goal: 1 },
-    { key: "boss", grade: "legendary", goal: 20 },
-    { key: "stat", grade: "legendary", goal: 10 },
-  ]);
-  assert.ok(Math.abs(1 / pbs.p - 16.6667) < 0.001, "1 ÷ P = 16.7");
-  assert.ok(Math.abs(pbs.count - 15.6667) < 0.001);
 });
 
 test("L1+U2 with a chosen legendary line only finishes with that option on line 1 (Codex review)", () => {

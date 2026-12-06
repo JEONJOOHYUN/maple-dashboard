@@ -6,7 +6,7 @@ import { Segment } from "@/components/ev/ui";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { formatNumber, koreanUnits } from "@/lib/format";
-import { FIRST_DAY, SHARD_FEE, dayHunt, pricesOfDay, yearOf, type HuntDay } from "@/lib/income/calc";
+import { FIRST_DAY, dayHunt, pricesInForce, recordAt, yearOf, type HuntDay } from "@/lib/income/calc";
 import { heldOf, overHeld, textOfMeso, type DayInput } from "@/lib/income/records";
 import type { PricesNow } from "@/lib/income/server";
 import { cn } from "@/lib/utils";
@@ -116,11 +116,10 @@ export function RecordPanel({
   const overShards = held.overShards || (adding && sumOver.overShards);
   const over = overMeso || overShards || tooMuch;
   const empty = !fields.meso.trim() && !fields.shards.trim();
-  // At the prices the record will be kept with (calc.ts pricesOfDay, the server's rule too): a kept past day its own,
-  // today and a new day those in force now. dayHunt is the one reading of a day's money.
-  const use = pricesOfDay(day, today, kept, { shardPrice: prices.shardPrice, fee: SHARD_FEE, wonPerEok: prices.wonPerEok });
+  // At the prices the record will be kept with (calc.ts recordAt, as the list's correction and the server's rule): a
+  // kept past day its own, today and a new day those in force now. dayHunt is the one reading of a day's money.
+  const { prices: use, money: here } = recordAt(day, today, { meso, shards }, kept, pricesInForce(prices));
   const priced = (m: number, s: number) => dayHunt({ meso: m, shards: s, ...use });
-  const here = priced(meso, shards);
   // 더하기 shows the day at those same prices, as it will be kept.
   const before = priced(keptMeso, keptShards);
   const after = priced(keptMeso + meso, keptShards + shards);

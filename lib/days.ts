@@ -9,6 +9,15 @@ export const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).g
 /** "수" of "2026-11-25". */
 export const weekdayLetter = (day: string): string => WEEKDAYS[weekdayOf(day)];
 
+// The two ways the site writes a day, read off the "YYYY-MM-DD" text itself (a KST day, or a time starting with
+// one): no Date in between, so the browser's time zone never moves them. One copy, so every screen writes them alike.
+
+/** "11/19" of "2026-11-19" (or of a time starting with it): calendars' best days, "as of" lines. */
+export const monthDay = (day: string): string => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+
+/** "11월 15일(일)" of "2026-11-15" (the weekday right after the day, no space), or "11월 15일" with `withWeekday` false. */
+export const dateLabel = (day: string, withWeekday = true): string => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일${withWeekday ? `(${weekdayLetter(day)})` : ""}`;
+
 /** Days in the month "2026-11". */
 export const monthLength = (month: string): number => {
   const [y, m] = month.split("-").map(Number);

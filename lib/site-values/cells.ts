@@ -1,6 +1,7 @@
 // Every value the admin page shows, as a cell: its key, name, unit and limits. The admin page draws them and the
 // server checks what is stored and what is sent against them. (What the screens read is in values.ts · revenue.ts.)
 import { SET_ITEMS } from "../enhance/items.ts";
+import { roundTo as round } from "../format.ts";
 import { ABYSS_FLAME_EOK, CREDIT_SHOP, FAME_5K_MAN, GIFT_WON_PER_10K, MESO_MARKET_MP, MESO_RATE_WON, MIRACLE_CIRC_EOK, MVP_ITEMS, SHARD_PRICE, STAR_ITEMS } from "../ev/defaults.ts";
 import { DEFAULT_ETHER_EOK } from "../ev/soul.ts";
 import { CRYSTAL, ITEMS, SPARE_LINK, type ItemId } from "../revenue/data.ts";
@@ -68,11 +69,6 @@ function build(): Cell[] {
 export const CELLS: readonly Cell[] = build();
 const BY_KEY = new Map(CELLS.map((c) => [c.key, c]));
 export const cellOf = (key: string): Cell | undefined => BY_KEY.get(key);
-
-const round = (n: number, digits: number) => {
-  const p = 10 ** digits;
-  return Math.round(n * p) / p;
-};
 
 /**
  * The unit a cell is typed in for the value it has now. A crystal is typed in 억 from 1억 up and in 만 under it

@@ -35,7 +35,7 @@ export async function guildView(name: string, world: string): Promise<GuildView>
   if (!(await allowAttempt([{ name: "spec:guild", value: await clientIp(), max: SEARCHES_PER_HOUR, windowSeconds: 3600 }]))) {
     return { kind: "limit", name };
   }
-  // Asked alongside the guild lookup instead of after it (an hour's cache, and it never throws: no notices = no 보약).
+  // Asked alongside the guild lookup instead of after it (a half-hour cache shared with the home page, and it never throws: no notices = no 보약).
   const eventSkills = currentEventSkills();
   try {
     const hits = await findGuilds(name);

@@ -2,7 +2,7 @@
 
 import { Fragment, useId, useMemo, useState } from "react";
 import { FindRow, FindToggle, geometricFinder } from "@/components/ev/find";
-import { Chip, Label, NumberField, Panel, RESULT_SHELL, Segment, count, eok, parseNum, pct } from "@/components/ev/ui";
+import { Chip, Label, LevelField, NumberField, Panel, RESULT_SHELL, Segment, count, eok, parseNum, pct } from "@/components/ev/ui";
 import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { FLAMES, armorChance, bestWeaponGrade, goalChips, hpScore, hpTarget, tierValues, weaponChance, DEFAULT_HP_WEIGHTS, DEFAULT_WEIGHTS, DEFAULT_XENON_WEIGHTS, type FlameJob } from "@/lib/ev/flame";
 import { LUCK_LEVELS, averageTries, triesAt } from "@/lib/ev/luck";
@@ -123,10 +123,7 @@ export function FlameTab() {
             { id: "armor", label: "방어구 · 장신구" },
           ]}
         />
-        <label className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
-          장비 레벨
-          <NumberField label="장비 레벨" value={levelText} onChange={setLevelText} inputClassName="w-16" />
-        </label>
+        <LevelField value={levelText} onChange={setLevelText} />
 
         {equip === "weapon" ? (
           <div className="flex flex-col gap-2.5">

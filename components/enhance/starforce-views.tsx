@@ -1,20 +1,20 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Package, Pencil } from "lucide-react";
-import { NumberField, Segment, eok, parseNum } from "@/components/ev/ui";
-import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, ROW_PAGE, itemMatches, liveFilter, newestPage, useItemNames } from "@/components/enhance/board-bits";
-import { CHIP, Card, Delta, DuoBox, type DuoItem, Empty, Gauge, EventFields, EventStrip, ItemIcon, PickedTotal, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TopShare, TryBadges, signed, signedShort, tone, useEventPick, useItemWindow, ItemWindow } from "@/components/enhance/parts";
+import { useCallback, useRef, useState } from "react";
+import { CalendarDays, Package, Pencil } from "lucide-react";
+import { NumberField, eok, parseNum } from "@/components/ev/ui";
+import { CARD_PAGE, CharacterFilter, ItemFilter, NO_ITEM_FILTER, PICK_W, itemMatches, liveFilter } from "@/components/enhance/board-bits";
+import { CHIP, Card, CardTitle, Delta, DuoBox, type DuoItem, Empty, Gauge, EventFields, EventStrip, HistoryList, ItemCell, ItemIcon, PickedTotal, RecordRow, RankCard, RoundsIn, SKIP_LABEL, type EventTally, SortMenu, type Sort, Tile, TopShare, TryBadges, signed, signedShort, tone, useEventPick, useItemWindow, ItemWindow } from "@/components/enhance/parts";
 import { Pager, usePage } from "@/components/pager";
 import type { ItemOverrides } from "@/lib/enhance/items";
 import { starAfter } from "@/lib/enhance/judge";
-import { clampMonth, monthCells, monthSteps, monthsOf, topDays } from "@/lib/days";
+import { clampMonth, monthCells, monthDay, monthsOf, topDays } from "@/lib/days";
 import { kstFull, kstShort } from "@/lib/kst";
 import { starEventKind, type EventScope } from "@/lib/enhance/events";
 import { buildStats, entryKey, reachedFloor, type Entry, type ItemStat, type Stats, type Tally } from "@/lib/enhance/stats";
 import { FLOOR_STAR } from "@/lib/ev/starforce";
 import { Reveal } from "@/components/ui/reveal";
-import { Step, WEEKDAYS, addMonths } from "@/components/ui/calendar-step";
+import { MonthStepper, WEEKDAYS, WeekdayRow, type CalendarMode } from "@/components/ui/calendar-step";
 import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { cn } from "@/lib/utils";
@@ -58,17 +58,11 @@ export function InsightView({ stats, onOpen }: { stats: Stats; onOpen: (key: str
     <>
       <div className="grid gap-2 lg:grid-cols-2">
         <Card>
-          <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-sm font-bold">
-            <Package className="size-4 text-primary-text" aria-hidden="true" />
-            행운의 아이템
-          </h2>
+          <CardTitle icon={Package}>행운의 아이템</CardTitle>
           <Duo good={itemBox("행운", best, onOpen)} bad={itemBox("저주", worst, onOpen)} />
         </Card>
         <Card>
-          <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-sm font-bold">
-            <CalendarDays className="size-4 text-primary-text" aria-hidden="true" />
-            이벤트 때 vs 평소
-          </h2>
+          <CardTitle icon={CalendarDays}>이벤트 때 vs 평소</CardTitle>
           <Duo good={tallyBox("이벤트 때", "할인 · 파괴 감소", stats.event)} bad={tallyBox("평소", "이벤트 없음", stats.plain)} />
         </Card>
       </div>
@@ -115,10 +109,7 @@ function TryRow({ entry, showItem }: { entry: Entry; showItem: boolean }) {
   const { row, j, info } = entry;
   const res = RESULT[row.r];
   return (
-    <div
-      className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border px-4 py-2.5 last:border-b-0 sm:grid-cols-[100px_minmax(0,1fr)_auto] sm:gap-3"
-      style={{ boxShadow: `inset 3px 0 0 ${res.bar}` }}
-    >
+    <RecordRow bar={res.bar} lead={100}>
       <span className="flex flex-col gap-0.5">
         <b className={cn("text-xs", res.text)}>{res.label}</b>
         <b className="font-num text-[15px] whitespace-nowrap sm:text-base">
@@ -126,19 +117,7 @@ function TryRow({ entry, showItem }: { entry: Entry; showItem: boolean }) {
         </b>
       </span>
       <span className="flex min-w-0 flex-col gap-1.5">
-        {showItem && (
-          <span className="flex min-w-0 items-center gap-2.5">
-            <ItemIcon info={info} />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <b className="truncate text-sm" data-tip={row.item}>
-                {row.item}
-              </b>
-              <span className="truncate text-xs text-muted-foreground" data-tip={row.who}>
-                {row.who}
-              </span>
-            </span>
-          </span>
-        )}
+        {showItem && <ItemCell info={info} name={row.item} sub={row.who} />}
         <TryBadges row={row} restored={j.restored} />
       </span>
       <span className="flex flex-col items-end gap-0.5">
@@ -152,7 +131,7 @@ function TryRow({ entry, showItem }: { entry: Entry; showItem: boolean }) {
         {j.ok ? <Delta v={j.delta} className="text-sm" /> : <span className="text-xs whitespace-nowrap text-muted-foreground">{j.why ? SKIP_LABEL[j.why] : ""}</span>}
         <span className="text-[11px] whitespace-nowrap text-muted-foreground">{kstFull(row.t)}</span>
       </span>
-    </div>
+    </RecordRow>
   );
 }
 
@@ -162,47 +141,20 @@ const tryAt = (e: Entry) => e.row.t;
 const tryEvents = (e: Entry) => starEventKind(e.row);
 
 export function LogView({ entries, characters, hideLow, onHideLow }: { entries: Entry[]; characters: string[]; hideLow: boolean; onHideLow: (v: boolean) => void }) {
-  const [who, setWho] = useState("");
-  const [picked, setItem] = useState(NO_ITEM_FILTER);
   const [result, setResult] = useState("");
-  // Items of the chosen character (every item when no character is chosen). Both lists go over every try of the
-  // period: kept between renders, so turning a page does not filter them all again.
-  const items = useItemNames(entries, who);
-  const item = liveFilter(picked, items);
-  const { picked: itemPicked, query: itemQuery } = item;
-  const list = useMemo(() => {
-    const by = { picked: itemPicked, query: itemQuery };
-    return entries.filter((e) => (!who || e.row.who === who) && itemMatches(e.row.item, by) && (!result || e.row.r === result) && (!hideLow || e.row.from >= FLOOR_STAR));
-  }, [entries, who, itemPicked, itemQuery, result, hideLow]);
-  // Newest first, a page at a time (user, 2026-11-13: pages rather than a list that grows with "더 보기").
-  const pager = usePage(`${who}|${item.picked}|${item.query}|${result}|${hideLow}`, list.length, ROW_PAGE);
-  const top = useRef<HTMLDivElement>(null);
-  const shown = newestPage(list, pager);
-
+  // The low-star switch is the board's: 모아보기 has it too.
+  const keep = useCallback((e: Entry) => (!result || e.row.r === result) && (!hideLow || e.row.from >= FLOOR_STAR), [result, hideLow]);
   return (
-    <Card className="overflow-hidden">
-      {/* The count has a line of its own, as in 모아보기: next to the fields, a change of its digits moved the field
-          that had just been used. */}
-      <div ref={top} className="flex scroll-mt-4 flex-col gap-2.5 border-b border-border px-4 py-3">
-        <b className="text-sm">
-          강화 내역 <span className="font-medium text-muted-foreground">{list.length.toLocaleString("ko-KR")}건</span>
-        </b>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <CharacterFilter names={characters} value={who} onChange={(name) => (setWho(name), setItem(NO_ITEM_FILTER))} className={PICK_W.who} />
-          <ItemFilter names={items} value={item} onChange={setItem} className={PICK_W.item} />
-          <MenuSelect label="결과" value={result} onChange={setResult} options={RESULT_OPTIONS} />
-          <label className="relative inline-flex items-center gap-1.5 text-[13px] after:absolute after:-inset-2">
-            <input type="checkbox" checked={hideLow} onChange={(e) => onHideLow(e.target.checked)} className="size-4 accent-primary" />
-            12성 미만 숨기기
-          </label>
-        </div>
-      </div>
-      {shown.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">해당 기록 없음</p>}
-      {shown.map((e) => (
-        <TryRow key={e.row.id} entry={e} showItem />
-      ))}
-      <Pager page={pager.page} pages={pager.pages} onPage={pager.go} anchor={top} className="border-t border-border py-3" />
-    </Card>
+    <HistoryList
+      title="강화 내역"
+      entries={entries}
+      characters={characters}
+      keep={keep}
+      keepKey={`${result}|${hideLow}`}
+      field={<MenuSelect label="결과" value={result} onChange={setResult} options={RESULT_OPTIONS} />}
+      check={{ label: "12성 미만 숨기기", checked: hideLow, onChange: onHideLow }}
+      row={(e) => <TryRow key={e.row.id} entry={e} showItem />}
+    />
   );
 }
 
@@ -459,11 +411,11 @@ const EVENT_WORD = <span className="sr-only"> 이벤트</span>;
 export function CalendarView({ stats, from, to }: { stats: Stats; from: string; to: string }) {
   const first = from.slice(0, 7);
   const last = to.slice(0, 7);
-  const [mode, setMode] = useState<"month" | "year">("month");
+  const [mode, setMode] = useState<CalendarMode>("month");
   const [picked, setPicked] = useState("");
   // Opens on the latest month that has tries.
   const ym = clampMonth(picked || (stats.months.at(-1)?.ym ?? last), first, last);
-  const [year, mon] = ym.split("-").map(Number);
+  const year = Number(ym.slice(0, 4));
   const byMonth = new Map(stats.months.map((m) => [m.ym, m]));
 
   const yearMonths = monthsOf(year);
@@ -472,9 +424,6 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
   const month = byMonth.get(ym);
   const total = mode === "month" ? (month?.delta ?? 0) : yearTotal;
 
-  const { canBack, canNext, step } = monthSteps(ym, mode, first, last);
-  const move = (n: number) => setPicked(clampMonth(addMonths(ym, n * step), first, last));
-
   const cells = monthCells(ym);
   const scope = mode === "month" ? ym : `${year}-`;
   const lucky = topDays([...stats.days.values()].filter((d) => d.date.startsWith(scope)), (d) => d.delta, 3);
@@ -482,42 +431,28 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
   return (
     <div className="grid items-start gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <Card className="flex flex-col gap-3 p-[18px]">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex items-center gap-2">
-            <Step label={mode === "month" ? "이전 달" : "이전 해"} disabled={!canBack} onClick={() => move(-1)}>
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </Step>
-            {/* One width for (nearly) every month and centred in it, digits of one width: the next button stays under
-                the pointer while the months are stepped through. */}
-            <h2 className="text-center font-num text-[15px] font-bold whitespace-nowrap min-[360px]:min-w-[12.5rem] sm:min-w-[14rem]">
-              <Digits>{mode === "month" ? `${year}년 ${mon}월` : `${year}년`}</Digits> ·{" "}
+        {/* Wider than 내 수익's: the total follows the date. */}
+        <MonthStepper
+          ym={ym}
+          mode={mode}
+          first={first}
+          last={last}
+          onMonth={setPicked}
+          onMode={setMode}
+          titleClassName="min-[360px]:min-w-[12.5rem] sm:min-w-[14rem]"
+          extra={
+            <>
+              {" · "}
               <span className={tone(total)}>
                 <Digits>{signed(total)}</Digits>
               </span>
-            </h2>
-            <Step label={mode === "month" ? "다음 달" : "다음 해"} disabled={!canNext} onClick={() => move(1)}>
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </Step>
-          </div>
-          <Segment
-            label="달력 단위"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { id: "month", label: "월" },
-              { id: "year", label: "년" },
-            ]}
-            className="w-[112px]"
-          />
-        </div>
+            </>
+          }
+        />
 
         {mode === "month" ? (
           <>
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
-              {WEEKDAYS.map((d) => (
-                <span key={d}>{d}</span>
-              ))}
-            </div>
+            <WeekdayRow />
             <div className="grid grid-cols-7 gap-1">
               {cells.map((date, i) => {
                 // The blanks after the last day only fill its week: nothing shows in them.
@@ -597,7 +532,7 @@ export function CalendarView({ stats, from, to }: { stats: Stats; from: string; 
         {lucky.map((d) => (
           <div key={d.date} className="flex items-center gap-3 border-t border-border py-2.5">
             <span className="w-11 shrink-0 font-num text-[13px] text-muted-foreground">
-              <Digits>{`${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}`}</Digits>
+              <Digits>{monthDay(d.date)}</Digits>
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px]" data-tip={d.best?.label ?? `강화 ${d.tries}번`}>
               {d.best?.label ?? `강화 ${d.tries}번`}

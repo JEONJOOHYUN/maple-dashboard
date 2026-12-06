@@ -1,12 +1,21 @@
 // What the 내 수익 page sends, checked before it is kept (the browser's own checks are for the person, these for
 // the table). Pure: the same checks run in tests.
+import { kstDate } from "../kst.ts";
 import { parseNum } from "../number-text.ts";
 import { EOK, FIRST_DAY, MAX_MESO, MAX_SHARD_PRICE, MAX_SHARDS, MAX_WON_PER_EOK } from "./calc.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const whole = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
 
-/** A calendar day that exists, from the first one kept up to `today` (KST): a record cannot be of tomorrow. */
+/**
+ * The last day a record may be of, as the server counts it at `now`: today (KST), and in the last minutes before
+ * midnight tomorrow too. A browser clock a little ahead of the server's has moved the page on to the new day already
+ * (components/income/use-today.ts); a day further on is still refused.
+ */
+export const CLOCK_SLACK_MS = 10 * 60_000;
+export const lastDayAt = (now: number): string => kstDate(now + CLOCK_SLACK_MS);
+
+/** A calendar day that exists, from the first one kept up to `today` (the server passes lastDayAt): no record of a day to come. */
 export function cleanDate(raw: unknown, today: string): string | null {
   if (typeof raw !== "string" || !DAY.test(raw) || raw < FIRST_DAY || raw > today) return null;
   const t = Date.parse(`${raw}T00:00:00Z`);

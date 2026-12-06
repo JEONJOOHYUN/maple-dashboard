@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NO_CONV, SOUL_EXTRA, addWeaponChance, addWeaponSumChance, convFor, convFromSpec, customChance, emblemUseful, fixFirstLine, lineTables, linesFirstChance, resetMeso, sumChance, weaponChance } from "../ev/potential.ts";
 import { STAT_CONV_DEFAULT } from "../ev/defaults.ts";
 import { buildPotStats, potEntries } from "./pot-stats.ts";
-import { cappedCategory, cubeFee, cubeOf, feeByInsight, gearJob, goalChance, goalOf, gradeBefore, kindOf, potKey, optionToken, parsePotential, pricedCube, rollMeso, rollsToUp, slotOf, statRule, statRules, statWorth, trackPieces, upChance, upRolls, type PotRow, type RawPotential } from "./potential.ts";
+import { cappedCategory, cubeFee, cubeOf, feeByInsight, gearJob, goalChance, goalOf, gradeBefore, kindOf, potKey, optionToken, parsePotential, pricedCube, rollMeso, rollsToUp, slotOf, statRules, statWorth, trackPieces, upChance, type PotRow, type RawPotential } from "./potential.ts";
 
 const near = (actual: number, expected: number, tolerance: number, label: string) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -424,10 +424,16 @@ test("additional potential: a flat stat line names the stat when nothing else do
   assert.equal(goalOf(["최대 HP +11%", "INT +18", "최대 MP +8%"], true, { stats: ["int"] })!.stat, "int");
 });
 
+/** Average rolls to go up one grade from `grade` with the cube and event of this roll, or null (what the stats use). */
+const upRolls = (r: PotRow, grade: Parameters<typeof upChance>[1]) => {
+  const up = upChance(r, grade);
+  return up ? rollsToUp(up.p, up.cap) : null;
+};
+
 test("average rolls to go up a grade include the guarantee", () => {
   near(upRolls(row(), "epic")!, 22.4, 0.1, "epic → unique");
   near(upRolls(row(), "unique")!, 55.8, 0.1, "unique → legendary");
-  assert.equal(upRolls(row(), "legendary"), null);
+  assert.equal(upChance(row(), "legendary"), null);
   // Miracle time doubles the chance of a roll made in it (3.5 % → 7 %); the guarantee stays at the 43rd try.
   // "이벤트 적용중" is what the API said on 2026-08-02, a miracle time Sunday.
   const miracle = row({ miracle_time_flag: "이벤트 적용중" });
@@ -752,7 +758,7 @@ test("stat lines of another job are not the item's main stat; a Xenon's stat lin
   );
   assert.equal(gearJob("레드 워리어 마이스터 심볼", "얼굴장식"), null);
   // A mage's gloves: the LUK line is nobody's main stat there, so the option is its two crit lines alone.
-  const mage = statRule({ item: "에테르넬 메이지글러브", part: "장갑" }, false);
+  const [mage] = statRules({ item: "에테르넬 메이지글러브", part: "장갑" }, false);
   const gloves = row({ item_equipment_part: "장갑", item_level: 200, target_item: "아케인셰이드 메이지글러브" });
   const option = ["크리티컬 데미지 +8%", "크리티컬 데미지 +8%", "LUK +9%"];
   assert.equal(goalChance(gloves, "legendary", goalOf(option, false)!, NO_CONV)!.by, "크뎀 2줄 + LUK 9%");
@@ -762,7 +768,7 @@ test("stat lines of another job are not the item's main stat; a Xenon's stat lin
   assert.equal(goalOf(["LUK +12%", "LUK +9%", "방어력 +7%"], false, mage), null);
   // HP % is a demon avenger's: a goal on a warrior's piece (and on gear with no job in its name), not on a mage's.
   assert.equal(goalOf(["최대 HP +10%", "LUK +7%", "STR +7%"], false, mage), null);
-  assert.equal(goalOf(["최대 HP +10%", "LUK +7%", "방어력 +7%"], false, statRule({ item: "아케인셰이드 나이트숄더", part: "어깨장식" }, false))!.label, "HP 10%");
+  assert.equal(goalOf(["최대 HP +10%", "LUK +7%", "방어력 +7%"], false, statRules({ item: "아케인셰이드 나이트숄더", part: "어깨장식" }, false)[0])!.label, "HP 10%");
   // A prime cube that keeps another job's stat on line 1: the kept line is worth nothing, it does not pass for the
   // main stat the all stat lines are asked as (Codex review, 2026-11-13).
   const primeShoes = row({ potential_type: undefined, cube_type: "프라임 큐브", item_level: 200, target_item: "아케인셰이드 메이지슈즈" });
@@ -776,12 +782,13 @@ test("stat lines of another job are not the item's main stat; a Xenon's stat lin
   assert.equal(keptOnGloves.by, "크뎀 1줄 + 주스탯 6%");
   near(keptOnGloves.p, customChance(fixFirstLine(lineTables("black", "legendary", "gloves", 200)!, "", 0), [[{ cat: "cd", min: 8 }, { cat: "str", min: 6 }]]), 1e-12, "kept STR line on a mage's gloves");
   // A pirate's piece: STR or DEX, whichever the option has more of.
-  assert.equal(goalOf(["DEX +12%", "STR +9%", "INT +9%"], false, statRule({ item: "아케인셰이드 파이렛햇", part: "모자" }, false))!.label, "DEX 12%");
+  assert.equal(goalOf(["DEX +12%", "STR +9%", "INT +9%"], false, statRules({ item: "아케인셰이드 파이렛햇", part: "모자" }, false)[0])!.label, "DEX 12%");
   // No job in the name: as before.
-  assert.deepEqual(statRule({ item: "마력이 깃든 안대", part: "눈장식" }, false), {});
+  assert.deepEqual(statRules({ item: "마력이 깃든 안대", part: "눈장식" }, false), [{}]);
 
   // A Xenon on its own gear: LUK 9 % is all stat 3 %.
-  const xenon = statRule({ item: "아케인셰이드 시프슈즈", part: "신발" }, true);
+  const xenon = statRules({ item: "아케인셰이드 시프슈즈", part: "신발" }, true)[1];
+  assert.deepEqual(xenon, { stats: ["str", "dex", "luk"], xenon: true });
   const mixed = goalOf(["올스탯 +9%", "올스탯 +9%", "LUK +9%"], false, xenon)!;
   assert.equal(mixed.label, "올스탯 21%");
   const shoes = row({ item_level: 200, target_item: "아케인셰이드 시프슈즈" });
@@ -795,7 +802,7 @@ test("stat lines of another job are not the item's main stat; a Xenon's stat lin
   assert.equal(goalOf(["LUK +12%", "DEX +12%", "STR +9%"], false, xenon)!.label, "올스탯 11%");
   assert.equal(goalOf(["LUK +13%", "올스탯 +9%", "INT +12%"], false, xenon)!.label, "올스탯 13.3%");
   // A mage's piece rolled on a Xenon character is a mage's; additional potential is read as before.
-  assert.deepEqual(statRule({ item: "에테르넬 메이지슈즈", part: "신발" }, true), { stats: ["int"] });
+  assert.deepEqual(statRules({ item: "에테르넬 메이지슈즈", part: "신발" }, true), [{ stats: ["int"] }]);
   assert.equal(goalOf(["LUK +6%", "올스탯 +4%", "방어력 +7%"], true, xenon)!.xenon, undefined);
   // The character's job reaches the pieces where the name has no job: the same rolls on an eye accessory read
   // "LUK 27%" for anyone else and "올스탯 21%" for a Xenon. (A thief's piece reads the same for both.)

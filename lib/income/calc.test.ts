@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { monthCells } from "../days.ts";
-import { bestDays, bossOf, cumulative, dayTable, huntMeso, huntOf, huntParts, huntWeeks, monthLast, pricesOfDay, rangeSum, shardMeso, totalOf, weekOf, wonOf, yearMonths, type BossSum, type HuntDay } from "./calc.ts";
+import { bestDays, bossOf, cumulative, dayHunt, dayTable, huntMeso, huntOf, huntParts, huntWeeks, keepsItsPrices, monthLast, pricesInForce, pricesOfDay, rangeSum, recordAt, shardMeso, totalOf, weekOf, wonOf, yearMonths, type BossSum, type HuntDay } from "./calc.ts";
 
 const day = (d: string, meso: number, shards: number, over: Partial<HuntDay> = {}): HuntDay => ({ day: d, meso, shards, shardPrice: 5_500_000, fee: 3, wonPerEok: 2900, ...over });
 
@@ -126,4 +126,26 @@ test("a kept past day keeps its own prices; today and a new day take those in fo
   assert.deepEqual(pricesOfDay("2026-12-05", "2026-12-05", null, now), now);
   // A past day with nothing kept yet is new: the prices in force.
   assert.deepEqual(pricesOfDay("2026-12-01", "2026-12-05", undefined, now), now);
+});
+
+test("today's record corrected after a price change: the record panel and the list give one amount", () => {
+  const today = "2026-12-05";
+  // Recorded this morning at 5,500,000 a shard and 2,900 won for 1억; the member then set new prices.
+  const kept = day(today, 200_000_000, 10);
+  const now = pricesInForce({ shardPrice: 6_000_000, wonPerEok: 3200 });
+  const held = { meso: 250_000_000, shards: 12 };
+  // Both places preview through recordAt and save with keepsItsPrices: today is saved at the prices in force.
+  const panel = recordAt(today, today, held, kept, now);
+  const list = recordAt(kept.day, today, held, kept, now);
+  assert.deepEqual(list, panel);
+  assert.equal(keepsItsPrices(kept.day, today), false);
+  assert.deepEqual(panel.prices, { shardPrice: 6_000_000, fee: 3, wonPerEok: 3200 });
+  // 2.5억 + 12 × 6,000,000 × 0.97 = 319,840,000 meso; × 3,200 won = 10,234.88 → 10,234
+  assert.deepEqual(panel.money, { meso: 319_840_000, won: 10_234 });
+  // The day's own old prices would give another number (what the list used to show and save).
+  assert.notDeepEqual(dayHunt({ ...kept, ...held }), panel.money);
+  // A past day still keeps its own prices in both.
+  const past = day("2026-12-01", 200_000_000, 10);
+  assert.equal(keepsItsPrices(past.day, today), true);
+  assert.deepEqual(recordAt(past.day, today, held, past, now).money, dayHunt({ ...past, ...held }));
 });

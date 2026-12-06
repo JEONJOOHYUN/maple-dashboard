@@ -1,5 +1,5 @@
 // A piece of a week's Sunday notice picture for the home tile (lib/sunday/art.ts), cut from NEXON's picture on the
-// server: the tile needs about 45 KB of it instead of the 700 KB PNG. A route handler because it answers with an
+// server: the tile needs about 36 KB of it instead of the 700 KB PNG. A route handler because it answers with an
 // image, not data. Only weeks the site recorded, only their checked NEXON address, and only the version the page asks
 // for (`v`), so each week has two answers at most; the CDN keeps them, and a new picture for a week is a new `v`.
 import sharp from "sharp";

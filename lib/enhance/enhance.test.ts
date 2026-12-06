@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { STAR_ITEMS } from "../ev/defaults.ts";
 import { baseCost, starSteps } from "../ev/starforce.ts";
 import { knownItem, resolveItem } from "./items.ts";
-import { caught, judge, restoredIds, starAfter, trackCopies } from "./judge.ts";
+import { caught, judge, starAfter, trackCopies } from "./judge.ts";
 import { restorePrice } from "../ev/starforce.ts";
 import { datesBetween, kstDate, kstWeekday } from "../kst.ts";
 import { inRange, parseStarforce, type RawStarforce, type SfRow } from "./parse.ts";
@@ -114,6 +114,27 @@ test("judge: success gains the star, fail loses the cost, destroy also loses the
   assert.equal(judge(row({ destroy_defence: "파괴 방지 적용" }), ITEM).d, 0);
 });
 
+test("judge: a destroy is drawn with what the user then did, so the 상위 % reads luck only", () => {
+  const at22 = { before_starforce_count: 22, after_starforce_count: 22 };
+  // At 22 stars the cheapest plan restores (Lv.250, spare 1,000만).
+  const fail = judge(row(at22), ITEM);
+  const kept = judge(row({ ...at22, item_upgrade_result: "파괴" }), ITEM, true);
+  const dropped = judge(row({ ...at22, item_upgrade_result: "파괴" }), ITEM, false);
+  assert.equal(kept.gains[2], fail.gains[2], "restored as planned: the plan's destroy");
+  assert.ok(dropped.gains[2] < fail.gains[2], "back to 12 costs more than the planned restore here");
+  // The record is one of the outcomes it is drawn among; the expectation stays on the plan.
+  for (const j of [kept, dropped]) {
+    assert.equal(j.delta, j.gains[2]);
+    assert.ok(j.delta >= Math.min(...j.gains) && j.delta <= Math.max(...j.gains));
+    assert.equal(j.mean, fail.mean);
+  }
+  // Then a success at 17: only a destroy followed by a fail ends lower, so the share is 1 − d(22) × (1 − p(17)).
+  const ok = judge(row({ item_upgrade_result: "성공", after_starforce_count: 18 }), ITEM);
+  const share = tryShare([dropped, ok], dropped.delta + ok.delta, "dropped-22")!;
+  near(share, 1 - dropped.d * (1 - ok.p), 0.03, "share");
+  assert.ok(share < 1);
+});
+
 test("star catch: always on since 2026-03-19, before that as recorded", () => {
   const p = (over: Partial<RawStarforce>) => judge(row({ before_starforce_count: 15, after_starforce_count: 15, ...over }), ITEM).p;
   near(p({ date_create: "2026-03-18T23:00:00+09:00" }), 0.3, 1e-9, "before, not caught");
@@ -137,7 +158,7 @@ test("restored destroys: the next try on the same item is still at that star", (
   const boom2 = row({ item_upgrade_result: "파괴", date_create: "2026-11-01T10:02:00+09:00" });
   const next2 = row({ before_starforce_count: 12, after_starforce_count: 12, date_create: "2026-11-01T10:03:00+09:00" });
   const other = row({ item_upgrade_result: "파괴", target_item: "다른 장비", date_create: "2026-11-01T10:04:00+09:00" });
-  assert.deepEqual([...restoredIds([next2, other, boom2, next1, boom1])], [boom1.id]);
+  assert.deepEqual([...trackCopies([next2, other, boom2, next1, boom1]).restored], [boom1.id]);
 });
 
 test("star after a try: destroy goes to 12 or stays when restored (22 at most), a fail keeps the API value", () => {

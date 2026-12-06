@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SPEC_DATA, checkSkills, type SkillRaw } from "./check.ts";
-import { GUILD_COLUMNS, SKILL_KEY, cellOf, columnCounts, groupPeople, matchName, matchPeople, sortPeople, sortRows, subMatches, type Cell, type MemberRow } from "./guild-table.ts";
+import { GUILD_COLUMNS, SKILL_KEY, cellOf, columnCounts, groupPeople, matchPeople, sortPeople, sortRows, subMatches, type Cell, type MemberRow } from "./guild-table.ts";
 
 const EVENT = "아르고 호의 가호";
 const NOW = new Date("2026-11-20T12:00:00+09:00");
@@ -122,11 +122,13 @@ test("guild table: sorting (user, 2026-11-20: 가장 많이 놓친 사람부터 
 });
 
 test("guild table: a member by name (user, 2026-11-20: 길드 내에서도 특정 인원을 검색)", () => {
-  const rows: MemberRow[] = [ok("음덩", 285, "은월"), ok("데몬10세기", 281, "데몬어벤져"), ok("Maple", 270, "아란"), { ok: false, name: "음덩이", reason: "failed" }];
-  assert.deepEqual(matchName(rows, "음덩").map((r) => r.name), ["음덩", "음덩이"]);
-  assert.deepEqual(matchName(rows, " maple ").map((r) => r.name), ["Maple"]);
-  assert.equal(matchName(rows, "").length, 4);
-  assert.deepEqual(matchName(rows, "없는 이름"), []);
+  // no mains: each member is a player of its own, so a match is a member (a failed row too), case ignored
+  const people = groupPeople([ok("음덩", 285, "은월"), ok("데몬10세기", 281, "데몬어벤져"), ok("Maple", 270, "아란"), { ok: false, name: "음덩이", reason: "failed" }]);
+  const names = (query: string) => matchPeople(people, query).map((p) => p.head.name);
+  assert.deepEqual(names("음덩"), ["음덩", "음덩이"]);
+  assert.deepEqual(names(" maple "), ["Maple"]);
+  assert.equal(names("").length, 4);
+  assert.deepEqual(names("없는 이름"), []);
 });
 
 test("guild players: a main with its other characters under it (user, 2026-11-20: 계정 그룹 캐릭들은 따로 묶어서)", () => {

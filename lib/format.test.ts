@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eok, formatKoreanMeso, koreanUnits } from "./format.ts";
+import { eok, formatKoreanMeso, koreanUnits, roundTo } from "./format.ts";
 
 test("eok: 만 under 1억, 억 with two decimals under 1,000억, whole 억 under 1조, then 조 and 억", () => {
   assert.equal(eok(0), "0");
@@ -40,4 +40,14 @@ test("every unit kept when asked", () => {
   assert.equal(formatKoreanMeso(475_000_000, { spaced: true }), "4억 7,500만 메소");
   assert.equal(formatKoreanMeso(1_234_547_506_789, { spaced: true }), "1조 2,345억 4,750만 6,789 메소");
   assert.equal(formatKoreanMeso(0), "0 메소");
+});
+
+test("roundTo: the same value as the four-place rounding it replaced (Math.round(n * 10_000) / 10_000)", () => {
+  const old4 = (n: number) => Math.round(n * 10_000) / 10_000;
+  const cases = [0, 1, -1, 0.12345, 0.12344999, 1.00005, 2.67505, -2.67505, 0.1 + 0.2, 999_999.99995, 1_000_000, 1e-9, 0.5];
+  for (let i = 0; i < 20_000; i++) cases.push((Math.random() - 0.3) * 10 ** ((i % 9) - 2));
+  for (const n of cases) assert.equal(roundTo(n, 4), old4(n), String(n));
+  assert.equal(roundTo(0.123456, 4), 0.1235);
+  assert.equal(roundTo(0.30000000000000004, 8), 0.3);
+  assert.equal(roundTo(2.5, 0), 3);
 });

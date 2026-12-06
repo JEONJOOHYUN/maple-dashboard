@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getMember } from "@/lib/auth/server";
 import { PICK_COOKIE, cleanPick, isOcid } from "@/lib/homework/pick";
 import { homeworkTag, memberCharacters, memberTaskList, saveMemberTasks, savePick, settlePick, type PickData, type TaskEditor } from "@/lib/homework/server";
-import { allowAttempt } from "@/lib/rate-limit";
+import { memberLimit } from "@/lib/rate-limit";
 import { MAX_PICKED } from "@/lib/revenue/data";
 import { readSettings } from "@/lib/revenue/server";
 
@@ -15,7 +15,8 @@ export type RefreshState = { error?: string };
 // The picker is opened (every character read) and saved by hand, a few times a visit: 60 of each in 10 minutes is
 // far above a person and stops a script from making the server read and write the lists over and over.
 const PICKS_PER_10_MIN = 60;
-const counted = (what: string, id: string) => allowAttempt([{ name: `homework:${what}`, value: id, max: PICKS_PER_10_MIN, windowSeconds: 600 }]);
+const count = memberLimit("homework");
+const counted = (what: string, id: string) => count(what, id, PICKS_PER_10_MIN);
 
 async function member() {
   const found = await getMember();
@@ -35,8 +36,7 @@ async function dropPickCookie() {
  */
 export async function refreshHomework(): Promise<RefreshState> {
   const { id } = await member();
-  const allowed = await allowAttempt([{ name: "homework:refresh", value: id, max: 10, windowSeconds: 600 }]);
-  if (!allowed) return { error: "새로 고침이 너무 잦음 → 잠시 뒤 다시" };
+  if (!(await count("refresh", id, 10))) return { error: "새로 고침이 너무 잦음 → 잠시 뒤 다시" };
   updateTag(homeworkTag(id));
   refresh();
   return {};

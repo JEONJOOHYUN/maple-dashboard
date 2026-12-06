@@ -6,6 +6,7 @@ import { loadTasks, saveTasks } from "@/app/homework/actions";
 import { Message } from "@/components/message";
 import { DIFF_STYLE, focus } from "@/components/revenue/styles";
 import { buttonVariants } from "@/components/ui/button";
+import { NOT_SAVED } from "@/components/ui/problem-line";
 import { SoftButton } from "@/components/ui/soft-button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTabWiring } from "@/components/ui/tab-wiring";
@@ -121,7 +122,7 @@ export default function TaskEditor({ ocid, name, limit, onClose }: { ocid: strin
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-card px-4 py-3 lg:px-5">
         <span role="status" className={cn("text-[13px]", failed ? "font-semibold text-destructive" : "text-muted-foreground")}>
           {failed ? (
-            "저장 못 함 → 잠시 뒤 다시"
+            NOT_SAVED
           ) : (
             <>
               게임과 다른 것 <b className="font-num text-foreground">{changed.length}</b>개

@@ -43,34 +43,39 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** [value, set] backed by localStorage (or this tab's sessionStorage) under `key` (JSON). */
-export function useStored<T>(key: string, initial: T, area: StoreArea = "local"): [T, (next: T | ((prev: T) => T)) => void] {
+/** Whether a parsed value has the shape a caller expects. */
+export type StoredCheck<T> = (value: unknown) => value is T;
+
+/**
+ * The stored text as a value: `initial` when there is none, it is not JSON, or it fails `valid` (a value broken by
+ * hand, by an older build or by another page with the same key must not reach code that trusts its shape).
+ */
+export function parseStored<T>(raw: string | null, initial: T, valid?: StoredCheck<T>): T {
+  if (raw === null) return initial;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return !valid || valid(parsed) ? (parsed as T) : initial;
+  } catch {
+    return initial;
+  }
+}
+
+/**
+ * [value, set] backed by localStorage (or this tab's sessionStorage) under `key` (JSON). `valid` = the shape the
+ * value must have; without it what is stored is taken as it is.
+ */
+export function useStored<T>(key: string, initial: T, area: StoreArea = "local", valid?: StoredCheck<T>): [T, (next: T | ((prev: T) => T)) => void] {
   const raw = useSyncExternalStore(
     subscribe,
     () => read(key, area),
     () => null
   );
-  const value = useMemo<T>(() => {
-    if (raw === null) return initial;
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return initial;
-    }
-    // `initial` is a fresh literal each render; only the stored text matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [raw]);
+  // `initial` and `valid` are fresh each render; only the stored text matters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const value = useMemo<T>(() => parseStored(raw, initial, valid), [raw]);
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
-      const prevRaw = read(key, area);
-      let prev = initial;
-      if (prevRaw !== null) {
-        try {
-          prev = JSON.parse(prevRaw) as T;
-        } catch {
-          // keep initial
-        }
-      }
+      const prev = parseStored(read(key, area), initial, valid);
       const resolved = typeof next === "function" ? (next as (p: T) => T)(prev) : next;
       write(key, JSON.stringify(resolved), area);
     },

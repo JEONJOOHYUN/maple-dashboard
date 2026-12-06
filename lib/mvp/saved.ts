@@ -1,17 +1,17 @@
 // What a browser keeps of a page's settings: only what the person changed from the defaults the page starts with.
 // The defaults come from the admin page, so a field nobody touched follows them when they change; a full copy
 // would freeze them at the day of the first edit.
+import { isRecord } from "../utils.ts";
 
 type Row = { id: string };
 /** A list of rows by id: fields changed on a default row, default rows taken out, rows the person added. */
 export type RowsPatch = { edit?: Record<string, Record<string, unknown>>; removed?: string[]; added?: Row[] };
 /** Changed fields only. A list of rows is a RowsPatch, a small object (a map of fields) keeps its changed keys. */
 export type Sparse = { v: typeof SPARSE_V; [key: string]: unknown };
-export const SPARSE_V = 3;
+const SPARSE_V = 3;
 
 const isRows = (v: unknown): v is Row[] =>
   Array.isArray(v) && v.every((r) => typeof r === "object" && r !== null && typeof (r as Row).id === "string");
-const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function rowsPatch(rows: Row[], base: Row[]): RowsPatch | null {
   const baseById = new Map(base.map((r) => [r.id, r]));
@@ -51,7 +51,7 @@ export function sparseOf<T extends object>(full: T, defaults: T): Sparse {
     if (isRows(v) && isRows(b)) {
       const p = rowsPatch(v, b);
       if (p) out[k] = p;
-    } else if (isMap(v) && isMap(b)) {
+    } else if (isRecord(v) && isRecord(b)) {
       const p = mapPatch(v, b);
       if (p) out[k] = p;
     } else if (v !== b) out[k] = v;
@@ -69,17 +69,17 @@ export function fullOf<T extends object>(saved: Sparse, defaults: T): T {
     const p = saved[k];
     if (k === "v" || p === undefined) continue;
     if (isRows(b)) {
-      if (!isMap(p)) continue;
+      if (!isRecord(p)) continue;
       const { edit = {}, removed = [], added = [] } = p as RowsPatch;
       const gone = new Set(removed);
       const kept = b.filter((r) => !gone.has(r.id)).map((r) => (edit[r.id] ? { ...r, ...edit[r.id] } : r));
       const known = new Set(b.map((r) => r.id));
       out[k] = [...kept, ...(isRows(added) ? added.filter((r) => !known.has(r.id)) : [])];
-    } else if (isMap(b)) {
-      if (isMap(p)) out[k] = { ...b, ...p };
+    } else if (isRecord(b)) {
+      if (isRecord(p)) out[k] = { ...b, ...p };
     } else out[k] = p;
   }
   return out as T;
 }
 
-export const isSparse = (raw: unknown): raw is Sparse => isMap(raw) && raw.v === SPARSE_V;
+export const isSparse = (raw: unknown): raw is Sparse => isRecord(raw) && raw.v === SPARSE_V;

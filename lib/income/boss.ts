@@ -5,7 +5,7 @@
 //    asking for past days (lib/income/clear-day.ts) once, then kept.
 //  · How much: the same numbers as the boss revenue page (lib/revenue/calc.ts bossMoney) with the member's party
 //    sizes, checked drops and prices. They follow the settings while the boss's week lasts and stay as they are after.
-//  · When: whenever the member opens boss revenue or 내 수익 (`syncBoss`), and after a change of the settings
+//  · When: whenever the member opens boss revenue, 내 수익 or the home page (`syncBoss`, through lib/income/sync.ts), and after a change of the settings
 //    (`repriceBoss`, no call to NEXON). Last week is closed once (`boss_closed`): its clears made after the last visit
 //    are still asked for, NEXON answering for 14 days.
 import "server-only";
@@ -21,6 +21,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { weekOf } from "./calc";
 import { dayOf, narrow, probeDay, settled, spanOf, type Span } from "./clear-day";
 import { pricesNow, readIncomeSettings } from "./server";
+import type { BossSync } from "./sync-gate";
 
 /** Past days asked for one character in one go: a week takes three, two periods at once a few more. */
 const MAX_PROBES = 10;
@@ -173,7 +174,6 @@ const periodsAt = (week: string, lastWeek: string, lastDay: string, month: strin
  * a boss cleared this week has no day yet (yesterday's data comes from NEXON in the small hours, or a call failed):
  * the next visit goes on.
  */
-type BossSync = "same" | "changed" | "same-late" | "changed-late" | "none" | "failed";
 export async function syncBoss(memberId: string, now = Date.now()): Promise<BossSync> {
   const [found, picked, income] = await Promise.all([accountsOf(memberId), readSettings(memberId), readIncomeSettings(memberId)]);
   if (!found || picked === undefined || !income) return "failed";

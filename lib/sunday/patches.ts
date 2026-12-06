@@ -9,7 +9,7 @@
 // events run about 9 weeks (아르고 09-17 ~ 11-18). On the patch day the next season's events start, which confirms it.
 import { weekdayOf } from "../days.ts";
 import { addDays, daysBetween } from "../kst.ts";
-import type { SeasonPatch } from "./predict.ts";
+import { SEASON_PATCHES, type SeasonPatch } from "./predict.ts";
 
 /** One event notice as the rule reads it: Korea-time dates (YYYY-MM-DD). */
 export type EventSpan = { title: string; start: string; end: string };
@@ -46,6 +46,20 @@ export function mergePatches(bundled: SeasonPatch[], stored: StoredPatch[]): Sea
     byKey.set(s.season_key, { date: s.date, season: s.season, confirmed: s.confirmed });
   }
   return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The season patch dates every prediction uses: the bundled list merged with the rows `read` gives, or the bundled list
+ * alone when they cannot be read (logged, never thrown). `read` is the reader's own: a cached visitor-key read for the
+ * pages (live.ts), a fresh service-role read for the prediction log (store.ts).
+ */
+export async function withBundledPatches(read: () => Promise<StoredPatch[]>): Promise<SeasonPatch[]> {
+  try {
+    return mergePatches(SEASON_PATCHES, await read());
+  } catch (e) {
+    console.error("sunday_patches read failed, using the bundled patch dates", e);
+    return SEASON_PATCHES;
+  }
 }
 
 /** Event notices as spans: the KST date part of the NEXON times ("2026-11-15T00:00+09:00"). Undated ones are dropped. */

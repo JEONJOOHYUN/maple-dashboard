@@ -12,7 +12,7 @@ const NEXON_NEWS = "https://maplestory.nexon.com/News";
 
 // Home (user, 2026-11-13): no list of our own tools — they are in the menu — but what a player comes to look at:
 // this week's Sunday, their own week, and NEXON's events · cash shop · updates · notices.
-// The Sunday card depends on the clock (Monday 00:00 KST rollover, Friday notice) and the events on the day, so the
+// The Sunday card depends on the clock (Monday 00:00 KST rollover, the notice day of lib/sunday/notice-time.ts) and the events on the day, so the
 // page renders per request; the database rows and the notice lists are cached in lib/sunday/live.ts · lib/home/news.ts.
 export default async function Home() {
   await connection();

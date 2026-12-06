@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 // Static import: the URL carries a content hash, so a new icon is never served from an old browser cache.
@@ -16,8 +15,10 @@ export function Brand({ compact = false, className }: { compact?: boolean; class
         className
       )}
     >
-      {/* unoptimized: the 96px file is already small, and the optimizer washed its colours out at 32px */}
-      <Image src={brandMark} alt="" width={size} height={size} priority unoptimized className="shrink-0" />
+      {/* A plain img, not next/image: the 96px file is served as it is (the optimizer washed its colours out at 32px),
+          so the component would only add its code to every page. Not lazy: React preloads it, as priority did. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- the file is used as it is, see above */}
+      <img src={brandMark.src} alt="" width={size} height={size} decoding="async" className="shrink-0" />
       메이플 대시보드
     </Link>
   );

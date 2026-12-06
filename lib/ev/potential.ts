@@ -84,9 +84,6 @@ export function resetMeso(cube: CubeId, grade: Grade, level: number): number | n
   return RESET_MESO[cube === "black" ? "main" : "add"][band][g];
 }
 
-/** Chance that a soul line 2 · 3 has the soul's own grade (line 1 always does). Official soul page. */
-const SOUL_SAME_GRADE: Record<Grade, number> = { rare: 0.019608, epic: 0.047619, unique: 0.019608, legendary: 0.004975 };
-
 export type SlotKind = "weapon" | "sub" | "emblem" | "armor" | "acc" | "soul";
 export type SlotExtra = "cool" | "crit" | "drop" | null;
 export type Slot = { id: string; label: string; group: "wpn" | "arm" | "acc" | "soul"; kind: SlotKind; extra: SlotExtra; sub: string };
@@ -518,15 +515,6 @@ function statValue(r: Row, conv: StatConv, attack: "atk" | "matk", stat = "str")
   }
 }
 
-/** Main-stat sum targets for this table: 3 × best, … 3 × second best (e.g. 36 · 33 · 30 · 27 at Lv.200). */
-export function statTargets(rows: Row[][], main: MainStat = "str"): number[] {
-  const one = singleStat(main);
-  const vals = [...new Set(rows.flat().filter((r) => r[0] === one).map((r) => r[1]))].sort((a, b) => b - a);
-  if (vals.length === 0) return [];
-  const [hi, lo = hi] = vals;
-  return [...new Set([lo * 3, hi + lo * 2, hi * 2 + lo, hi * 3])].sort((a, b) => a - b);
-}
-
 /** A line value counts as "realistic" when it shows up at least this often on that line. */
 const PRACTICAL_P = 0.01;
 
@@ -572,12 +560,6 @@ export function bestValues(rows: Row[][]): Record<string, number> {
   const best: Record<string, number> = {};
   for (const r of rows.flat()) best[r[0]] = Math.max(best[r[0]] ?? 0, r[1]);
   return best;
-}
-
-/** Soul: line 1 always has the soul's grade; lines 2 · 3 each with SOUL_SAME_GRADE. */
-export function soulChance(grade: Grade, lines: 2 | 3): number {
-  const q = SOUL_SAME_GRADE[grade];
-  return lines === 3 ? q * q : 1 - (1 - q) * (1 - q);
 }
 
 export type AddWeaponGoal = "a21" | "a21x" | "a3";

@@ -1,7 +1,7 @@
 // Draws the boss-split result as a PNG on a canvas (no extra dependency), using
 // the page's current theme colors and fonts, for "이미지 복사".
 
-import { canvasBlob, cssVar, roundRect, wrapParts } from "@/lib/canvas-image";
+import { basePalette, canvasBlob, cssVar, imageFonts, loadImageFonts, makeCanvas, roundRect, wrapParts } from "@/lib/canvas-image";
 
 type SplitImageCard = {
   name: string;
@@ -23,7 +23,6 @@ const PAD = 28;
 const GAP = 12;
 const CARD_BASE_H = 132; // card height with a one-line role
 const ROLE_LINE_H = 16;
-const SCALE = 2;
 
 /** Shrinks the font size until `text` fits in `maxWidth`. */
 function fitFont(ctx: CanvasRenderingContext2D, text: string, family: string, size: number, maxWidth: number) {
@@ -47,27 +46,13 @@ function clipText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 }
 
 export async function renderSplitImage(data: SplitImageData): Promise<Blob> {
-  const body = `"Pretendard Variable", "Malgun Gothic", sans-serif`;
-  const maple = cssVar("--font-maple", "");
-  const num = maple ? `${maple}, ${body}` : body;
-
+  const { body, num } = imageFonts();
   const allText = [data.summary, data.note, "계산 결과 메이플 대시보드", ...data.cards.flatMap((c) => [c.name, c.pctLabel, c.kor, c.role])].join("");
-  // Pretendard is split by unicode-range, so ask for exactly the glyphs we draw.
-  await Promise.all([
-    document.fonts.load(`700 16px ${body}`, allText),
-    document.fonts.load(`400 13px ${body}`, allText),
-    document.fonts.load(`700 28px ${num}`, "0123456789,"),
-  ]).catch(() => undefined);
+  await loadImageFonts(allText, 28, "0123456789,");
 
   const color = {
-    bg: cssVar("--card", "oklch(0.226 0.006 91.6)"),
-    inner: cssVar("--background", "oklch(0.181 0.004 106.8)"),
-    text: cssVar("--foreground", "oklch(0.956 0.011 84.6)"),
-    muted: cssVar("--muted-foreground", "oklch(0.721 0.019 81.3)"),
-    line: cssVar("--border", "oklch(0.314 0.011 84.6)"),
+    ...basePalette(),
     chip: cssVar("--muted", "oklch(0.265 0.01 88.8)"),
-    primary: cssVar("--primary", "oklch(0.716 0.188 44.7)"),
-    primaryText: cssVar("--primary-text", "oklch(0.751 0.161 46.8)"),
     primarySoft: cssVar("--primary-soft", "oklch(0.716 0.188 44.7 / 0.14)"),
   };
 
@@ -86,12 +71,7 @@ export async function renderSplitImage(data: SplitImageData): Promise<Blob> {
   const CARD_H = CARD_BASE_H + maxLines * ROLE_LINE_H;
   const height = PAD + 32 + 18 + rows * CARD_H + (rows - 1) * GAP + 24 + 18 + 28 + PAD;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = WIDTH * SCALE;
-  canvas.height = height * SCALE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("canvas unavailable");
-  ctx.scale(SCALE, SCALE);
+  const { canvas, ctx } = makeCanvas(WIDTH, height);
 
   ctx.fillStyle = color.bg;
   ctx.fillRect(0, 0, WIDTH, height);
@@ -116,7 +96,7 @@ export async function renderSplitImage(data: SplitImageData): Promise<Blob> {
     const cx = x + cardW / 2;
 
     roundRect(ctx, x, y, cardW, CARD_H, 8);
-    ctx.fillStyle = color.inner;
+    ctx.fillStyle = color.sheet;
     ctx.fill();
     if (c.highlight) {
       ctx.fillStyle = color.primarySoft;

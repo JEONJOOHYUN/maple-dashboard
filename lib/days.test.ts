@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WEEKDAYS, clampMonth, monthCells, monthLead, monthLength, monthSteps, monthsOf, topDays, weekdayLetter, weekdayOf } from "./days.ts";
+import { WEEKDAYS, clampMonth, dateLabel, monthCells, monthDay, monthLead, monthLength, monthSteps, monthsOf, topDays, weekdayLetter, weekdayOf } from "./days.ts";
 
 test("weeks start on Sunday; a day's weekday does not move with the time zone", () => {
   assert.equal(WEEKDAYS.join(""), "일월화수목금토");
   assert.equal(weekdayOf("2026-11-22"), 0);
   assert.equal(weekdayLetter("2026-11-25"), "수");
+});
+
+test("a day written as M/D and as M월 D일(요): read off the KST day's text, no leading zeros", () => {
+  assert.equal(monthDay("2026-11-19"), "11/19");
+  assert.equal(monthDay("2027-01-03"), "1/3");
+  // A time starting with the day (an "as of" stamp) reads as its day: the clock and its offset are not looked at.
+  assert.equal(monthDay("2026-12-31T23:30:00+09:00"), "12/31");
+  assert.equal(dateLabel("2026-11-15"), "11월 15일(일)");
+  assert.equal(dateLabel("2026-11-25"), "11월 25일(수)");
+  assert.equal(dateLabel("2027-01-03", false), "1월 3일");
+  // The last day of a year and the first of the next keep their own weekdays, whatever the machine's time zone.
+  assert.equal(dateLabel("2026-12-31"), "12월 31일(목)");
+  assert.equal(dateLabel("2027-01-01"), "1월 1일(금)");
 });
 
 test("a month's length and the blank cells before its 1st", () => {
