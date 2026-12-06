@@ -1,6 +1,7 @@
 // Call limits counted in the database (public.rate_counters · counter_hit(), migration 007): every server
 // instance must see the same count. Used by the Server Actions that make NEXON or the database work for a visitor
-// or a member (app/*/actions.ts: API keys, the home tile, 내 수익, 숙제, 보스 수익, 숨은 스펙업, the item dictionary).
+// or a member (app/*/actions.ts: API keys, the home tile, 내 수익, 숙제, 보스 수익, 숨은 스펙업, the item dictionary), and by the
+// home Sunday picture route (app/api/sunday/art).
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import { headers } from "next/headers";

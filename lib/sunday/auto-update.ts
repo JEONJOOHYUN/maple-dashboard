@@ -5,6 +5,7 @@ import history from "./data/history.json" with { type: "json" };
 import { IGNORED_TITLES } from "./ignored";
 import { knownBenefits, matchNotice, type NoticeMatch, type OcrLine } from "./match";
 import type { SundayNotice } from "./notice";
+import { readPicture } from "../nexon/read-picture.ts";
 import { readNoticeImage } from "./ocr";
 
 const KNOWN = knownBenefits(
@@ -31,7 +32,7 @@ export async function readSunday(sunday: string, notice: SundayNotice | null): P
   for (const url of notice.images) {
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error(`notice image ${res.status}: ${url}`);
-    lines.push(...(await readNoticeImage(await res.arrayBuffer())));
+    lines.push(...(await readNoticeImage(await readPicture(res))));
   }
   const match = matchNotice(lines, sunday, KNOWN, IGNORED_TITLES);
   const { images, ...rest } = notice;

@@ -1,3 +1,5 @@
+// Public reads on the server only (the anon key is not meant for the browser bundle here).
+import "server-only";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.SUPABASE_URL;

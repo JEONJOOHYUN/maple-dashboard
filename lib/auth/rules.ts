@@ -30,7 +30,7 @@ export function safeNext(raw: unknown): string {
   return raw;
 }
 
-/** Member-only pages (and anything under them). /admin is not one: it has its own password (lib/auth/admin.ts). */
+/** Member-only pages (and anything under them). /admin is not one: it checks the member against site_admins (lib/auth/admin.ts). */
 export const MEMBER_PAGES = ["/me", "/homework", "/income"] as const;
 
 export type GateRequest = { method: string; pathname: string; search: string; isAction: boolean; isMember: boolean };
@@ -52,6 +52,16 @@ export function loginRedirect(req: GateRequest): string | null {
 /** True when the token claims belong to a member of this site. */
 export function isMemberClaims(claims: { app_metadata?: Record<string, unknown> } | null | undefined): boolean {
   return claims?.app_metadata?.app === MEMBER_APP;
+}
+
+/**
+ * True when the account signed in with Google and with nothing else. Google is the only way in (app/login/actions.ts),
+ * so an account made another way (an email sign-up, should that ever be switched on in Supabase) never gets the member
+ * mark. app_metadata is written by Supabase Auth only, not by the person.
+ */
+export function isGoogleOnly(appMetadata: Record<string, unknown> | null | undefined): boolean {
+  const providers = appMetadata?.providers;
+  return appMetadata?.provider === "google" && Array.isArray(providers) && providers.length > 0 && providers.every((p) => p === "google");
 }
 
 /** NEXON accounts one member can connect. */

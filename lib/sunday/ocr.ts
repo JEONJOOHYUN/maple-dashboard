@@ -27,7 +27,7 @@ function endpoint(): { url: string; secret: string } {
 }
 
 /** Reads one notice image into text lines, top to bottom, each with its height in pixels. One CLOVA call. */
-export async function readNoticeImage(image: ArrayBuffer): Promise<OcrLine[]> {
+export async function readNoticeImage(image: Uint8Array): Promise<OcrLine[]> {
   const { url, secret } = endpoint();
   const bytes = Buffer.from(image);
   const res = await fetch(url, {

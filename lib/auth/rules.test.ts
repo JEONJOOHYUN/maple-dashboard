@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { avatarLetter, isKeyShape, isMemberClaims, packLabel, safeNext, unpackLabel } from "./rules.ts";
+import { avatarLetter, isGoogleOnly, isKeyShape, isMemberClaims, packLabel, safeNext, unpackLabel } from "./rules.ts";
 
 test("safeNext keeps same-site paths only", () => {
   assert.equal(safeNext("/income"), "/income");
@@ -29,6 +29,15 @@ test("only members of this site pass the claims check", () => {
   assert.equal(isMemberClaims({ app_metadata: { provider: "google" } }), false, "a fresh Google account is not marked yet");
   assert.equal(isMemberClaims({}), false);
   assert.equal(isMemberClaims(null), false);
+});
+
+test("only a Google-only account may be marked a member", () => {
+  assert.equal(isGoogleOnly({ provider: "google", providers: ["google"] }), true);
+  assert.equal(isGoogleOnly({ provider: "email", providers: ["email"] }), false);
+  assert.equal(isGoogleOnly({ provider: "google", providers: ["google", "email"] }), false, "an email login linked later");
+  assert.equal(isGoogleOnly({ provider: "google" }), false, "no providers list");
+  assert.equal(isGoogleOnly({ provider: "google", providers: [] }), false);
+  assert.equal(isGoogleOnly(undefined), false);
 });
 
 test("avatar letter is one plain character", () => {
