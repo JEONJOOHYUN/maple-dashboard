@@ -7,7 +7,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
 import { SwapLabel, UNSEEN_STILL } from "@/components/ui/swap-icon";
 import { PageHeader } from "@/components/page-header";
-import { AUCTION_FEE_OPTIONS, MESO_MARKET_FEE_RATE, computeBossSplit, wholeMeso, type AuctionFee } from "@/lib/boss-split/boss-split-math";
+import { AUCTION_FEE_OPTIONS, MESO_MARKET_FEE_RATE, computeBossSplit, wholeMeso, type AuctionFee, type HandOut } from "@/lib/boss-split/boss-split-math";
 import { formatKoreanMeso, formatNumber } from "@/lib/format";
 import { handleMesoInput } from "@/lib/meso-input";
 import { copyImage as copyImageBlob } from "@/lib/canvas-image";
@@ -45,7 +45,43 @@ const PERCENT_COLS: Record<number, string> = {
 };
 const NOTE = "파티원 금액 = 받는 사람이 다시 낼 수수료 포함";
 const MARKET_PCT = MESO_MARKET_FEE_RATE * 100;
-const CROSS_NOTE = `다른 서버 = 메소마켓에서 메이플포인트로 바꿔 건넴 · 수수료 ${MARKET_PCT}% 추가`;
+/** Where the 1 % of the meso market goes, by where the leader hands out (shown under the cards and in the picture). */
+const CROSS_NOTE: Record<HandOut, string> = {
+  theirs: `다른 서버 = 메소마켓에 팔아 그 서버에서 건넴 · ${MARKET_PCT}%는 모두 비율대로 나눠 냄`,
+  mine: `다른 서버 = 내 서버에서 건네고 그 사람이 바꿔 감 · ${MARKET_PCT}%는 모두 비율대로 나눠 냄`,
+};
+const HAND_OUT: { id: HandOut; label: string }[] = [
+  { id: "mine", label: "내 서버에서 분배" },
+  { id: "theirs", label: "다른 서버에서 분배" },
+];
+
+/** Two choices side by side, the picked one filled (a member's server, the leader's hand-out). */
+function TwoWay<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="grid w-full max-w-60 grid-cols-2 gap-0.5 rounded-xl bg-muted p-1">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            // The `after` box makes the 32px option as tall as its 40px track to the finger. In a narrow card (three to a
+            // row near 640px, about 70px an option) a long label wraps instead of running into the other (Codex review).
+            "relative min-h-8 rounded-lg px-1 py-1 text-xs leading-tight text-balance transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
+            value === o.id ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+const SERVERS: { id: "same" | "other"; label: string }[] = [
+  { id: "same", label: "같은 서버" },
+  { id: "other", label: "다른 서버" },
+];
 
 type Item = { id: string; grossMeso: number };
 type ImageState = "idle" | "working" | "copied" | "saved" | "error";
@@ -73,8 +109,8 @@ function evenPercents(count: number): string[] {
  * sale prices are not kept). The percentages are the fields' text, read with parseNum when the shares are worked out.
  */
 type SplitMode = "equal" | "custom";
-type Settings = { count: number; fee: AuctionFee; mode: SplitMode; percents: string[] };
-const DEFAULT_SETTINGS: Settings = { count: 2, fee: AUCTION_FEE_OPTIONS[0], mode: "equal", percents: ["50", "50", "0", "0", "0", "0"] };
+type Settings = { count: number; fee: AuctionFee; mode: SplitMode; percents: string[]; handOut: HandOut };
+const DEFAULT_SETTINGS: Settings = { count: 2, fee: AUCTION_FEE_OPTIONS[0], mode: "equal", percents: ["50", "50", "0", "0", "0", "0"], handOut: "theirs" };
 const PERCENT_TEXT = /^[0-9.,]{0,12}$/;
 /** What is stored, checked field by field: a value edited by hand or left by an older version falls back to the default. */
 function cleanSettings(raw: unknown): Settings {
@@ -86,7 +122,8 @@ function cleanSettings(raw: unknown): Settings {
     Array.isArray(r.percents) && r.percents.length === MAX_MEMBERS && r.percents.every((t) => typeof t === "string" && PERCENT_TEXT.test(t))
       ? (r.percents as string[])
       : DEFAULT_SETTINGS.percents;
-  return { count, fee, mode, percents };
+  const handOut: HandOut = r.handOut === "mine" ? "mine" : "theirs";
+  return { count, fee, mode, percents, handOut };
 }
 
 export function BossSplitCalculator() {
@@ -94,13 +131,11 @@ export function BossSplitCalculator() {
   const [stored, setStored] = useStored<Settings>("bossSplit:settings", DEFAULT_SETTINGS);
   const settings = useMemo(() => cleanSettings(stored), [stored]);
   const dropFocus = useDropFocus();
-  const { count, mode, percents, fee: feePercent } = settings;
+  const { count, mode, percents, fee: feePercent, handOut } = settings;
   const update = (patch: Partial<Settings>) => setStored((prev) => ({ ...cleanSettings(prev), ...patch }));
   const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
-  // Party members on another server: the leader moves their share through the meso market (1 % more).
+  // Party members on another server: their share crosses through the meso market (1 % more, shared by everyone).
   const [otherServer, setOtherServer] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
-  // …and whether the leader pays that market fee alone (user, 2026-12-06: the leader can go to the other server to hand it).
-  const [leaderPays, setLeaderPays] = useState<boolean[]>(() => Array(MAX_MEMBERS).fill(false));
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [imageState, setImageState] = useState<ImageState>("idle");
 
@@ -130,44 +165,41 @@ export function BossSplitCalculator() {
         isValidSplit ? netMeso : 0,
         sharePercents.map((p) => p / 100),
         feeRate,
-        otherServer,
-        leaderPays
+        otherServer
       ),
-    [isValidSplit, netMeso, sharePercents, feeRate, otherServer, leaderPays]
+    [isValidSplit, netMeso, sharePercents, feeRate, otherServer]
   );
   const anyOtherServer = otherServer.slice(1, count).some(Boolean);
 
   // Leader keeps finalMeso; everyone else is handed beforeMeso (their share plus the fee they pay again).
-  // Other server: beforeMeso is what the leader sells on the meso market, handedMeso what is handed over there.
+  // Other server: beforeMeso is what the leader sells on the meso market (handed out there) or hands over here with the
+  // 1 % on top (handed out here); handedMeso what reaches the member.
   // Every card in whole meso, adding up to the net exactly (shown, copied and drawn as such).
-  // The leader pays a market fee out of a share too small for it (Codex review, 2026-12-06): no amounts, and why.
-  const leaderShort = isValidSplit && shares.length > 0 && shares[0].finalMeso < 0;
-  const splitOk = isValidSplit && !leaderShort;
-  const whole = wholeMeso(splitOk ? netMeso : 0, shares.map((share, index) => (index === 0 ? share.finalMeso : share.beforeMeso)));
+  const whole = wholeMeso(isValidSplit ? netMeso : 0, shares.map((share, index) => (index === 0 ? share.finalMeso : share.beforeMeso)));
   const cards = shares.map((share, index) => {
     const cross = index > 0 && otherServer[index];
-    const pays = cross && leaderPays[index];
     const amount = whole[index];
     return {
       index,
       cross,
-      pays,
       name: nameOf(index),
       pctLabel: `${Math.round(sharePercents[index] * 10) / 10}%`,
       amount,
       // Same server: what is handed is the card's amount itself. Other server: what arrives after the market fee.
-      handed: !splitOk ? 0 : cross ? share.handedMeso : amount,
-      final: !splitOk ? 0 : index === 0 ? amount : share.finalMeso,
+      handed: cross && handOut === "theirs" ? share.handedMeso : amount,
+      final: index === 0 ? amount : share.finalMeso,
       // One line for the image; the card shows an other-server member's amounts as rows instead.
       role:
         index === 0
           ? "실수령 기준 잔여 · 내가 갖는 몫"
           : cross
-            ? `메소마켓에 팔 금액 (수수료 ${MARKET_PCT}% 포함${pays ? " · 파티장이 냄" : ""}) · 다른 서버에 도착 ${formatNumber(share.handedMeso)} · 받는 몫 ${formatNumber(share.finalMeso)}`
+            ? handOut === "theirs"
+              ? `메소마켓에 팔 금액 · 다른 서버에 도착 ${formatNumber(share.handedMeso)} · 받는 몫 ${formatNumber(share.finalMeso)}`
+              : `건넬 금액 (메소마켓 ${MARKET_PCT}% 포함) · 받는 몫 ${formatNumber(share.finalMeso)}`
             : `전달 금액 (수수료 포함) · 받는 몫 ${formatNumber(share.finalMeso)}`,
     };
   });
-  const hasResult = splitOk && netMeso > 0;
+  const hasResult = isValidSplit && netMeso > 0;
   // The members' amounts as shown (whole meso): the net less this is exactly the leader's amount.
   const membersTotal = cards.slice(1).reduce((sum, card) => sum + card.amount, 0);
 
@@ -203,7 +235,7 @@ export function BossSplitCalculator() {
     setImageState("working");
     const data = {
       summary: `판매가 ${formatKoreanMeso(totalGrossMeso, { spaced: true }).replace(" 메소", "")} · 수수료 ${feePercent}% · ${count}명`,
-      note: anyOtherServer ? `${NOTE} · ${CROSS_NOTE}` : NOTE,
+      note: anyOtherServer ? `${NOTE} · ${CROSS_NOTE[handOut]}` : NOTE,
       cards: cards.map((c) => ({
         name: c.name,
         pctLabel: c.pctLabel,
@@ -395,47 +427,25 @@ export function BossSplitCalculator() {
                   <>
                     {/* Same or other server as a choice of two (user, 2026-11-14: the "타 서버" pill read as a
                         label, not as something to press). */}
-                    <div role="group" aria-label={`${card.name} 서버`} className="grid w-full max-w-60 grid-cols-2 gap-0.5 rounded-xl bg-muted p-1">
-                      {[false, true].map((other) => (
-                        <button
-                          key={String(other)}
-                          type="button"
-                          aria-pressed={card.cross === other}
-                          onClick={() => setOtherServer((prev) => prev.map((v, j) => (j === card.index ? other : v)))}
-                          className={cn(
-                            // The `after` box makes the 32px option as tall as its 40px track to the finger.
-                            "relative h-8 rounded-lg text-xs transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
-                            card.cross === other ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          {other ? "다른 서버" : "같은 서버"}
-                        </button>
-                      ))}
-                    </div>
-                    {card.cross ? (
-                      // In the hint row: the cards keep their seven rows level.
-                      <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-                        메소마켓으로 보냄 ·
-                        <button
-                          type="button"
-                          aria-pressed={card.pays}
-                          onClick={() => setLeaderPays((prev) => prev.map((v, j) => (j === card.index ? !v : v)))}
-                          className={cn(
-                            "relative h-6 rounded-full px-2 font-semibold transition-[background-color,color,scale] outline-none after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:ring-3 focus-visible:ring-focus active:scale-[0.96]",
-                            card.pays ? "bg-primary text-primary-foreground" : "tile-edge text-foreground"
-                          )}
-                        >
-                          수수료 {MARKET_PCT}% 내가 냄
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="text-xs text-pretty text-muted-foreground">같은 서버에서 바로 건넴</span>
-                    )}
+                    <TwoWay
+                      label={`${card.name} 서버`}
+                      value={card.cross ? "other" : "same"}
+                      options={SERVERS}
+                      onChange={(v) => setOtherServer((prev) => prev.map((x, j) => (j === card.index ? v === "other" : x)))}
+                    />
+                    <span className="text-xs text-pretty text-muted-foreground">
+                      {!card.cross ? "같은 서버에서 바로 건넴" : handOut === "theirs" ? "메소마켓에 팔아 그 서버에서 건넴" : "내 서버에서 건넴 · 그 사람이 바꿔 감"}
+                    </span>
                   </>
                 ) : (
                   <>
-                    {/* The leader's two rows of the same height: a label where the members have their switch. */}
-                    <span className="self-center rounded-full tile-edge px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">내가 갖는 몫</span>
+                    {/* The leader's two rows of the same height: where the members have their switch, a label, or with a
+                        member on another server where the leader hands out (user, 2026-12-06: whoever moves loses nothing). */}
+                    {anyOtherServer ? (
+                      <TwoWay label="분배하는 곳" value={handOut} options={HAND_OUT} onChange={(v) => update({ handOut: v })} />
+                    ) : (
+                      <span className="self-center rounded-full tile-edge px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">내가 갖는 몫</span>
+                    )}
                     <span className="text-xs text-pretty text-muted-foreground">실수령에서 파티원 몫을 뺀 나머지</span>
                   </>
                 )}
@@ -448,21 +458,21 @@ export function BossSplitCalculator() {
                   {formatNumber(card.amount)}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
-                  {card.cross && "메소마켓에 팔 금액 · "}
+                  {card.cross && (handOut === "theirs" ? "메소마켓에 팔 금액 · " : `메소마켓 ${MARKET_PCT}% 포함 · `)}
                   {formatKoreanMeso(card.amount, { spaced: true })}
                 </span>
                 {/* Two rows on every card. Members: what reaches them and the share after the usual fee; the leader:
                     the net it starts from and the members' amounts taken out of it. */}
                 <div className={cn("flex w-full max-w-72 flex-col gap-1 border-t pt-2 text-[13px]", highlight ? "border-primary/30" : "border-border")}>
                   <span className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">{!highlight ? `실수령 (수수료 ${feePercent}% 뒤)` : card.cross ? "다른 서버에 도착" : "건넬 금액 (수수료 포함)"}</span>
+                    <span className="text-muted-foreground">{!highlight ? `실수령 (수수료 ${feePercent}% 뒤)` : card.cross && handOut === "theirs" ? "다른 서버에 도착" : "건넬 금액 (수수료 포함)"}</span>
                     {/* The two amounts stand one over the other: digits of one width keep them in columns. */}
                     <b className="font-num">
                       <Digits>{formatNumber(!highlight ? (isValidSplit ? netMeso : 0) : card.handed)}</Digits>
                     </b>
                   </span>
                   <span className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">{highlight ? `받는 몫 (수수료 ${feePercent}% 뒤)` : "파티원 몫 합계"}</span>
+                    <span className="text-muted-foreground">{highlight ? (card.cross && handOut === "mine" ? `받는 몫 (${feePercent}% · ${MARKET_PCT}% 뒤)` : `받는 몫 (수수료 ${feePercent}% 뒤)`) : "파티원 몫 합계"}</span>
                     <b className="font-num">
                       <Digits>{formatNumber(highlight ? card.final : membersTotal)}</Digits>
                     </b>
@@ -501,14 +511,14 @@ export function BossSplitCalculator() {
 
         {!hasResult && (
           <p className="text-center text-sm text-muted-foreground">
-            {leaderShort ? "파티장 몫이 메소마켓 수수료보다 작음 → 수수료를 나눠 내거나 비율 고치기" : isValidSplit ? "판매가를 넣으면 금액 표시" : percentsInRange ? "비율 합계 100%로 맞추면 금액 표시" : "비율은 0 ~ 100%로 넣으면 금액 표시"}
+            {isValidSplit ? "판매가를 넣으면 금액 표시" : percentsInRange ? "비율 합계 100%로 맞추면 금액 표시" : "비율은 0 ~ 100%로 넣으면 금액 표시"}
           </p>
         )}
 
         <p className="flex items-start justify-center gap-1.5 text-center text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           {NOTE}
-          {anyOtherServer ? ` · ${CROSS_NOTE}` : ""} · “금액 복사” = 숫자만
+          {anyOtherServer ? ` · ${CROSS_NOTE[handOut]}` : ""} · “금액 복사” = 숫자만
         </p>
 
         <div className="flex flex-col items-center gap-1.5 border-t border-border pt-3.5">

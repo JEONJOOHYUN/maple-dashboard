@@ -13,7 +13,7 @@ test("same server: everyone ends with the same share after the second fee", () =
   near(leader.finalMeso + member.beforeMeso, 950_000_000, "nothing left over");
 });
 
-test("other server: the meso market takes 1 % more out of that member's amount", () => {
+test("other server: the meso market takes 1 % more out of that member's amount, shared by everyone", () => {
   const net = 950_000_000;
   const [leader, near1, far] = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05, [false, false, true]);
   near(leader.finalMeso, near1.finalMeso, "same final share (same server)");
@@ -21,25 +21,29 @@ test("other server: the meso market takes 1 % more out of that member's amount",
   // Sold on the meso market → 1 % gone → handed over on the other server → the member pays the usual fee.
   near(far.beforeMeso * (1 - MESO_MARKET_FEE_RATE), far.handedMeso, "what is left after the meso market");
   near(far.handedMeso * 0.95, far.finalMeso, "then the usual fee");
-  near(near1.handedMeso, near1.beforeMeso, "same-server member is unchanged in shape");
-  assert.ok(far.beforeMeso > near1.beforeMeso, "the other-server share costs the leader more");
+  // Handed over here instead and sold by the member: the same two fees, in the other order — the same amount.
+  near(far.beforeMeso * 0.95 * (1 - MESO_MARKET_FEE_RATE), far.finalMeso, "handed out here");
   near(leader.finalMeso + near1.beforeMeso + far.beforeMeso, net, "nothing left over");
   // Everyone gets a little less than when nobody is on another server.
   const plain = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05);
   assert.ok(leader.finalMeso < plain[0].finalMeso);
 });
 
-test("other server, the leader pays the meso market: the member gets the same-server share, the leader the rest", () => {
-  const net = 950_000_000;
-  const same = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05);
-  const [leader, near1, far] = computeBossSplit(net, [1 / 3, 1 / 3, 1 / 3], 0.05, [false, false, true], [false, false, true]);
-  near(far.finalMeso, same[2].finalMeso, "the member gets what a same-server member gets");
-  near(near1.finalMeso, same[1].finalMeso, "the others too");
-  near(far.beforeMeso * (1 - MESO_MARKET_FEE_RATE), far.handedMeso, "still sold on the meso market");
-  near(leader.finalMeso, same[0].finalMeso - (far.beforeMeso - far.handedMeso), "the leader takes the market fee");
-  near(leader.finalMeso + near1.beforeMeso + far.beforeMeso, net, "nothing left over");
-  // A same-server member's flag changes nothing.
-  near(computeBossSplit(net, [0.5, 0.5], 0.05, [false, false], [false, true])[0].finalMeso, computeBossSplit(net, [0.5, 0.5], 0.05)[0].finalMeso, "flag without other server");
+test("nobody loses more than another: every final share follows the ratios, whoever is on another server", () => {
+  for (let n = 2; n <= 6; n++)
+    for (const fee of [0.03, 0.05])
+      for (let mask = 0; mask < 1 << (n - 1); mask++) {
+        const other = [false, ...Array.from({ length: n - 1 }, (_, i) => !!(mask & (1 << i)))];
+        for (const ratios of [Array(n).fill(1 / n), Array.from({ length: n }, (_, i) => (i + 1) / ((n * (n + 1)) / 2))]) {
+          const shares = computeBossSplit(1_234_567_890, ratios, fee, other);
+          const per = shares[0].finalMeso / ratios[0];
+          shares.forEach((s, i) => near(s.finalMeso / ratios[i], per, `n ${n} fee ${fee} mask ${mask} member ${i}`));
+          near(shares.reduce((sum, s, i) => sum + (i === 0 ? s.finalMeso : s.beforeMeso), 0), 1_234_567_890, "nothing left over");
+        }
+      }
+  // The user's five (2,910,000,000 · 3% · members 1 and 3 on another server): one share for all five.
+  const five = computeBossSplit(2_910_000_000, Array(5).fill(0.2), 0.03, [false, true, false, true, false]);
+  assert.deepEqual(five.map((s) => Math.round(s.finalMeso)), Array(5).fill(Math.round(five[0].finalMeso)));
 });
 
 test("the leader's own flag is ignored, custom ratios keep their proportions, empty input is zero", () => {
@@ -124,3 +128,4 @@ test("a member share at a set percent: all, none, even, and more or less than ev
     last = v;
   }
 });
+
