@@ -185,8 +185,9 @@ export function BossSplitCalculator() {
       name: nameOf(index),
       pctLabel: `${Math.round(sharePercents[index] * 10) / 10}%`,
       amount,
-      // Same server: what is handed is the card's amount itself. Other server: what arrives after the market fee.
-      handed: cross && handOut === "theirs" ? share.handedMeso : amount,
+      // The amount the leader types in to hand it over, on top of the card and copied (user, 2026-12-06): an other-server
+      // member handed out there gets what arrives after the market; everyone else the card's amount itself.
+      main: cross && handOut === "theirs" ? Math.round(share.handedMeso) : amount,
       final: index === 0 ? amount : share.finalMeso,
       // One line for the image; the card shows an other-server member's amounts as rows instead.
       role:
@@ -194,7 +195,7 @@ export function BossSplitCalculator() {
           ? "실수령 기준 잔여 · 내가 갖는 몫"
           : cross
             ? handOut === "theirs"
-              ? `메소마켓에 팔 금액 · 다른 서버에 도착 ${formatNumber(share.handedMeso)} · 받는 몫 ${formatNumber(share.finalMeso)}`
+              ? `그 서버에서 건넬 금액 · 메소마켓에 팔 금액 ${formatNumber(amount)} · 받는 몫 ${formatNumber(share.finalMeso)}`
               : `건넬 금액 (메소마켓 ${MARKET_PCT}% 포함) · 받는 몫 ${formatNumber(share.finalMeso)}`
             : `전달 금액 (수수료 포함) · 받는 몫 ${formatNumber(share.finalMeso)}`,
     };
@@ -239,8 +240,8 @@ export function BossSplitCalculator() {
       cards: cards.map((c) => ({
         name: c.name,
         pctLabel: c.pctLabel,
-        amount: formatNumber(c.amount),
-        kor: formatKoreanMeso(c.amount, { spaced: true }),
+        amount: formatNumber(c.main),
+        kor: formatKoreanMeso(c.main, { spaced: true }),
         role: c.role,
         highlight: c.index > 0,
       })),
@@ -455,20 +456,20 @@ export function BossSplitCalculator() {
                     highlight ? "text-primary-text" : "text-foreground"
                   )}
                 >
-                  {formatNumber(card.amount)}
+                  {formatNumber(card.main)}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
-                  {card.cross && (handOut === "theirs" ? "메소마켓에 팔 금액 · " : `메소마켓 ${MARKET_PCT}% 포함 · `)}
-                  {formatKoreanMeso(card.amount, { spaced: true })}
+                  {card.cross && (handOut === "theirs" ? "그 서버에서 건넬 금액 · " : `메소마켓 ${MARKET_PCT}% 포함 · `)}
+                  {formatKoreanMeso(card.main, { spaced: true })}
                 </span>
                 {/* Two rows on every card. Members: what reaches them and the share after the usual fee; the leader:
                     the net it starts from and the members' amounts taken out of it. */}
                 <div className={cn("flex w-full max-w-72 flex-col gap-1 border-t pt-2 text-[13px]", highlight ? "border-primary/30" : "border-border")}>
                   <span className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">{!highlight ? `실수령 (수수료 ${feePercent}% 뒤)` : card.cross && handOut === "theirs" ? "다른 서버에 도착" : "건넬 금액 (수수료 포함)"}</span>
+                    <span className="text-muted-foreground">{!highlight ? `실수령 (수수료 ${feePercent}% 뒤)` : card.cross && handOut === "theirs" ? "메소마켓에 팔 금액" : "건넬 금액 (수수료 포함)"}</span>
                     {/* The two amounts stand one over the other: digits of one width keep them in columns. */}
                     <b className="font-num">
-                      <Digits>{formatNumber(!highlight ? (isValidSplit ? netMeso : 0) : card.handed)}</Digits>
+                      <Digits>{formatNumber(!highlight ? (isValidSplit ? netMeso : 0) : card.amount)}</Digits>
                     </b>
                   </span>
                   <span className="flex justify-between gap-3">
@@ -482,7 +483,7 @@ export function BossSplitCalculator() {
                 <div className="self-end pt-1.5">
                   <button
                     type="button"
-                    onClick={() => copyAmount(card.index, card.amount)}
+                    onClick={() => copyAmount(card.index, card.main)}
                     disabled={!hasResult}
                     // The icon's side has less padding: its glyph has air inside its box.
                     className="inline-flex h-[38px] items-center gap-1.5 rounded-lg tile-edge bg-background pr-3.5 pl-3 text-[13px] font-semibold transition-[color,background-color,scale] disabled:opacity-50"
