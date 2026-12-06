@@ -83,10 +83,26 @@ export function seeded(key: string): () => number {
   };
 }
 
-const drawTries = (p: number, cap: number, u: number) => {
+/** Tries until the first success for a draw `u` in [0, 1) (at most `cap`, 0 = no cap). */
+export const drawTries = (p: number, cap: number, u: number) => {
   const n = p >= 1 ? 1 : Math.max(1, Math.ceil(Math.log(1 - u) / Math.log(1 - p)));
   return cap > 0 ? Math.min(cap, n) : n;
 };
+
+/** From `n` draws (`xs` sorted; draws past its end left out): the cost a share `q` stays within. */
+export const drawnAt = (xs: Float64Array, n: number, q: number) => xs[Math.min(xs.length - 1, Math.max(0, Math.ceil(q * n) - 1))];
+
+/** From `n` draws (`xs` sorted): the share that stays within `amount`. */
+export function drawnShare(xs: Float64Array, n: number, amount: number): number {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] <= amount) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo / n;
+}
 
 /** One stretch of rolls toward one result: chance per roll, guarantee (0 = none), meso per roll, rolls it took. */
 export type CostPart = { p: number; cap: number; cost: number; n: number };

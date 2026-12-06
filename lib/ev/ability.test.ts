@@ -545,3 +545,22 @@ test("every class build of the data file can be calculated on both resets", () =
       assert.ok(plan.fame > 0 && Number.isFinite(plan.fame), `${c.name} ${mode} ${letters}: ${plan.fame}`);
     }
 });
+
+test("a drawn ability follows the plan: the average of many is the plan's cost", () => {
+  const cases: [string, AbilityKey[], AbilityMode, PlanOpts, number | undefined][] = [
+    ["advanced, values, abyss", ["pas", "boss", "stat"], "l3", valued, undefined],
+    ["fame, values, none held", ABILITY_PRESETS[0].keys, "l1u2", held(0, 0), presetLead(ABILITY_PRESETS[0])[0]],
+    ["fame, options only, miracle", ["boss", "pas"], "l1u2", { sunday: true, famePricePerUnit: 400, miraclePrice: 3e8 }, undefined],
+  ];
+  for (const [name, keys, mode, opts, lead] of cases) {
+    const plan = abilityPlan(keys, mode, opts, lead);
+    const want = plan.fame * opts.famePricePerUnit + plan.meso + plan.circ * (opts.values?.circPrice ?? 0) + plan.miracle * (opts.miraclePrice ?? 0);
+    const rand = rng(11);
+    const N = 6000;
+    let sum = 0;
+    for (let i = 0; i < N; i++) sum += plan.draw!(rand);
+    const ratio = sum / N / want;
+    assert.ok(Math.abs(ratio - 1) < 0.04, `${name}: average ${ratio} of the plan`);
+  }
+  assert.equal(abilityPlan(["pas", "boss", "stat"], "l1u2", held(5, 5)).draw, undefined, "not with circulators held");
+});

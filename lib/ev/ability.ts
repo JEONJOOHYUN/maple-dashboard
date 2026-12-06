@@ -7,6 +7,7 @@
 // Assumes the ability is already legendary.
 import data from "./data/ability.json" with { type: "json" };
 import miracleData from "./data/ability-miracle.json" with { type: "json" };
+import { drawTries } from "./luck.ts";
 
 type Grade = "epic" | "unique" | "legendary";
 type Rows = { rows: [string, number, number, number][] };
@@ -374,6 +375,12 @@ export type AbilityPlan = PlanCost & {
   afterTwo: (PlanStep & { keys: [AbilityKey, AbilityKey] })[];
   /** Two presets: the first ability until one goal is met, and the chance each goal is the one met (by goal). */
   first?: PlanCost & { chance: number[] };
+  /**
+   * One ability rolled by this plan from scratch, at random: the meso it took (fame at its price, circulators and
+   * miracle circulators at theirs). Only where the plan is one chain of resets — no circulators held, one preset —
+   * (with held ones or two presets the counts left change every move; not drawn there).
+   */
+  draw?: (rand: () => number) => number;
   /** With a limit, when asked for (two presets): the cost from scratch with 0, 1, … `circMax` circulators. */
   byBudget?: PlanCost[];
 };
@@ -1758,6 +1765,50 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
         )
       : undefined;
 
+  const drawable = !tails && (!held || (NB === 0 && NC === 0));
+  // Per state: the reset, its price, the chance a reset leaves the state and the moves that do (each with its chance
+  // added up), worked out the first time a draw comes there. The resets that stay are drawn at once: thousands of
+  // them on average, so a draw takes a few steps instead of one per reset.
+  const drawAt = new Map<FState, { price: number; leave: number; cum: Float64Array; moves: Choice[] }>();
+  const drawStep = (s: FState) => {
+    let st = drawAt.get(s);
+    if (!st) {
+      const m = methodAt(s, top)!;
+      const out = expand(s, m)
+        .map((r) => ({ p: r.p, c: decide(r.lines, s, top) }))
+        .filter((x) => x.c.next !== s);
+      let sum = 0;
+      const cum = Float64Array.from(out, (x) => (sum += x.p));
+      st = { price: price(m, decF(s).size), leave: sum, cum, moves: out.map((x) => x.c) };
+      drawAt.set(s, st);
+    }
+    return st;
+  };
+  // A circulator costs what it costs (the reroll surcharge is only for choosing).
+  const circMoney = opts.values ? opts.values.circPrice : 0;
+  const draw = (rand: () => number) => {
+    let s: FState = "";
+    let total = 0;
+    for (let guard = 0; guard < 1e4; guard++) {
+      const st = drawStep(s);
+      if (!(st.leave > 0)) return Infinity;
+      total += st.price * drawTries(Math.min(1, st.leave), 0, rand());
+      const u = rand() * st.leave;
+      let lo = 0;
+      let hi = st.cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (st.cum[mid] > u) hi = mid;
+        else lo = mid + 1;
+      }
+      const c = st.moves[lo];
+      if (c.kind === "circ" && c.p) total += circMoney * drawTries(c.p, 0, rand());
+      if (c.next === null) return total;
+      s = c.next;
+    }
+    return total;
+  };
+
   const rootCost = (key: keyof PlanCost) =>
     costW ? costW[key].get("")! : atTop(COST_KEYS.indexOf(key));
   return {
@@ -1772,6 +1823,7 @@ function solve(goals: AbilityGoal[], opts: PlanOpts, tails?: Tails, wantBudget =
     afterTwo,
     first,
     ...(byBudget ? { byBudget } : {}),
+    ...(drawable ? { draw } : {}),
   };
 }
 

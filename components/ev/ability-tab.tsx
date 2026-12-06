@@ -5,6 +5,7 @@ import { Digits } from "@/components/ui/digits";
 import { MenuSelect } from "@/components/ui/menu-select";
 import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
+import { FindRow, FindToggle, drawnFinder, type Finder } from "@/components/ev/find";
 import {
   Chip,
   Label,
@@ -54,6 +55,15 @@ const fameText = (f: number) => (f >= 1e4 ? koreanUnits(Math.round(f / 1e4) * 1e
  * can use it without a new function each render. */
 const goalIn = (goals: Record<string, number>, k: AbilityKey, g: "legendary" | "unique") =>
   goals[`${k}:${g}`] ?? Math.max(...valueChoices(k, g));
+
+/**
+ * 상위 % ⇄ 메소 (user, 2026-12-06): 4,000 abilities drawn by the plan (about 5ms, only once it is opened), in meso at
+ * the prices the plan was made with (fame at its price per unit, the one shown).
+ */
+function AbilityFind({ draw }: { draw: (rand: () => number) => number }) {
+  const finder = useMemo<Finder>(() => drawnFinder(draw, "ability"), [draw]);
+  return <FindRow finder={finder} />;
+}
 
 export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
   const [presetId, setPresetId] = useState("pbs");
@@ -723,6 +733,20 @@ export function AbilityTab({ classes }: { classes: ClassAbility[] }) {
               }
             />
           </div>
+          {/* From scratch only, in meso (a fame price set), and where the plan is one chain of resets (plan.draw). */}
+          {!pickedRow &&
+            (plan.draw && shown.famePerUnit > 0 ? (
+              <FindToggle onPage>
+                <AbilityFind draw={plan.draw} />
+              </FindToggle>
+            ) : (
+              // Where the find cannot be drawn, one line says why (user, 2026-12-06), not a row that just is not there.
+              <p className="tile px-4 py-2.5 text-[13px] text-pretty text-muted-foreground">
+                {!(shown.famePerUnit > 0)
+                  ? "상위 % 찾기 = 명성치 5,000당 가격을 넣으면"
+                  : `상위 % 찾기 = ${shown.pairOn ? "드메 프리셋도 같이 맞출 때" : "가진 서큘레이터가 있을 때"}는 안 됨 · 위 평균은 정확`}
+              </p>
+            ))}
           <div className="flex flex-col gap-3 tile p-4 sm:p-5">
             <b className="text-sm">가장 싼 순서</b>
             <Step

@@ -28,6 +28,7 @@ import {
   PROTECT_STARS,
   RESTORE_STARS,
   maxStarFor,
+  starFinder,
   starRange,
   starSteps,
   type MvpGrade,
@@ -35,6 +36,8 @@ import {
   type StarOptions,
 } from "@/lib/ev/starforce";
 import { Digits } from "@/components/ui/digits";
+import { MenuSelect } from "@/components/ui/menu-select";
+import { FindRow, FindToggle, type Finder } from "@/components/ev/find";
 import { useGlide } from "@/components/ui/glide";
 import { Reveal } from "@/components/ui/reveal";
 import { Spinner } from "@/components/ui/spinner";
@@ -42,6 +45,7 @@ import { SwapIcon, SwapLabel } from "@/components/ui/swap-icon";
 import { ZEBRA_HEAD, ZEBRA_ROW, ZEBRA_SCROLL, ZEBRA_TABLE } from "@/components/ui/zebra";
 import { cn } from "@/lib/utils";
 import { koreanUnits } from "@/lib/format";
+import { seeded } from "@/lib/ev/luck";
 import { copyImage, type ImageCopyResult } from "@/lib/canvas-image";
 import type { QuoteImageData } from "@/lib/ev/quote-image";
 import { SoftButton } from "@/components/ui/soft-button";
@@ -145,6 +149,36 @@ function useBoxSteps(steps: number[]) {
     return () => watch.disconnect();
   }, [box, steps]);
   return [setBox, reached] as const;
+}
+
+/**
+ * 상위 % ⇄ 메소 for one range (user, 2026-12-06): from the start star to a target picked here, with the table's
+ * choices. Up to about 25 stars: 4,000 draws (exact at one try, two tries … — Codex review); past that the spread on
+ * points (destroys by the hundred thousand, so no single try stands out). Once per range and options: 2 ~ 90ms.
+ */
+function StarFind({ options, from, maxStar }: { options: StarOptions; from: number; maxStar: number }) {
+  const [target, setTarget] = useState(22);
+  const to = Math.min(Math.max(target, from + 1), maxStar);
+  // The options by value: the page makes a new object on every render.
+  const key = JSON.stringify([options, from, to]);
+  const finder = useMemo<Finder | null>(() => {
+    const [opt, a, b] = JSON.parse(key) as [StarOptions, number, number];
+    return starFinder(starSteps(opt), opt, a, b, seeded(key));
+  }, [key]);
+  if (!finder) return null;
+  const targets = Array.from({ length: maxStar - from }, (_, i) => from + 1 + i);
+  return (
+    <FindRow
+      finder={finder}
+      lead={
+        <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold">
+          <span className="font-num">{from}성</span>
+          <span aria-hidden="true">→</span>
+          <MenuSelect label="목표 성" value={String(to)} onChange={(v) => setTarget(Number(v))} options={targets.map((s) => ({ value: String(s), label: `${s}성` }))} className="h-9 rounded-lg font-num" />
+        </span>
+      }
+    />
+  );
 }
 
 export function StarforceTab() {
@@ -785,6 +819,12 @@ export function StarforceTab() {
           )}
         </Panel>
       </div>
+
+      {!noLevel && startStar + 1 <= maxStar && (
+        <FindToggle onPage>
+          <StarFind options={options} from={startStar} maxStar={maxStar} />
+        </FindToggle>
+      )}
 
       <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel>

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Minus, Plus } from "lucide-react";
-import { FindRow, Label, LuckRow, NumberField, Panel, Segment, Switch, count, eok, geometricFinder, parseNum, pct, stepButton } from "@/components/ev/ui";
+import { FindRow, FindToggle, geometricFinder } from "@/components/ev/find";
+import { Label, LuckRow, NumberField, Panel, Segment, Switch, count, eok, parseNum, pct, stepButton } from "@/components/ev/ui";
 import { ConvDisclosure } from "@/components/ev/conv-disclosure";
 import { CustomGoal, condText } from "@/components/ev/custom-goal";
 import { STAT_CONV_DEFAULT } from "@/lib/ev/defaults";
@@ -968,7 +969,11 @@ export function PotentialTab() {
                   </div>
                   <LuckRow p={r.p} cap={r.cap} cost={r.price > 0 ? r.cost : undefined} />
                   {/* On the cheapest card only: one look-up for the answer, not one per cube. */}
-                  {i === 0 && <FindRow finder={geometricFinder(r.p, r.cap, r.price)} unit={r.price > 0 ? "억" : "번"} />}
+                  {i === 0 && (
+                    <FindToggle>
+                      <FindRow finder={geometricFinder(r.p, r.cap, r.price)} unit={r.price > 0 ? "억" : "번"} />
+                    </FindToggle>
+                  )}
                 </>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2">
